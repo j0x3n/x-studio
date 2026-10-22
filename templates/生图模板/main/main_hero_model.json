@@ -1,11 +1,11 @@
 {
   "key": "main_hero_model",
-  "name": "首图·模特近景",
+  "name": "首图·佩戴搭配",
   "kind": "main",
   "slot": "main1",
   "categories": [],
   "purpose": "首图的模特版，可在店铺出图设置里替换默认首图",
-  "prompt": "Hero image. Close-up of the model wearing the product ({商品}). {模特} Styling and setting: {穿搭} The product is the brightest and sharpest point of the image. Crop tightly; never show the full face.",
+  "prompt": "Hero wearing overview of the exact product ({商品}). {模特} Styling and setting: {穿搭}. Show the relationship of the accessory to the person's hairstyle, neckline or sleeve at its real scale. Follow the final shot requirement for this product's wearing area. Keep natural adult anatomy; never stretch the neck, shorten a chain, shrink a hand or move a rear hair clip to force a front-facing composition. No unrelated jewelry.",
   "style_refs": [],
   "texts": [],
   "photo_codes": [
@@ -34,8 +34,8 @@
   "wear": {
     "slot": "female_main",
     "body_part": "auto",
-    "framing": "closeup"
+    "framing": "half_body"
   },
-  "version": 2,
+  "version": 4,
   "enabled": true
 }

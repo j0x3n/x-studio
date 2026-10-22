@@ -13,6 +13,7 @@ import (
 	"image/draw"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -57,6 +58,7 @@ func (a *Module) currentItems(ctx context.Context, setID int64) ([]Item, error) 
 	for index := range items {
 		items[index].Scene = sceneSummary(items[index].SceneSnapshot)
 	}
+	sortItems(items)
 	return items, err
 }
 func enqueueTx(ctx context.Context, tx *sql.Tx, kind, target string, id, uid int64, params core.Object) (int64, error) {
@@ -270,7 +272,12 @@ func contains(values []string, value string) bool {
 	return false
 }
 func (a *Module) generateLoop(ctx context.Context, item Item, job core.Job) error {
+	manualNote := strings.TrimSpace(stringValue(job.Params["note"]))
 	for {
+		// 自动重试叠加复核问题时，仍要保留本次人工指定的构图和商品要求。
+		if manualNote != "" && !strings.Contains(item.Prompt, manualNote) {
+			item.Prompt = strings.TrimSpace(item.Prompt + "\n" + manualNote)
+		}
 		if err := a.generateOne(ctx, &item, job); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -327,6 +334,13 @@ func (a *Module) selectedPhotos(product core.Product, t Template) ([]core.Photo,
 		return nil, err
 	}
 	selected := []core.Photo{}
+	if (t.ProductMode == "redraw" || t.ProductMode == "model") && len(media.ReferenceIDs(product)) > 0 {
+		selected = media.References(product, photos, 2, false)
+		if len(selected) == 0 {
+			return nil, problem(409, "选中的出图参考图已不可用，请重新选择原图")
+		}
+		return selected, nil
+	}
 	codes := t.PhotoCodes
 	if t.Slot == "main4" && t.ProductMode == "photo" {
 		codes = []string{"C1", "C2", "C3"}
@@ -345,7 +359,7 @@ func (a *Module) selectedPhotos(product core.Product, t Template) ([]core.Photo,
 			if pick != nil || !aiFill {
 				break
 			}
-			if base, ok := media.FillBase(ph.Code); ok && base == code && media.AIMade(ph) {
+			if base, ok := media.GeneratedBase(ph.Code); ok && base == code && media.AIMade(ph) {
 				pick = &photos[i]
 			}
 		}
@@ -356,10 +370,41 @@ func (a *Module) selectedPhotos(product core.Product, t Template) ([]core.Photo,
 			break
 		}
 	}
+	if aiFill && len(selected) > 0 && !slices.ContainsFunc(selected, func(ph core.Photo) bool { return !media.AIMade(ph) }) {
+		if originals := media.References(product, photos, 1, false); len(originals) > 0 {
+			selected = append(selected[:1], originals[0])
+		}
+	}
+	if len(selected) == 0 && (t.ProductMode == "redraw" || t.ProductMode == "model") {
+		selected = media.References(product, photos, 2, false)
+	}
 	if t.ProductMode != "none" && len(selected) == 0 {
 		return nil, problem(409, fmt.Sprintf("缺少实拍参考图（%s）", photoCodeNames(product.Category, codes)))
 	}
 	return selected, nil
+}
+
+// 多色 SKU 可明确绑定原图编号，防止把其他颜色或合照当成该规格的商品。
+func (a *Module) selectedItemPhotos(product core.Product, item Item) ([]core.Photo, error) {
+	if item.Slot == "sku" {
+		if sku, ok := product.Listing["sku"].([]any); ok && item.Seq > 0 && item.Seq <= len(sku) {
+			if spec, ok := sku[item.Seq-1].(map[string]any); ok {
+				if code := stringValue(spec["photo_code"]); code != "" {
+					photos, err := a.Photos(product.ID)
+					if err != nil {
+						return nil, err
+					}
+					for _, ph := range photos {
+						if ph.Code == code && !media.AIMade(ph) {
+							return []core.Photo{ph}, nil
+						}
+					}
+					return nil, problem(409, "规格「"+stringValue(spec["name"])+"」的原图已不可用，请重新选择")
+				}
+			}
+		}
+	}
+	return a.selectedPhotos(product, item.TemplateSnapshot)
 }
 func lookup(root core.Object, path string) string {
 	var value any
@@ -416,12 +461,8 @@ func makeTexts(t Template, product core.Product, seq int, size *Size) []Expected
 			text = strings.TrimPrefix(spec.From, "literal:")
 		}
 		isCritical := spec.Critical || critical(text)
-		if spec.Max > 0 && len([]rune(text)) > spec.Max {
-			if isCritical {
-				text = string([]rune(text)[:spec.Max])
-			} else {
-				text = shortenText(text, spec.Max)
-			}
+		if t.DetailLayout == nil && !isCritical && spec.Max > 0 && len([]rune(text)) > spec.Max {
+			text = shortenText(text, spec.Max)
 		}
 		if text != "" {
 			out = append(out, ExpectedText{Key: spec.Key, Text: text, Critical: isCritical})
@@ -480,30 +521,28 @@ func shortenText(text string, max int) string {
 	return string(runes)
 }
 
-func (a *Module) generationPrompt(item *Item, product core.Product, params Params) (string, error) {
+// 文案快照不依赖提示词文件或生图服务，新建套装时即可冻结。
+func (a *Module) prepareItemTexts(item *Item, product core.Product, params Params) (string, error) {
 	t := item.TemplateSnapshot
-	if item.ProductMode == "photo" {
-		item.Texts = []ExpectedText{}
-		return "实拍原图，仅裁切和缩放", nil
-	}
-	name := "生图-主图.md"
-	if t.Kind == "detail" {
-		name = "生图-详情.md"
-	}
-	wrapper, err := a.Prompt(name)
-	if err != nil {
-		return "", err
+	if t.DetailLayout != nil && t.DetailLayout.TextsFrozen {
+		return "", nil
 	}
 	sizes := expectedSizes(*item, params)
 	var currentSize *Size
 	if len(sizes) == 1 {
 		currentSize = &sizes[0]
 	}
-	if len(item.Texts) == 0 {
+	if len(item.Texts) == 0 && (t.DetailLayout == nil || !t.DetailLayout.TextsFrozen) {
 		item.Texts = makeTexts(t, product, item.Seq, currentSize)
 	}
+	if t.Key == "detail_care" {
+		// 没有售后/保养正文时，字面量标题也不能单独出现。
+		item.Texts = slices.DeleteFunc(item.Texts, func(text ExpectedText) bool {
+			return (text.Key == "care_title" && lookup(core.Object{"content": product.Content}, "content.care") == "") || (text.Key == "service_title" && lookup(core.Object{"content": product.Content}, "content.service") == "")
+		})
+	}
 	about := ""
-	if item.Slot == "d9" {
+	if item.Slot == "d9" && (t.DetailLayout == nil || !t.DetailLayout.TextsFrozen) {
 		if err := a.DB.QueryRow("SELECT about_text FROM creative_shop_settings WHERE shop_id=?", product.ShopID).Scan(&about); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return "", err
 		}
@@ -541,7 +580,6 @@ func (a *Module) generationPrompt(item *Item, product core.Product, params Param
 			item.Texts = append(item.Texts, ExpectedText{Key: "size_mm", Text: label, Critical: true})
 		}
 	}
-	textLines := []string{}
 	if item.Slot == "sku" {
 		if sku, ok := product.Listing["sku"].([]any); ok && item.Seq > 0 && item.Seq <= len(sku) {
 			if spec, ok := sku[item.Seq-1].(map[string]any); ok {
@@ -557,14 +595,45 @@ func (a *Module) generationPrompt(item *Item, product core.Product, params Param
 			}
 		}
 	}
+	return about, nil
+}
+
+func (a *Module) generationPrompt(item *Item, product core.Product, params Params) (string, error) {
+	t := item.TemplateSnapshot
+	if item.ProductMode == "photo" {
+		if !composedDetail(*item) {
+			item.Texts = []ExpectedText{}
+		}
+		return "实拍原图，仅裁切和缩放", nil
+	}
+	name := "生图-主图.md"
+	if t.Kind == "detail" {
+		name = "生图-详情.md"
+	}
+	wrapper, err := a.Prompt(name)
+	if err != nil {
+		return "", err
+	}
+	sizes := expectedSizes(*item, params)
+	var currentSize *Size
+	if len(sizes) == 1 {
+		currentSize = &sizes[0]
+	}
+	about, err := a.prepareItemTexts(item, product, params)
+	if err != nil {
+		return "", err
+	}
+	textLines := []string{}
 	for _, text := range item.Texts {
-		textLines = append(textLines, fmt.Sprintf("【%s】“%s”", text.Key, text.Text))
+		if !composedDetail(*item) {
+			textLines = append(textLines, fmt.Sprintf("【%s】“%s”", text.Key, text.Text))
+		}
 	}
 	modelDescription := ""
 	if item.ModelID != 0 {
 		_ = a.DB.QueryRow("SELECT description FROM shop_models WHERE id=?", item.ModelID).Scan(&modelDescription)
 	}
-	values := map[string]string{"款名": product.Name, "商品": productFacts(product), "尺寸": core.JS(sizes), "颜色": stringValue(product.Info["color"]), "品类": product.Category.Name, "文字": strings.Join(textLines, " / "), "模特": modelDescription, "佩戴位置": placement(product), "i": strconv.Itoa(max(1, item.Seq)), "问题": item.Prompt}
+	values := map[string]string{"款名": product.Name, "商品": productFacts(product), "尺寸": core.JS(sizes), "颜色": stringValue(product.Info["color"]), "品类": product.Category.Name, "文字": strings.Join(textLines, " / "), "模特": modelDescription, "佩戴位置": itemPlacement(*item, product), "i": strconv.Itoa(max(1, item.Seq)), "问题": item.Prompt}
 	values["英文名"] = stringValue(product.Content["nameEn"])
 	values["场景"], values["穿搭"] = scenePrompts(item.SceneSnapshot)
 	values["一句话"] = stringValue(product.Content["oneLiner"])
@@ -587,6 +656,9 @@ func (a *Module) generationPrompt(item *Item, product core.Product, params Param
 		common = strings.ReplaceAll(common, "No text, no logo, no watermark, no border, no collage unless this prompt explicitly asks for text.", "Text is allowed only as explicitly specified below.")
 	}
 	sections := []string{common, mode, t.Prompt}
+	if composedDetail(*item) {
+		sections = []string{common, mode, detailImagePrompt(t)}
+	}
 	scale, _ := beadScale(product)
 	if section := promptSection(mainDoc, "比例"); section != "" && scale != "" && (item.ProductMode == "model" || item.ProductMode == "redraw") {
 		sections = append(sections, strings.ReplaceAll(section, "{比例}", scale))
@@ -603,13 +675,31 @@ func (a *Module) generationPrompt(item *Item, product core.Product, params Param
 		sections = append(sections, promptSection(mainDoc, "上一次的问题"))
 	}
 	prompt := core.FillPrompt(strings.Join(sections, "\n\n"), product.Category)
-	if strings.TrimSpace(about) != "" {
+	if strings.TrimSpace(about) != "" && !composedDetail(*item) {
 		prompt = aboutPrompt(prompt, product.Category, about)
 	}
 	for key, value := range values {
 		prompt = strings.ReplaceAll(prompt, "{"+key+"}", value)
 	}
 	prompt += "\n" + params.Note
+	if brief := media.ImageBrief(product); brief != "" {
+		prompt += "\nTarget product selection and known structure (applies to every reference): " + brief + ". When several colors or products appear, use only the specified target. Never mix variants."
+	} else {
+		prompt += "\nIf several color variants appear together, preserve the visible group and its original colors; do not merge variants or arbitrarily recolor them."
+	}
+	if item.Slot == "sku" {
+		if sku, ok := product.Listing["sku"].([]any); ok && item.Seq > 0 && item.Seq <= len(sku) {
+			if spec, ok := sku[item.Seq-1].(map[string]any); ok {
+				prompt += "\nThis is a SINGLE SKU image for: " + stringValue(spec["name"]) + ". Show only this color and style, using this SKU's product reference. Preserve its exact number of pieces. Do not include other variants, do not show a multi-color group. This SKU selection takes priority over instructions describing the full product range."
+			}
+		}
+	}
+	if t.Inferred {
+		prompt += "\nThis is an AI product visualization, not a photographed measurement or authenticity proof. Unseen structure may only follow supplied descriptions; never fabricate hallmarks, microscopic evidence, rulers or measurement scales."
+		if item.Slot == "main3" || item.Slot == "d3" {
+			prompt += " Final framing for this slot: a tightly cropped MACRO DETAIL, with one actually visible surface or connection filling 70–90% of the frame and extending beyond the image edges. Do not show a small complete product, a complete pair or the full color assortment. Range and group instructions describe overview slots only; this detail crop takes priority. Preserve visible surface imperfections without inventing microscopic texture. No text."
+		}
+	}
 	if item.Variant == "B" {
 		prompt += "\nThis is an alternative version B: use a clearly different camera angle and composition from version A while keeping the same style."
 		if item.ProductMode == "redraw" && len(item.SourceAssetIDs) == 1 {
@@ -619,7 +709,25 @@ func (a *Module) generationPrompt(item *Item, product core.Product, params Param
 	if item.SizeCompare {
 		prompt += "\n多尺寸对比：所有图使用同一模特同一侧，构图距离固定，按本图尺寸真实还原。耳饰统一左耳，腕饰统一左腕，戒指统一左手中指，项链统一正面角度。"
 	}
+	if shot := shotPrompt(*item); shot != "" {
+		prompt += "\nFinal shot requirement (takes priority over generic crop instructions above): " + shot
+	}
+	if still, wear := scenePrompts(item.SceneSnapshot); still != "" || wear != "" {
+		setting := still
+		if item.ProductMode == "model" {
+			setting = wear
+		}
+		if item.ProductMode != "none" {
+			prompt += "\nSelected scene (background, wardrobe and light take priority over decorative template defaults): " + setting + ". Preserve the product's real color and natural skin tone. Shot framing takes priority over a generic scene camera distance. Explicit user changes in this request take priority over scene defaults."
+		}
+	}
+	if composedDetail(*item) {
+		prompt += "\nFinal output is a photograph ONLY. All titles, labels, specifications, branding and page typography are added separately by HTML. Ignore any earlier instruction to render lettering. Do not draw text, numbers, placeholder characters, title bands, comparison tables, badges or decorative page borders. Preserve only real markings already present in locked source photographs; never invent measurement or authenticity evidence."
+	}
 	for _, text := range item.Texts {
+		if composedDetail(*item) {
+			break
+		}
 		if text.Critical || critical(text.Text) {
 			prompt += "\nNumbers and units must be exactly as given."
 			break
@@ -661,7 +769,7 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 		}
 	}
 	t := item.TemplateSnapshot
-	photos, err := a.selectedPhotos(product, t)
+	photos, err := a.selectedItemPhotos(product, *item)
 	if err != nil {
 		return err
 	}
@@ -702,8 +810,19 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 	if item.ProductMode == "pixel_lock" && len(refs) == 0 {
 		return fmt.Errorf("抠图失败：%s，请配置 REMBG_URL 或补拍背景干净的白底实拍", strings.Join(cutoutErrors, "；"))
 	}
+	if item.TemplateKey == "detail_variants" && t.DetailLayout != nil {
+		for _, source := range t.DetailLayout.Variants {
+			item.SourceAssetIDs = append(item.SourceAssetIDs, source.AssetID)
+		}
+	}
 	if item.ProductMode == "model" {
-		item.ModelID, err = a.configuredModel(ctx, product, t)
+		if item.ModelID == 0 {
+			seq := item.Seq
+			if item.SizeCompare {
+				seq = 1
+			}
+			item.ModelID, err = a.configuredModel(ctx, product, t, seq)
+		}
 		if err != nil {
 			return err
 		}
@@ -713,7 +832,9 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 				item.ModelID = fixedID
 			}
 		}
-		item.WearType = wearType(stringValue(product.Info["style"]))
+		if item.TemplateSnapshot.Photography == nil {
+			item.WearType = wearType(stringValue(product.Info["style"]))
+		}
 	}
 	bodyPart := ""
 	if item.ProductMode == "model" {
@@ -726,6 +847,13 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 	if err != nil {
 		return err
 	}
+	plateEdit, plateUse, err := a.prepareScenePlate(*item, set.Params)
+	if err != nil {
+		return err
+	}
+	if plateEdit != nil {
+		prompt += plateEdit.prompt()
+	}
 	item.Prompt = prompt
 	styleLimit := 3 - len(refs)
 	if item.ProductMode == "pixel_lock" {
@@ -736,6 +864,9 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 	}
 	if item.ProductMode == "photo" {
 		styleLimit = 0
+	}
+	if plateEdit != nil || (composedDetail(*item) && item.ProductMode == "none") {
+		styleLimit = 0 // 定场图 + 最多两张商品图，不再混入其他风格参考。
 	}
 	styles := []image.Image{}
 	for _, path := range sceneStylePaths(item.SceneSnapshot, item.ProductMode) {
@@ -777,8 +908,16 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 	var output *image.NRGBA
 	var data []byte
 	op := core.Object{"item_id": item.ID, "template_key": t.Key, "template_version": t.Version, "prompt_sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(prompt)))}
-	if err = a.reserve(ctx, *item, uid, job.ID); err != nil {
-		return err
+	if item.TemplateKey == "detail_variants" && t.DetailLayout != nil {
+		op["variant_sources"] = t.DetailLayout.Variants
+	}
+	if plateUse != nil {
+		op["scene_plate"] = scenePlateOp(plateUse, *item)
+	}
+	if !(composedDetail(*item) && item.ProductMode == "none") {
+		if err = a.reserve(ctx, *item, uid, job.ID); err != nil {
+			return err
+		}
 	}
 	switch item.ProductMode {
 	case "pixel_lock":
@@ -816,7 +955,7 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 		output = pasteLocked(generated, canvas, alpha)
 		pixel = pixelCheck(output, canvas, alpha)
 	case "model":
-		data, opWorn, err := assets.GenerateWorn(featureCtx, a.Core, assets.WornRequest{UserID: uid, ModelID: item.ModelID, ProductID: product.ID, SourceAssets: item.SourceAssetIDs, BodyPart: bodyPart, Framing: t.Wear.Framing, Size: t.GenSize, Prompt: prompt, StyleRefs: styles})
+		data, opWorn, err := assets.GenerateWorn(featureCtx, a.Core, assets.WornRequest{UserID: uid, ModelID: item.ModelID, ProductID: product.ID, SourceAssets: item.SourceAssetIDs, BodyPart: bodyPart, Framing: wearShot(*item).Framing, Size: t.GenSize, Prompt: prompt, StyleRefs: styles})
 		if err != nil {
 			return err
 		}
@@ -827,9 +966,38 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 			return err
 		}
 	case "redraw":
-		data, err = a.EditImageSize(featureCtx, prompt, aiRefs, t.GenSize)
+		if plateEdit == nil {
+			data, err = a.EditImageSize(featureCtx, prompt, aiRefs, t.GenSize)
+			break
+		}
+		item.CanvasFile = fmt.Sprintf("AI出图/scene-%d.png", item.ID)
+		if err = writePNG(a.ListingDir(item.ListingID), item.CanvasFile, plateEdit.canvas); err != nil {
+			return err
+		}
+		if err = writePNG(a.ListingDir(item.ListingID), strings.TrimSuffix(item.CanvasFile, ".png")+"-mask.png", plateEdit.mask); err != nil {
+			return err
+		}
+		plateRefs := append([]image.Image{plateEdit.canvas}, refs...)
+		data, err = a.EditImageMask(featureCtx, prompt, plateRefs, plateEdit.mask, t.GenSize)
+		if err != nil {
+			return err
+		}
+		generated, decodeErr := decodePNG(data)
+		if decodeErr != nil {
+			return decodeErr
+		}
+		output, err = plateEdit.restore(generated)
+		if err != nil {
+			return err
+		}
+		pixel = sceneBackgroundCheck(output, plateEdit.canvas, plateEdit.mask)
 	case "none":
-		data, err = a.GenerateImage(featureCtx, prompt, t.GenSize, styles...)
+		if composedDetail(*item) {
+			output = image.NewNRGBA(image.Rect(0, 0, width, height))
+			draw.Draw(output, output.Rect, image.White, image.Point{}, draw.Src)
+		} else {
+			data, err = a.GenerateImage(featureCtx, prompt, t.GenSize, styles...)
+		}
 	case "photo":
 		output = resizeCrop(nrgba(refs[0]), width, height)
 	default:
@@ -850,6 +1018,18 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 	}
 	hard, hardErr := a.hardChecks(ctx, *item, product, output, pixel)
 	hard.Cutout = cutout
+	hard.ScenePlate = plateUse
+	if composedDetail(*item) {
+		layout, checks, err := a.composeDetail(ctx, *item, output)
+		if err != nil {
+			return err
+		}
+		hard.Layout, hard.Text = layout, checks
+		hard.Banned, err = a.detailBanned(product, hard.OCR, item.Texts)
+		if err != nil {
+			return err
+		}
+	}
 	item.Hard = hard
 	if hardErr != nil {
 		item.Error = a.SafeAIError(hardErr.Error())
@@ -867,6 +1047,7 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 		}
 	}
 	a.decide(ctx, item, set)
+	a.checkSiblingComposition(ctx, item, output)
 	if item.SetID == nil && item.Route == "auto_redraw" {
 		item.Route = "manual"
 	}
@@ -946,7 +1127,15 @@ func (a *Module) replaceItem(ctx context.Context, old Item, uid int64, automatic
 		return Item{}, err
 	}
 	defer tx.Rollback()
-	if err = authorizeTx(ctx, tx, uid, old.ListingID, core.CreativeRun); err != nil {
+	next, err := a.replaceItemTx(ctx, tx, old, uid, automatic, note)
+	if err != nil {
+		return Item{}, err
+	}
+	return next, tx.Commit()
+}
+
+func (a *Module) replaceItemTx(ctx context.Context, tx *sql.Tx, old Item, uid int64, automatic bool, note string) (Item, error) {
+	if err := authorizeTx(ctx, tx, uid, old.ListingID, core.CreativeRun); err != nil {
 		return Item{}, err
 	}
 	result, err := tx.ExecContext(ctx, "UPDATE creative_items SET superseded=1 WHERE id=? AND superseded=0", old.ID)
@@ -993,7 +1182,7 @@ func (a *Module) replaceItem(ctx context.Context, old Item, uid int64, automatic
 	if err = auditTx(ctx, tx, uid, "creative.redraw", "creative_item", id, core.Object{"previous_id": old.ID, "automatic": automatic, "note": note}); err != nil {
 		return Item{}, err
 	}
-	return next, tx.Commit()
+	return next, nil
 }
 func insertItem(ctx context.Context, tx *sql.Tx, item Item) (int64, error) {
 	if item.Route == "" {
@@ -1002,7 +1191,7 @@ func insertItem(ctx context.Context, tx *sql.Tx, item Item) (int64, error) {
 	if item.RouteReasons == nil {
 		item.RouteReasons = []string{}
 	}
-	result, err := tx.ExecContext(ctx, `INSERT INTO creative_items(set_id,listing_id,slot,seq,template_key,template_version,template_snapshot,attempt,auto_attempt,variant,product_mode,prompt,texts,size_compare,created_by,created_at,error,route,route_reasons,scene_snapshot) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, item.SetID, item.ListingID, item.Slot, item.Seq, item.TemplateKey, item.TemplateVersion, core.JS(item.TemplateSnapshot), item.Attempt, item.AutoAttempt, item.Variant, item.ProductMode, item.Prompt, core.JS(item.Texts), item.SizeCompare, item.CreatedBy, core.Now(), item.Error, item.Route, core.JS(item.RouteReasons), core.JS(item.SceneSnapshot))
+	result, err := tx.ExecContext(ctx, `INSERT INTO creative_items(set_id,listing_id,slot,seq,template_key,template_version,template_snapshot,attempt,auto_attempt,variant,product_mode,prompt,texts,size_compare,created_by,created_at,error,route,route_reasons,scene_snapshot,model_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, item.SetID, item.ListingID, item.Slot, item.Seq, item.TemplateKey, item.TemplateVersion, core.JS(item.TemplateSnapshot), item.Attempt, item.AutoAttempt, item.Variant, item.ProductMode, item.Prompt, core.JS(item.Texts), item.SizeCompare, item.CreatedBy, core.Now(), item.Error, item.Route, core.JS(item.RouteReasons), core.JS(item.SceneSnapshot), item.ModelID)
 	if err != nil {
 		return 0, err
 	}

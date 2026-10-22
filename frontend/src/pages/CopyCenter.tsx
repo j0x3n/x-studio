@@ -10,8 +10,9 @@ import type { CopyVersion, Issue, Keyword } from '../lib/types'
 import { Topbar, Pill, Loading, Empty, Drawer, Field } from '../components/ui'
 import { fmtAgo, fmtDate } from '../lib/format'
 import { TitleSuggestDrawer } from '../components/TitleSuggest'
+import { CopyBlocks } from '../components/CopyBlocks'
 
-type Mode = 'versions' | 'keywords' | 'voice'
+type Mode = 'versions' | 'keywords' | 'voice' | 'blocks'
 type Obj = Record<string, unknown>
 
 const SOURCE: Record<string, { label: string; pill: string }> = {
@@ -71,11 +72,12 @@ export function CopyCenter() {
 
   return (
     <>
-      <Topbar crumbs={['文案中心', ...(mode === 'versions' && current ? [`${current.product.name} · ${shopName(current.shop_id)}`] : mode === 'keywords' ? ['关键词库'] : mode === 'voice' ? ['品牌口吻'] : [])]} />
+      <Topbar crumbs={['文案中心', ...(mode === 'versions' && current ? [`${current.product.name} · ${shopName(current.shop_id)}`] : mode === 'keywords' ? ['关键词库'] : mode === 'voice' ? ['品牌口吻'] : mode === 'blocks' ? ['公共文案段'] : [])]} />
       <div className="lib">
         <aside className="sidebar lib-filters">
           <div className="nav-group">
             <a className={'nav-item' + (mode === 'versions' ? ' active' : '')} onClick={() => set({ mode: '' })}><FileText />文案版本</a>
+            <a className={'nav-item' + (mode === 'blocks' ? ' active' : '')} onClick={() => set({ mode: 'blocks' })}><FileText />公共文案段</a>
             <a className={'nav-item' + (mode === 'keywords' ? ' active' : '')} onClick={() => set({ mode: 'keywords' })}><Tags />关键词库</a>
             <a className={'nav-item' + (mode === 'voice' ? ' active' : '')} onClick={() => set({ mode: 'voice' })}><Mic />品牌口吻</a>
           </div>
@@ -102,6 +104,7 @@ export function CopyCenter() {
         ))}
         {mode === 'keywords' && <KeywordsView />}
         {mode === 'voice' && <VoiceView />}
+        {mode === 'blocks' && <CopyBlocks />}
       </div>
     </>
   )

@@ -5,7 +5,7 @@
   "slot": "d1",
   "categories": [],
   "purpose": "米白纸底，细引线指向珠子，像一页画册",
-  "prompt": "Opening screen, like a page from a printed jewelry catalogue. Matte off-white uncoated paper background with subtle paper fiber texture, cool neutral light (not warm). The exact product sits in the center-left. Two or three hairline thin charcoal leader lines point from the product to small annotations on the right. The product name {款名} is set large in a Song serif typeface in charcoal at the top, the English name {英文名} in small letterspaced capitals under it.",
+  "prompt": "Opening screen, printed product catalogue layout. Scene and light: {场景} The exact product sits prominently in the center-left. Only if annotations are supplied, add thin leader lines to them on the right. Set the supplied product name at the top and the English name beneath it, using legible contrast against the actual scene. Do not add unsupported annotations or facts.",
   "style_refs": [],
   "texts": [
     {
@@ -56,7 +56,7 @@
   ],
   "count": 1,
   "wear": null,
-  "version": 1,
+  "version": 3,
   "enabled": true,
   "hero_style": "album"
 }

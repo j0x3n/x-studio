@@ -85,14 +85,16 @@ type Reference struct {
 	File   string `json:"-"`
 }
 type Snapshot struct {
-	ID    int64          `json:"id"`
-	Name  string         `json:"name"`
-	Still string         `json:"still"`
-	Wear  string         `json:"wear"`
-	Light string         `json:"light"`
-	Props string         `json:"props"`
-	Refs  []SnapshotRef  `json:"refs"`
-	Plate *SnapshotPlate `json:"plate,omitempty"`
+	ID     int64          `json:"id"`
+	Name   string         `json:"name"`
+	Still  string         `json:"still"`
+	Wear   string         `json:"wear"`
+	Light  string         `json:"light"`
+	Props  string         `json:"props"`
+	Camera string         `json:"camera,omitempty"`
+	Brief  string         `json:"brief,omitempty"`
+	Refs   []SnapshotRef  `json:"refs"`
+	Plate  *SnapshotPlate `json:"plate,omitempty"`
 }
 type SnapshotPlate struct {
 	Path   string      `json:"path"`
@@ -235,7 +237,10 @@ func resolve(ctx context.Context, db *sql.DB, listingID, overrideID int64) (Snap
 			}
 			return Snapshot{}, "none", err
 		}
-		out := Snapshot{ID: scene.ID, Name: scene.Name, Still: scene.Still, Wear: scene.Wear, Light: scene.Light, Props: scene.Props, Refs: []SnapshotRef{}}
+		out := Snapshot{ID: scene.ID, Name: scene.Name, Still: scene.Still, Wear: scene.Wear, Light: scene.Light, Props: scene.Props, Camera: cameraLabel(scene.Camera), Brief: scene.Brief, Refs: []SnapshotRef{}}
+		if scene.Camera == "" {
+			out.Camera = ""
+		}
 		rows, err := db.QueryContext(ctx, "SELECT use,file FROM scene_refs WHERE scene_id=? ORDER BY id", scene.ID)
 		if err != nil {
 			return Snapshot{}, "none", err

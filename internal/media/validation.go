@@ -1,6 +1,7 @@
 package media
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -40,8 +41,8 @@ func AIMade(p core.Photo) bool {
 }
 
 func ValidatePhoto(p core.Photo) error {
-	if _, ok := FillBase(p.Code); p.AIGenerated && p.Code != "" && !ok {
-		return errors.New("AI 生成照片只能使用 A1_AI、E1_AI、E2_AI、E3_AI 编号")
+	if _, ok := GeneratedBase(p.Code); p.AIGenerated && p.Code != "" && !ok {
+		return errors.New("AI 补图的视角编号必须带 _AI 后缀")
 	}
 	if !p.AIGenerated && strings.HasSuffix(p.Code, AISuffix) {
 		return errors.New("_AI 是 AI 补图保留后缀，请换一个拍摄编号")
@@ -67,6 +68,25 @@ func ValidatePhoto(p core.Photo) error {
 	return nil
 }
 func ValidateInfo(o core.Object) error {
+	if v, exists := o["image_brief"]; exists {
+		s, ok := v.(string)
+		if !ok || utf8.RuneCountInString(s) > 4000 {
+			return errors.New("出图说明必须是 4000 字以内的文字")
+		}
+	}
+	if v, exists := o["image_reference_ids"]; exists {
+		var ids []int64
+		if json.Unmarshal([]byte(core.JS(v)), &ids) != nil || len(ids) > 3 {
+			return errors.New("出图参考图最多选 3 张")
+		}
+		seen := map[int64]bool{}
+		for _, id := range ids {
+			if id <= 0 || seen[id] {
+				return errors.New("出图参考图编号不正确或重复")
+			}
+			seen[id] = true
+		}
+	}
 	for _, k := range []string{"auto_upscale", "auto_fill"} {
 		if v, exists := o[k]; exists {
 			if _, ok := v.(bool); !ok {

@@ -15,12 +15,12 @@ func (a *Module) validateProductPlan(r *http.Request, in map[string]json.RawMess
 		if json.Unmarshal(raw, &id) != nil || id < 1 {
 			return fmt.Errorf("plan_id 必须是正整数或 null")
 		}
-		var templates, models, layout string
+		var templates, models, layout, blocks string
 		var scene *int64
-		if a.DB.QueryRowContext(r.Context(), "SELECT template_set,models,scene_id,detail_layout FROM creative_plans WHERE id=? AND archived=0", id).Scan(&templates, &models, &scene, &layout) != nil {
+		if a.DB.QueryRowContext(r.Context(), "SELECT template_set,models,scene_id,detail_layout,copy_blocks FROM creative_plans WHERE id=? AND archived=0", id).Scan(&templates, &models, &scene, &layout, &blocks) != nil {
 			return fmt.Errorf("方案不存在或已归档")
 		}
-		fields := map[string]json.RawMessage{"template_set": json.RawMessage(templates), "models": json.RawMessage(models), "detail_layout": json.RawMessage(core.JS(layout))}
+		fields := map[string]json.RawMessage{"template_set": json.RawMessage(templates), "models": json.RawMessage(models), "detail_layout": json.RawMessage(core.JS(layout)), "copy_blocks": json.RawMessage(blocks)}
 		if err := a.ValidatePlanFields(r.Context(), core.CurrentUser(r), fields); err != nil {
 			return err
 		}
@@ -64,6 +64,10 @@ func (a *Module) duplicate(w http.ResponseWriter, r *http.Request) {
 	if !u.Has(core.ProductCost) {
 		cost, supplier = "{}", "{}"
 	}
+	// 新商品不复制图片，参考图编号不能指回源商品。
+	infoObject := core.JSONObj(info)
+	delete(infoObject, "image_reference_ids")
+	info = core.JS(infoObject)
 	tx, err := a.DB.BeginTx(r.Context(), nil)
 	if err != nil {
 		core.Fail(w, 500, "复制商品失败")

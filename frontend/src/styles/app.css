@@ -868,3 +868,11 @@ button.thumb { display: block; width: 100%; cursor: zoom-in; }
 .scene-use-row.on { background: var(--primary-50); }
 .scene-use-row .cover { width: 26px; height: 26px; border-radius: var(--r-xs); object-fit: cover; background: var(--surface-3); flex: none; }
 .form-section-title { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--border); font-size: var(--fs-13); font-weight: 600; color: var(--text); }
+/* 公共文案段：紧凑列表和多行正文 */
+.copy-block-filters { flex-wrap: wrap; }
+.copy-block-filters > .input { width: auto; max-width: 220px; }
+.copy-block-filters > .field { width: 220px; max-width: 100%; }
+.copy-block-table { overflow-x: auto; }
+.copy-block-table table { min-width: 620px; }
+.copy-block-excerpt { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.copy-block-preview { white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

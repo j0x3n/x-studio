@@ -4,8 +4,8 @@
   "kind": "main",
   "slot": "main1",
   "categories": [],
-  "purpose": "首图 A/B，商品居中偏下，画面不加字；角上的小水印导出时由程序加",
-  "prompt": "Hero image. The exact product ({商品}) is placed in this scene: {场景} Seen from a slightly elevated three-quarter angle, with a soft directional shadow. Plenty of calm empty space above the product. Shallow depth of field on the far background only; the product is fully sharp.",
+  "purpose": "首图 A/B，完整商品为主角，兼顾方图和竖图安全区；不加图上文字",
+  "prompt": "Hero photograph of the exact product ({商品}) in this scene: {场景}. A clear, complete product overview, centered in the crop-safe area for both square and portrait exports, with very little unnecessary space above. Use a slightly elevated three-quarter angle unless the product needs a flatter view to show its complete chain, loop or fastening. Keep the whole product sharply focused, preserve true colors and natural surface imperfections, and use the scene's light. Props must remain secondary. No text or extra products.",
   "style_refs": [],
   "texts": [],
   "photo_codes": [
@@ -17,10 +17,10 @@
   ],
   "product_mode": "redraw",
   "product_box": [
+    0.15,
     0.22,
-    0.34,
-    0.56,
-    0.36
+    0.70,
+    0.56
   ],
   "gen_size": "1024x1536",
   "export": [
@@ -37,6 +37,6 @@
   ],
   "count": 1,
   "wear": null,
-  "version": 3,
+  "version": 4,
   "enabled": true
 }

@@ -12,7 +12,9 @@ import (
 var codePattern = regexp.MustCompile(`^[A-Z][0-9]{1,2}(?:_[\p{L}\p{N}_-]+)?$`)
 
 func validatePhoto(p Photo, categories ...*core.Category) error {
-	if p.AIGenerated && p.Code != "" && !allowedFillCode(p.Code) {
+	_, generatedView := media.GeneratedBase(p.Code)
+	generatedView = generatedView && p.Op["feature"] == "views_generate"
+	if p.AIGenerated && p.Code != "" && !allowedFillCode(p.Code) && !generatedView {
 		var category *core.Category
 		if len(categories) > 0 {
 			category = categories[0]

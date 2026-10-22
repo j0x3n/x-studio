@@ -243,7 +243,7 @@ func (a *Module) stats(w http.ResponseWriter, r *http.Request) {
 	for _, row := range calibration {
 		known[stringValue(row["category"])] = true
 	}
-	for _, category := range []string{"necklace", "earring", "bracelet", "ring"} {
+	for _, category := range []string{"necklace", "earring", "bracelet", "ring", "hair_accessory"} {
 		if !known[category] {
 			calibration = append(calibration, core.Object{"category": category, "total": 0, "agree": 0, "open": false, "tightened": false})
 		}
@@ -342,7 +342,7 @@ func (a *Module) suggestionUpdate(w http.ResponseWriter, r *http.Request) {
 }
 func (a *Module) calibrationUpdate(w http.ResponseWriter, r *http.Request) {
 	category := r.PathValue("category")
-	if !slices.Contains([]string{"necklace", "earring", "bracelet", "ring"}, category) && !strings.HasPrefix(category, "tight:") {
+	if !slices.Contains([]string{"necklace", "earring", "bracelet", "ring", "hair_accessory"}, category) && !strings.HasPrefix(category, "tight:") {
 		core.Fail(w, 400, "校准类别不正确")
 		return
 	}

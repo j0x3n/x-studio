@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X, Smartphone, Monitor, ChevronLeft, ChevronRight, Store, MessageCircle, Star, Play } from 'lucide-react'
 import type { Asset, Product, Shop } from '../lib/types'
-import { itemOk, slotName, type CreativeItem, type CreativeSet } from '../lib/creative'
+import { itemOk, slotName, compareDetailItems, type CreativeItem, type CreativeSet } from '../lib/creative'
 import { previewStyle, shopLabel } from '../lib/shops'
 
 // 模拟商品页：按店铺平台排出手机商品页（主图轮播 → 价格标题 → 规格 → 详情长图），出完图导出前看整体效果。
@@ -24,7 +24,7 @@ export function ListingPreview({ set, product, shop, videos, onClose }: { set: C
   const [showWarn, setShowWarn] = useState(true)
   const style = previewStyle(shop)
   const listing = product.listings.find(l => l.id === set.listing_id)
-  const meta = (listing?.meta || {}) as { title?: string }
+  const meta = (listing?.meta || {}) as { title?: string; sku?: { name?: string }[] }
   const content = (listing?.content || {}) as { title?: string; sku?: { name?: string }[] }
   const title = meta.title || content.title || product.name
   const price = (product.info as { price?: number } | undefined)?.price
@@ -33,7 +33,10 @@ export function ListingPreview({ set, product, shop, videos, onClose }: { set: C
   const { slides, missing, details, skus } = useMemo(() => {
     const missing: string[] = []
     const slides: Slide[] = videos.slice(0, 1).map(v => ({ src: v.url, label: '主图视频', video: true, poster: v.poster_url }))
+    const skippedSlots = new Set((set.params.skipped || []).map(m => m.slot))
+    const planned = (slot: string, part: 'main' | 'detail') => !skippedSlots.has(slot) && (Object.keys(set.template_keys || {}).length > 0 ? !!set.template_keys[slot] : set.parts?.includes(part))
     for (const slot of MAIN_ORDER) {
+      if (!planned(slot, 'main')) continue
       const list = cur.filter(i => i.slot === slot)
       // 首图有 A/B 两版时只放 A 版（B 版设为 A 版后会换过来）
       const it = slot === 'main1' ? (list.find(i => i.variant === 'A' || !i.variant) || list[0]) : list.sort((a, b) => a.seq - b.seq)[0]
@@ -43,16 +46,21 @@ export function ListingPreview({ set, product, shop, videos, onClose }: { set: C
     }
     const details: Slide[] = []
     for (const slot of DETAIL_ORDER) {
-      for (const it of cur.filter(i => i.slot === slot).sort((a, b) => a.seq - b.seq)) {
-        if (it.output_url) details.push({ src: it.output_url, label: `第 ${slot.slice(1)} 屏 ${slotName(slot)}`, warn: warnOf(it) })
-        else missing.push(`详情 ${slotName(slot)}（${warnOf(it)}）`)
+      if (!planned(slot, 'detail')) continue
+      const list = cur.filter(i => i.slot === slot).sort((a, b) => a.seq - b.seq)
+      if (!list.length) missing.push(`详情 ${slotName(slot)}`)
+      for (const it of list) {
+        if (!it.output_url) missing.push(`详情 ${slotName(slot)}（${warnOf(it)}）`)
       }
     }
+    const detailItems = cur.filter(it => it.slot.startsWith('d') && it.output_url && planned(it.slot, 'detail')).sort(compareDetailItems)
+    details.push(...detailItems.map(it => ({ src: it.output_url!, label: it.template_snapshot?.name || slotName(it.slot), warn: warnOf(it) })))
     if (set.parts?.includes('detail') && !details.length) missing.push('详情页一屏都没有')
+    if (planned('sku', 'main')) for (const it of cur.filter(i => i.slot === 'sku' && !i.output_url)) missing.push(`规格 ${it.seq}（${warnOf(it)}）`)
     const skus = cur.filter(i => i.slot === 'sku' && i.output_url).sort((a, b) => a.seq - b.seq)
-      .map((it, n) => ({ src: it.output_url!, label: content.sku?.[n]?.name || `规格 ${n + 1}`, warn: warnOf(it) }))
+      .map(it => ({ src: it.output_url!, label: meta.sku?.[it.seq - 1]?.name || content.sku?.[it.seq - 1]?.name || `规格 ${it.seq}`, warn: warnOf(it) }))
     return { slides, missing, details, skus }
-  }, [cur, videos, set.parts, content.sku])
+  }, [cur, videos, set.parts, set.template_keys, set.params.skipped, meta.sku, content.sku])
 
   const [i, setI] = useState(0)
   const track = useRef<HTMLDivElement>(null)
@@ -81,7 +89,7 @@ export function ListingPreview({ set, product, shop, videos, onClose }: { set: C
         {missing.length > 0 && <aside className="pv-missing">
           <div className="pv-missing-title">这一套还缺</div>
           <ul>{missing.map(m => <li key={m}>{m}</li>)}</ul>
-          <div className="t4 fs-12">缺的位置导出时会跳过；要补就回「AI 出图」重画或补拍照片。</div>
+          <div className="t4 fs-12">回「AI 出图」查看失败原因或重画；已明确略过的位置不计入此清单。导出前还需完成图片与关键文字复核。</div>
         </aside>}
         <div className={`pv-device ${device} pv-${style}`}>
           <div className="pv-scroll">
@@ -109,7 +117,6 @@ export function ListingPreview({ set, product, shop, videos, onClose }: { set: C
                 <div className="pv-price">{price ? <><small>¥</small>{price}</> : <span className="fs-13">价格未填</span>}</div>
                 <div className="pv-title">{title}</div>
               </>}
-              <div className="pv-tags"><span>包邮</span><span>7 天无理由</span><span>运费险</span></div>
             </div>
 
             {skus.length > 0 && <div className="pv-card">

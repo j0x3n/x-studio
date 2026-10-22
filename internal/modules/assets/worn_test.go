@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -21,6 +22,7 @@ func TestGenerateWornNoTransactionFeatureAndSaveOutput(t *testing.T) {
 	var f *fixture
 	var mu sync.Mutex
 	var before func()
+	wantFraming := "tight ear detail"
 	output := imageBytes(t, 1024, 1536)
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/images/edits" {
@@ -33,7 +35,7 @@ func TestGenerateWornNoTransactionFeatureAndSaveOutput(t *testing.T) {
 			return
 		}
 		defer r.MultipartForm.RemoveAll()
-		if len(r.MultipartForm.File["image"]) != 2 || r.FormValue("prompt") != "完整 creative 提示词" || r.FormValue("size") != "1024x1536" {
+		if len(r.MultipartForm.File["image"]) != 2 || !strings.Contains(r.FormValue("prompt"), "完整 creative 提示词") || !strings.Contains(r.FormValue("prompt"), wantFraming) || r.FormValue("size") != "1024x1536" {
 			t.Error("unexpected request")
 		}
 		mu.Lock()
@@ -78,6 +80,22 @@ func TestGenerateWornNoTransactionFeatureAndSaveOutput(t *testing.T) {
 	}
 	if len(data) == 0 || op["model_id"] != mid {
 		t.Fatal(op)
+	}
+	wbExec(t, f, "INSERT INTO model_references(model_id,body_part,source,file,orig_name,width,height,created_by,created_at) VALUES(?,'upper_body','original','reference.png','portrait',30,50,1,?)", mid, core.Now())
+	var portraitID int64
+	_ = f.c.DB.QueryRow("SELECT max(id) FROM model_references WHERE model_id=?", mid).Scan(&portraitID)
+	request.Framing, wantFraming = "half_body", "complete face, both eyes"
+	_, portraitOp, err := assets.GenerateWorn(ctx, f.c, request)
+	if err != nil || core.JS(portraitOp["model_ref_ids"]) != core.JS([]int64{portraitID}) || core.JS(op["model_ref_ids"]) == core.JS(portraitOp["model_ref_ids"]) {
+		t.Fatal("framing did not select portrait reference", op, portraitOp, err)
+	}
+	wbExec(t, f, "INSERT INTO model_references(model_id,body_part,source,file,orig_name,width,height,created_by,created_at) VALUES(?,'head','original','reference.png','hairstyle',30,50,1,?)", mid, core.Now())
+	var headID int64
+	_ = f.c.DB.QueryRow("SELECT max(id) FROM model_references WHERE model_id=?", mid).Scan(&headID)
+	request.BodyPart, wantFraming = "head", "hairstyle overview"
+	_, headOp, err := assets.GenerateWorn(ctx, f.c, request)
+	if err != nil || core.JS(headOp["model_ref_ids"]) != core.JS([]int64{headID}) {
+		t.Fatal("hair accessory did not use head reference", headOp, err)
 	}
 	var feature string
 	var uid int64

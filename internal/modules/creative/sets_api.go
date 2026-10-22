@@ -40,6 +40,16 @@ func (a *Module) enrichItem(ctx context.Context, item core.Object) error {
 		return err
 	}
 	ids, err := typed[[]int64](item["source_asset_ids"])
+	if number(item["output_asset_id"]) != 0 {
+		current, parseErr := typed[Item](item)
+		if parseErr != nil {
+			return parseErr
+		}
+		if composedDetail(current) && current.Hard.Layout != nil {
+			item["image_url"] = item["output_url"]
+			item["output_url"] = fmt.Sprintf("/files/listings/%d/%s", current.ListingID, current.Hard.Layout.File)
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -68,6 +78,11 @@ func (a *Module) setObject(ctx context.Context, id int64, all bool) (core.Object
 	if err != nil {
 		return nil, err
 	}
+	slices.SortStableFunc(items, func(left, right core.Object) int {
+		a, _ := typed[Item](left)
+		b, _ := typed[Item](right)
+		return compareItems(a, b)
+	})
 	obj["items"] = items
 	snapshot, err := a.setScene(ctx, id)
 	if err != nil {
@@ -143,6 +158,16 @@ func (a *Module) selectTemplates(ctx context.Context, product core.Product, part
 	if err == nil {
 		defaults, _ = typed[map[string]string](shop["template_set"])
 	}
+	plan, err := a.EffectivePlan(ctx, product.ID)
+	if err != nil {
+		return nil, err
+	}
+	if defaults == nil {
+		defaults = map[string]string{}
+	}
+	for slot, key := range plan.Effective.TemplateSet {
+		defaults[slot] = key
+	}
 	rows, err := objects(ctx, a.DB, "SELECT * FROM creative_templates WHERE enabled=1 ORDER BY key")
 	if err != nil {
 		return nil, err
@@ -175,6 +200,14 @@ func (a *Module) selectTemplates(ctx context.Context, product core.Product, part
 				continue
 			}
 			if key == "" {
+				if slot == "d6" && candidate.Key == "detail_variants" {
+					if _, err := a.variantSources(product); err != nil {
+						if status, ok := err.(*statusError); !ok || status.status != 409 {
+							return nil, err
+						}
+						continue
+					}
+				}
 				if slot == "main1" && candidate.Key != "main_hero_stone" {
 					continue
 				}
@@ -190,7 +223,7 @@ func (a *Module) selectTemplates(ctx context.Context, product core.Product, part
 			break
 		}
 		if chosen == nil {
-			if slot == "d6" && key == "" {
+			if (slot == "d2" || slot == "d6") && key == "" {
 				continue
 			}
 			return nil, problem(400, "缺少适用的生图模板："+slot)
@@ -423,7 +456,7 @@ func (a *Module) itemRetext(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, 400, "文字 key 不存在或文字不正确")
 		return
 	}
-	if _, err := textEditMask(item, in.Key, 1, 1); err != nil {
+	if _, err := textEditMask(item, in.Key, 1, 1); err != nil && !composedDetail(item) {
 		fail(w, err)
 		return
 	}

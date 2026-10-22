@@ -14,6 +14,8 @@ export type Review = {
   issues: { check: string; box: [number, number, number, number]; reason: string }[]
 }
 export type Hard = {
+  layout?: { pass: boolean; key: string; name: string; width: number; height: number }
+  scene_plate?: { applied: boolean; reason?: string }
   pixel?: { pass: boolean; max_diff: number }
   text?: { key: string; expect: string; found: string; pass: boolean; warn?: boolean; critical?: boolean }[]
   banned?: string[]
@@ -22,11 +24,12 @@ export type Hard = {
   cutout?: { mode: 'rembg' | 'fallback' | string; coverage: number; code: string }
 }
 export type CreativeItem = {
+  template_snapshot?: { name?: string; display_order?: number; photography?: { version: number; shot: string; placement?: string }; inferred?: boolean; detail_layout?: { key: string; name: string; variants?: { name: string; asset_id: number; photo_code: string; sha256: string }[]; copy_blocks?: { id: number; kind: string; name: string; version: number }[] } }
   id: number; set_id: number | null; slot: string; seq: number
   template_key: string; template_version: number; attempt: number; superseded: boolean; variant: '' | 'A' | 'B'
-  product_mode: ProductMode; source_asset_ids: number[]; model_id: number | null; wear_type: '' | 'necklace' | 'earring' | 'bracelet' | 'ring'
+  product_mode: ProductMode; source_asset_ids: number[]; model_id: number | null; wear_type: '' | 'necklace' | 'earring' | 'bracelet' | 'ring' | 'hair_accessory'
   size_compare: boolean; prompt: string; texts: { key: string; text: string; critical: boolean }[]
-  output_asset_id: number | null; output_url?: string; source_urls?: string[]
+  output_asset_id: number | null; output_url?: string; image_url?: string; source_urls?: string[]
   hard: Hard | null; review_a: Review | null; review_b: Review | null
   model?: string; model_returned?: string // 实际用的生图模型、AI 原始返回尺寸（照片模式为空）
   route: Route; route_reasons: string[]; risk: number
@@ -46,7 +49,7 @@ export type CreativeSet = {
   jobs?: { id: number; kind: string; status: string; progress: number; message: string }[]
   missing?: string[] // 导出还缺什么（后端 409 时给出）
 }
-export type SetParams = { hero_style?: 'vertical' | 'album' | 'window'; hero_b?: boolean; sizes?: { label: string; mm: number }[]; note?: string; skip_missing?: boolean }
+export type SetParams = { hero_style?: 'vertical' | 'album' | 'window'; hero_b?: boolean; sizes?: { label: string; mm: number }[]; note?: string; use_scene_plate?: boolean; skip_missing?: boolean; skipped?: PreflightMissing[] }
 // 新建套装 / 重画 / 试跑前的预检：缺实拍或没配模特时后端 409 给出
 export type PreflightMissing = { slot: string; label: string; template_key: string; reason: string }
 export const preflightMissing = (data: unknown): PreflightMissing[] => {
@@ -78,6 +81,8 @@ export const SLOT: Record<string, string> = {
 }
 export const MAIN_SLOTS = ['main1', 'main2', 'main3', 'main4', 'main5', 'sku']
 export const DETAIL_SLOTS = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9']
+export const detailOrder = (item: CreativeItem) => item.template_snapshot?.display_order || Number(item.slot.slice(1)) * 10
+export const compareDetailItems = (a: CreativeItem, b: CreativeItem) => detailOrder(a) - detailOrder(b) || a.seq - b.seq || a.variant.localeCompare(b.variant)
 export const slotName = (s: string) => SLOT[s] || s
 export const MODE: Record<ProductMode, string> = { pixel_lock: '实拍贴回（商品不重画）', redraw: '照实拍重画', model: '模特佩戴', none: '不放商品', photo: '直接用实拍' }
 // 模板库左侧分组：主图 / 详情页 / 包装、售后与品牌
@@ -86,7 +91,7 @@ export const TEMPLATE_GROUPS: { key: string; label: string; slots: string[] }[] 
   { key: 'detail', label: '详情页', slots: ['d1', 'd2', 'd3', 'd4', 'd5', 'd6'] },
   { key: 'after', label: '包装、售后与品牌', slots: ['d7', 'd8', 'd9'] }
 ]
-export const WEAR: Record<string, string> = { necklace: '项链', earring: '耳饰', bracelet: '手链', ring: '戒指' }
+export const WEAR: Record<string, string> = { necklace: '项链', earring: '耳饰', bracelet: '手链', ring: '戒指', hair_accessory: '发饰' }
 export const CHECK_NAME: Record<string, string> = { product: '商品还原', size: '尺寸比例', body: '人体自然', placement: '佩戴位置', style: '视觉规范' }
 export const ROUTE: Record<Route, { label: string; pill: string }> = {
   auto_pass: { label: '自动通过', pill: 'pill-success' }, auto_redraw: { label: '自动重画', pill: 'pill-warning' },
@@ -109,6 +114,7 @@ export const itemState = (it: CreativeItem) =>
 export const itemOk = (it: CreativeItem) => it.human === 'pass' || (!it.human && it.route === 'auto_pass')
 export const criticalFail = (it: CreativeItem) => (it.hard?.text || []).some(t => !t.pass && !t.warn)
 export const minScore = (it: CreativeItem) => {
+  if (it.hard?.layout && it.product_mode === 'none') return null
   const s = [it.review_a?.score, it.review_b?.score].filter((x): x is number => typeof x === 'number')
   return s.length ? Math.min(...s) : null
 }
@@ -120,7 +126,8 @@ const normReview = (r: Raw | null | undefined): Review | null =>
 const normHard = (h: Raw | null | undefined, mode: string, done: boolean): Hard | null => {
   if (!h || !Object.keys(h).length) return null
   return {
-    pixel: mode === 'pixel_lock' && done ? h.pixel : undefined, // 非像素锁定的图后端也写 pass:true，不显示
+    pixel: (mode === 'pixel_lock' || h.scene_plate?.applied) && done ? h.pixel : undefined,
+    layout: done ? h.layout : undefined, scene_plate: h.scene_plate,
     format: done ? h.format : undefined, text: h.text || [], banned: h.banned || [], error: h.error || undefined,
     cutout: h.cutout && h.cutout.mode ? h.cutout : undefined
   }

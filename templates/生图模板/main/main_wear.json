@@ -4,8 +4,8 @@
   "kind": "main",
   "slot": "main2",
   "categories": [],
-  "purpose": "上身效果：项链下巴到胸口，耳饰耳朵到下颌，手链手腕到小臂",
-  "prompt": "On-body image. The model wears the product ({商品}). {模特} Styling and setting: {穿搭} The pose is relaxed and natural, as if caught between movements. Crop: necklace from chin to chest, earrings from ear to jawline, bracelet from wrist to forearm, ring on a relaxed hand.",
+  "purpose": "自然半身，完整脸与双眼，突出整体佩戴和搭配",
+  "prompt": "On-body styling overview of the exact product ({商品}). {模特} Styling and setting: {穿搭}. Follow the final shot framing for the actual wearing area: show the necklace against the neckline, bracelet with a naturally connected hand and forearm, or hair accessory in the supplied hairstyle and true attachment position. Keep the face and eyes in a portrait where the wearing position permits; a rear hair clip may require a rear three-quarter view. Keep natural body proportions and product scale. No unrelated jewelry.",
   "style_refs": [],
   "texts": [],
   "photo_codes": [
@@ -31,6 +31,6 @@
     "body_part": "auto",
     "framing": "half_body"
   },
-  "version": 2,
+  "version": 4,
   "enabled": true
 }

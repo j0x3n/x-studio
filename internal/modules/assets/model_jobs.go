@@ -51,7 +51,7 @@ type modelJobRequest struct {
 
 func validBodyPart(s string) bool {
 	switch s {
-	case "full_body", "upper_body", "hand", "wrist", "ear", "neck", "foot", "custom":
+	case "full_body", "upper_body", "head", "hand", "wrist", "ear", "neck", "foot", "custom":
 		return true
 	}
 	return false
@@ -368,6 +368,9 @@ func (a *Module) executeModelJob(ctx context.Context, j core.Job) error {
 		return e
 	}
 	prompt = replaceModelPrompt(prompt, vars)
+	if j.Kind == "assets.tryon" {
+		prompt += "\n" + WornFramingPrompt(in.BodyPart, in.Framing)
+	}
 	op["template"] = template
 	op["final_prompt"] = prompt
 	op["model"] = a.Model(feature, a.Cfg.ImageModel)

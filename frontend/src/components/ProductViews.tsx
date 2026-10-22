@@ -10,6 +10,7 @@ import { viewsApi, GROUP_NAME, isPending, blurry, type ProductViews as PV, type 
 import type { Asset, Product } from '../lib/types'
 import { Drawer, Empty, Loading, Pill } from './ui'
 import { useLightbox } from './Lightbox'
+import { ProductImageSources } from './ProductImageSources'
 
 // 商品页「底图」：按品类配置的槽位放实拍，整批拖进来让 AI 分槽位，糊的图多选高清化，候选在待确认区采用或丢弃。
 // 版本抽屉里能把任意旧版本（包括最初的原图）换回当前。
@@ -48,7 +49,7 @@ export function ProductViews({ product, videos, onChange }: { product: Product; 
       if (j?.status === 'failed') return toast(j.message || 'AI 任务失败', 'error')
       const errs = ((j?.result?.items || []) as { error?: string }[]).map(i => i.error).filter(Boolean)
       if (errs.length) toast(`${errs.length} 张没做成：${[...new Set(errs)].join('；')}`, 'error')
-      else toast(j?.kind === 'assets.views_enhance' ? '高清化做完了' : 'AI 分槽位做完了', 'ok')
+      else toast(j?.kind === 'assets.views_enhance' ? '高清化做完了' : j?.kind === 'assets.views_generate' ? '补图做完了，请在「AI 补图」中核对' : 'AI 分槽位做完了', 'ok')
     })
     setJobIds(ids => ids.filter(id => !doneKey.split(',').includes(String(id))))
   }, [doneKey]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -114,11 +115,12 @@ export function ProductViews({ product, videos, onChange }: { product: Product; 
   </> : null
 
   return <>
+    <ProductImageSources product={product} data={d} running={running.length > 0} onJob={id => setJobIds(x => [...x, id])} onChange={() => { load(); onChange() }} />
     <section className="panel">
       <div className="panel-head">
         <div className="titles">
-          <div className="panel-title inline">底图<Pill kind={d.ready ? 'pill-success' : 'pill-warning'}>{d.ready ? '必传齐了' : `缺 ${d.missing.length} 个必传`}</Pill></div>
-          <div className="panel-sub">{GROUP_NAME[d.group]} · 每个槽位放一张当前图；微距、尺寸、包装、模特位只用实拍和通过保真核对的高清图</div>
+          <div className="panel-title inline">原图按视角整理<span className="fs-12 t3">可选</span></div>
+          <div className="panel-sub">{GROUP_NAME[d.group]} · 不必凑齐视角，也可以直接用未分槽位的照片出图；这些位置保留实拍，AI 补图单独放在下面</div>
         </div>
         {upload && loose.length > 0 && <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => classify()}><ScanSearch />AI 分槽位{unclassified > 0 && <span className="t3">（{unclassified} 张没分）</span>}</button>}
       </div>
@@ -126,11 +128,11 @@ export function ProductViews({ product, videos, onChange }: { product: Product; 
         {upload && <div className={'drop' + (overBatch ? ' over' : '')} onClick={() => batchInput.current?.click()}
           onDragOver={e => { if (!e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); setOverBatch(true) } }} onDragLeave={() => setOverBatch(false)}
           onDrop={e => { e.preventDefault(); setOverBatch(false); uploadBatch(e.dataTransfer.files) }}>
-          <Upload /><b>{busy ? '处理中…' : '整批拖进货源实拍，AI 自动分到槽位'}</b>拿不准的放进「待确认」等你定；也可以直接把图拖到下面某个槽位上
+          <Upload /><b>{busy ? '处理中…' : '上传已有货源图，一张也可以'}</b>可用朋友圈下载图、多色合照；AI 帮你整理视角，未分槽位也能直接出图
           <input ref={batchInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={e => { if (e.target.files) uploadBatch(e.target.files); e.target.value = '' }} />
         </div>}
         {running.length > 0 && <div className="views-job">
-          {running.map((j, i) => <div key={j?.id || i} className="row between fs-12"><span className="inline"><Sparkles size={14} />{j?.kind === 'assets.views_enhance' ? '高清化和保真核对' : 'AI 分槽位'} · {j?.message || '排队中'}</span><span className="mono">{j?.progress || 0}%</span></div>)}
+          {running.map((j, i) => <div key={j?.id || i} className="row between fs-12"><span className="inline"><Sparkles size={14} />{j?.kind === 'assets.views_enhance' ? '高清化和保真核对' : j?.kind === 'assets.views_generate' ? '补充商品视角' : 'AI 分槽位'} · {j?.message || '排队中'}</span><span className="mono">{j?.progress || 0}%</span></div>)}
         </div>}
         <div className="views-grid">
           {d.views.map(v => <SlotCard key={v.key} slot={v} editable={upload} picked={!!v.current && picked.has(v.current.id)} onPick={pickable && v.current ? () => toggle(v.current!.id) : undefined}
@@ -206,6 +208,14 @@ export function ProductViews({ product, videos, onChange }: { product: Product; 
       </div>
     </section>}
 
+    {d.generated.length > 0 && <section className="panel">
+      <div className="panel-head"><div className="titles"><div className="panel-title inline">AI 补图<span className="badge neutral">{d.generated.length}</span></div><div className="panel-sub">请对照原图核对颜色、数量和结构；未拍到的细节属于推测。出图优先实拍，缺少细节时可使用补图。</div></div></div>
+      <div className="panel-pad views-grid">{d.generated.map((a, i) => <div key={a.id} className="views-slot">
+        <div className="views-slot-head"><b className="ellipsis">{d.views.find(v => v.code + '_AI' === a.view_code)?.name || '自定义商品图'}</b><span className="grow" /><Pill kind="pill-warning">AI 补图</Pill></div>
+        <div className="views-slot-img"><button className="zoomable" onClick={() => view(d.generated, i, x => x.ai_note || 'AI 补图')}><img src={a.url + '?w=480'} alt="AI 补图" loading="lazy" /></button></div>
+        <div className="views-slot-foot"><span className="fs-12 t3">{a.code ? '当前补图' : '历史补图'}</span><span className="grow" />{upload && <>{!a.code && <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => adopt(a)}>换回此版</button>}<button className="btn btn-ghost btn-icon btn-sm" aria-label="弃用补图" title="弃用补图" disabled={busy} onClick={() => discard(a)}><X /></button></>}</div>
+      </div>)}</div>
+    </section>}
     <OtherAssets product={product} photos={d.others} videos={videos} onChange={() => { load(); onChange() }} />
     {history && <VersionDrawer slot={d.views.find(v => v.key === history.key) || history} productName={product.name} editable={upload} busy={busy} onClose={() => setHistory(null)} onAdopt={adopt} onDiscard={a => discard(a, a.id === (d.views.find(v => v.key === history.key)?.current?.id) ? '丢掉当前图？这个槽位会空出来，可以再从版本里换一张回来。' : '丢掉这个版本？文件保留但不再显示。')} />}
   </>
@@ -227,11 +237,11 @@ function SlotCard({ slot, editable, picked, onPick, onDrop, onFiles, onHistory, 
   const c = slot.current
   const src = c ? sourceName[c.source_override || c.source] || sourceName.original : null
   const verified = c?.enhance_check?.verdict === 'pass'
-  return <div className={'views-slot' + (over ? ' over' : '') + (!c && slot.required ? ' missing' : '') + (picked ? ' picked' : '')}
+  return <div className={'views-slot' + (over ? ' over' : '') + (picked ? ' picked' : '')}
     onDragOver={editable ? e => { e.preventDefault(); setOver(true) } : undefined} onDragLeave={() => setOver(false)} onDrop={e => { setOver(false); if (editable) onDrop(e) }}>
     <div className="views-slot-head">
       <b className="ellipsis">{slot.name}</b>
-      {slot.required && <span className={'views-req' + (c ? '' : ' on')}>必传</span>}
+      {slot.required && <span className="views-req">推荐</span>}
       <span className="grow" /><span className="mono t4">{slot.code}</span>
     </div>
     {c ? <div className="views-slot-img" {...drag}>

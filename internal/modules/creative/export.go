@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"image"
 	"mime"
@@ -53,6 +54,9 @@ func exportMissing(set Set, items []Item, settings core.Object) []string {
 			missing = append(missing, label+" 硬检查未通过")
 		}
 		checks := map[string]TextCheck{}
+		if composedDetail(item) && (item.Hard.Layout == nil || !item.Hard.Layout.Pass || core.JS(item.Hard.Layout.Texts) != core.JS(item.Texts)) {
+			missing = append(missing, label+" 详情文字排版未完成")
+		}
 		for _, check := range item.Hard.Text {
 			checks[check.Key] = check
 		}
@@ -117,6 +121,9 @@ func exportPath(item Item, size ExportSize, product core.Product, width, height 
 		return "白底/800x800.jpg"
 	default:
 		index, _ := strconv.Atoi(strings.TrimPrefix(item.Slot, "d"))
+		if item.TemplateSnapshot.DisplayOrder > 0 {
+			index = item.TemplateSnapshot.DisplayOrder / 10
+		}
 		return fmt.Sprintf("详情页/%d/%02d%s.jpg", width, index, suffix)
 	}
 }
@@ -125,9 +132,34 @@ func (a *Module) exportImage(item Item, size ExportSize) (*image.NRGBA, int, int
 	if err != nil {
 		return nil, 0, 0, err
 	}
+	if scenePlateApplied(item) {
+		check, err := a.savedPixelCheck(item, output)
+		if err != nil {
+			return nil, 0, 0, err
+		}
+		if !check.Pass {
+			return nil, 0, 0, problem(409, "定场图背景保持检查未通过，请重新复核或重画")
+		}
+	}
 	genWidth, genHeight := imageSize(item.TemplateSnapshot.GenSize)
 	if output.Rect.Dx() != genWidth || output.Rect.Dy() != genHeight {
 		return nil, 0, 0, problem(409, "成品尺寸已变化")
+	}
+	if composedDetail(item) {
+		pixel, err := a.savedPixelCheck(item, output)
+		if err != nil {
+			return nil, 0, 0, err
+		}
+		if !pixel.Pass {
+			return nil, 0, 0, problem(409, "无字图的实拍或场景保持检查未通过")
+		}
+		output, err = a.composedImage(item)
+		if err != nil {
+			return nil, 0, 0, err
+		}
+		if size.H != 0 {
+			return nil, 0, 0, problem(409, "HTML 详情导出须按原比例设置高度为 0，避免裁掉文字")
+		}
 	}
 	width, height := size.W, size.H
 	if height == 0 {
@@ -136,7 +168,7 @@ func (a *Module) exportImage(item Item, size ExportSize) (*image.NRGBA, int, int
 	if int64(width)*int64(height) > 40_000_000 {
 		return nil, 0, 0, problem(400, "导出尺寸过大")
 	}
-	if item.ProductMode == "pixel_lock" {
+	if item.ProductMode == "pixel_lock" && !composedDetail(item) {
 		root := a.ListingDir(item.ListingID)
 		base := strings.TrimSuffix(item.CanvasFile, ".png")
 		original, err := loadImage(root, base+"-source.png")
@@ -172,6 +204,10 @@ func (a *Module) makeExport(ctx context.Context, set Set, items []Item) (map[str
 		return nil, "", err
 	}
 	files := map[string][]byte{}
+	skipped := []string{}
+	for _, item := range set.Params.Skipped {
+		skipped = append(skipped, item.Label+"："+item.Reason)
+	}
 	shop, err := a.shopSettings(ctx, product.ShopID)
 	if err != nil {
 		return nil, "", err
@@ -208,13 +244,21 @@ func (a *Module) makeExport(ctx context.Context, set Set, items []Item) (map[str
 	if contains(set.Parts, "main") {
 		white, err := a.whiteImage(product)
 		if err != nil {
-			return nil, "", err
+			var status *statusError
+			if !set.Params.SkipMissing || !errors.As(err, &status) || status.status != 409 {
+				return nil, "", err
+			}
+			skipped = append(skipped, "白底图：未提供对应白底素材，本次未导出")
+		} else {
+			data, err := jpegBytes(white)
+			if err != nil {
+				return nil, "", err
+			}
+			files["白底/800x800.jpg"] = data
 		}
-		data, err := jpegBytes(white)
-		if err != nil {
-			return nil, "", err
-		}
-		files["白底/800x800.jpg"] = data
+	}
+	if len(skipped) > 0 {
+		files["本次略过的项目.txt"] = []byte(strings.Join(skipped, "\n"))
 	}
 	writer.Flush()
 	if err = writer.Error(); err != nil {
@@ -349,6 +393,7 @@ func (a *Module) exportPost(w http.ResponseWriter, r *http.Request) {
 	for index := range latestItems {
 		latestItems[index].Scene = sceneSummary(latestItems[index].SceneSnapshot)
 	}
+	sortItems(latestItems)
 	var latestGlance string
 	if err = tx.QueryRowContext(r.Context(), "SELECT glanced_at FROM creative_sets WHERE id=?", set.ID).Scan(&latestGlance); err != nil {
 		fail(w, err)

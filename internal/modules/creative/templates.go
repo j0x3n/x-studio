@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"xstudio/internal/core"
+	"xstudio/internal/media"
 )
 
 func (a *Module) AfterMigrate() error {
@@ -34,6 +35,9 @@ func validSlot(kind, slot string) bool {
 	return kind == "detail" && slices.Contains([]string{"d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "d9"}, slot)
 }
 func validateTemplate(t Template) error {
+	if t.Key == "detail_variants" && (t.ProductMode != "none" || t.Kind != "detail" || t.Slot != "d6" || t.Count != 1) {
+		return problem(400, "颜色／款式对照须使用单屏本地实拍排版")
+	}
 	if t.Key == "" || len(t.Key) > 100 || strings.ContainsAny(t.Key, "/\\:") || t.Name == "" || !validSlot(t.Kind, t.Slot) {
 		return problem(400, "模板 key、名称或位置不正确")
 	}
@@ -51,7 +55,7 @@ func validateTemplate(t Template) error {
 	if !slices.Contains([]string{"", "cutout", "rect"}, t.LockShape) {
 		return problem(400, "像素锁定形状不正确")
 	}
-	if t.ProductMode == "model" && (t.Wear == nil || !slices.Contains([]string{"female_main", "male", "hand"}, t.Wear.Slot) || !slices.Contains([]string{"closeup", "half_body"}, t.Wear.Framing) || !slices.Contains([]string{"auto", "full_body", "upper_body", "hand", "wrist", "ear", "neck", "foot", "custom"}, t.Wear.BodyPart)) {
+	if t.ProductMode == "model" && (t.Wear == nil || !slices.Contains([]string{"female_main", "male", "hand"}, t.Wear.Slot) || !slices.Contains([]string{"closeup", "half_body"}, t.Wear.Framing) || !slices.Contains([]string{"auto", "full_body", "upper_body", "head", "hand", "wrist", "ear", "neck", "foot", "custom"}, t.Wear.BodyPart)) {
 		return problem(400, "模特设置不正确")
 	}
 	for _, ref := range t.StyleRefs {
@@ -89,7 +93,7 @@ func resolveBodyPart(wear *Wear, wearType string) (string, error) {
 	if wear.BodyPart != "auto" {
 		return wear.BodyPart, nil
 	}
-	body := map[string]string{"necklace": "neck", "earring": "ear", "bracelet": "wrist", "ring": "hand"}[wearType]
+	body := media.WearBodyPart(wearType)
 	if body == "" {
 		return "", problem(400, "无法判断佩戴位置，请在模板中选择具体部位")
 	}

@@ -449,6 +449,7 @@ func TestEvidenceSlotsOnlyAcceptRealPhotos(t *testing.T) {
 		ok bool
 	}{
 		{Photo{Code: "E1_AI", AIGenerated: true}, true},
+		{Photo{Code: "B2_AI", AIGenerated: true, Op: Object{"feature": "views_generate"}}, true},
 		{Photo{Code: "D4", AIGenerated: true}, false},
 		{Photo{Code: "D4_AI", AIGenerated: true}, false},
 		{Photo{Code: "A1", AIGenerated: true}, false},
@@ -458,5 +459,24 @@ func TestEvidenceSlotsOnlyAcceptRealPhotos(t *testing.T) {
 		if err := validatePhoto(c.ph); (err == nil) != c.ok {
 			t.Fatal(c.ph.Code, err)
 		}
+	}
+}
+
+func TestSparseRawPhotoCanPassRetouchForAIRender(t *testing.T) {
+	f := newFixture(t, nil)
+	f.login(t, "admin")
+	id := f.product(t)
+	addRealPhoto(t, f, id, "", 80, 80)
+	p, err := f.a.product(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.setRenderMode(t, id, "ai")
+	if err = f.a.retouch(context.Background(), p); err != nil {
+		t.Fatal("unassigned raw photo blocked AI flow", err)
+	}
+	f.setRenderMode(t, id, "html")
+	if err = f.a.retouch(context.Background(), p); err == nil {
+		t.Fatal("legacy HTML flow requires canonical images")
 	}
 }

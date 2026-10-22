@@ -16,13 +16,26 @@ type Missing struct {
 	Reason      string `json:"reason"`
 }
 
-func (a *Module) configuredModel(ctx context.Context, product core.Product, t Template) (int64, error) {
+func (a *Module) configuredModel(ctx context.Context, product core.Product, t Template, seq int) (int64, error) {
+	if t.Wear == nil {
+		return 0, problem(409, "模特模板缺少穿戴配置")
+	}
+	plan, err := a.EffectivePlan(ctx, product.ID)
+	if err != nil {
+		return 0, err
+	}
+	if ids, ok := plan.Effective.Models[t.Wear.Slot]; ok {
+		if len(ids) == 0 {
+			return 0, problem(409, "商品出图方案的模特位为空，请选择模特")
+		}
+		return ids[max(0, seq-1)%len(ids)], nil
+	}
 	obj, err := a.one(ctx, "SELECT models FROM creative_shop_settings WHERE shop_id=?", product.ShopID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, err
 	}
 	models, _ := typed[map[string]int64](obj["models"])
-	if t.Wear == nil || models[t.Wear.Slot] == 0 {
+	if models[t.Wear.Slot] == 0 {
 		return 0, problem(409, "先在 AI 出图设置里给店铺选模特")
 	}
 	return models[t.Wear.Slot], nil
@@ -32,11 +45,31 @@ func (a *Module) preflight(ctx context.Context, product core.Product, items []It
 	missing := []Missing{}
 	for index := range items {
 		item := &items[index]
-		_, photoErr := a.selectedPhotos(product, item.TemplateSnapshot)
+		_, photoErr := a.selectedItemPhotos(product, *item)
 		reasons := []string{}
 		checks := []error{photoErr}
+		if item.TemplateKey == "detail_variants" {
+			_, variantsErr := a.variantPanels(*item)
+			checks = append(checks, variantsErr)
+		}
+		if composedDetail(*item) && item.ProductMode == "none" && len(item.Texts) == 0 {
+			checks = append(checks, problem(409, "未提供此文字屏的正文，可补充文案或略过"))
+		}
 		if item.ProductMode == "model" {
-			_, modelErr := a.configuredModel(ctx, product, item.TemplateSnapshot)
+			if item.TemplateSnapshot.Photography == nil {
+				item.WearType = wearType(stringValue(product.Info["style"]))
+			}
+			if _, bodyErr := resolveBodyPart(item.TemplateSnapshot.Wear, item.WearType); bodyErr != nil {
+				checks = append(checks, problem(409, "未配置可用的穿戴部位；可在模板选择部位，或略过此模特位"))
+			}
+			seq := item.Seq
+			if item.SizeCompare {
+				seq = 1
+			}
+			var modelErr error
+			if item.ModelID == 0 {
+				item.ModelID, modelErr = a.configuredModel(ctx, product, item.TemplateSnapshot, seq)
+			}
 			checks = append(checks, modelErr)
 		}
 		for _, err := range checks {

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode"
 	"xstudio/internal/core"
+	"xstudio/internal/media"
 )
 
 func normalized(text string) string {
@@ -95,6 +96,9 @@ func textBox(all, expected string, read []OCRText) []float64 {
 	return box
 }
 func hardPass(h Hard) bool {
+	if h.Layout != nil && !h.Layout.Pass {
+		return false
+	}
 	if !h.Pixel.Pass || !h.Format.Pass || len(h.Banned) > 0 || h.Error != "" {
 		return false
 	}
@@ -217,21 +221,38 @@ func (a *Module) hardChecks(ctx context.Context, item Item, product core.Product
 	if item.ProductMode == "photo" {
 		return hard, nil
 	}
-	read, err := a.readText(ctx, output, product)
+	read := []OCRText{}
+	var err error
+	if !(composedDetail(item) && item.ProductMode == "none") {
+		read, err = a.readText(ctx, output, product)
+	}
 	if err != nil {
 		hard.Error = err.Error()
 		return hard, err
 	}
 	hard.OCR = read
-	hard.Text = checkTexts(item.Texts, read)
-	words, err := a.Prompt("违禁词.txt")
+	if !composedDetail(item) {
+		hard.Text = checkTexts(item.Texts, read)
+	}
+	hard.Banned, err = a.detailBanned(product, read, nil)
 	if err != nil {
 		hard.Error = err.Error()
-		return hard, err
 	}
+	return hard, err
+}
+
+func (a *Module) detailBanned(product core.Product, read []OCRText, texts []ExpectedText) ([]string, error) {
+	words, err := a.Prompt("违禁词.txt")
+	if err != nil {
+		return nil, err
+	}
+	banned := []string{}
 	all := ""
 	for _, part := range read {
 		all += part.Text
+	}
+	for _, text := range texts {
+		all += text.Text
 	}
 	for _, line := range strings.Split(core.CategoryBannedLines(words, product.Category), "\n") {
 		word := strings.TrimSpace(strings.TrimPrefix(line, "\ufeff"))
@@ -242,11 +263,11 @@ func (a *Module) hardChecks(ctx context.Context, item Item, product core.Product
 		if len(parts) >= 2 && (parts[0] == "error" || parts[0] == "warn") {
 			word = strings.TrimSpace(parts[1])
 		}
-		if word != "" && strings.Contains(all, word) && !slices.Contains(hard.Banned, word) {
-			hard.Banned = append(hard.Banned, word)
+		if word != "" && strings.Contains(all, word) && !slices.Contains(banned, word) {
+			banned = append(banned, word)
 		}
 	}
-	return hard, nil
+	return banned, nil
 }
 func validReview(value Review) bool {
 	if value.Score < 0 || value.Score > 100 || len(value.Checks) != 5 || value.Issues == nil || value.SizeMM == nil {
@@ -300,12 +321,23 @@ func unsureReview() Review {
 	return Review{Checks: map[string]string{"product": "unsure", "size": "unsure", "body": "unsure", "placement": "unsure", "style": "unsure"}, Score: 60, SizeMM: []float64{}, Issues: []Issue{}}
 }
 func (a *Module) reviewOnce(ctx context.Context, item Item, product core.Product, params Params, refs []image.Image, output image.Image, reverse bool) (Review, error) {
+	if composedDetail(item) && item.ProductMode == "none" {
+		return Review{Checks: map[string]string{"product": "pass", "size": "na", "body": "na", "placement": "na", "style": "pass"}, Score: 100, SizeMM: []float64{}, Issues: []Issue{}}, nil
+	}
 	prompt, err := a.Prompt("生图-核对.md")
 	if err != nil {
 		return unsureReview(), err
 	}
 	order := "最后一张是生成图，前面的图片是实拍原图。"
 	images := append([]image.Image{}, refs...)
+	if scenePlateApplied(item) {
+		plate, err := a.savedScenePlate(item)
+		if err != nil {
+			return unsureReview(), err
+		}
+		images = append(images, plate.canvas)
+		order = "最后一张是生成图，倒数第二张是锁定的空场景定场图（仅用于比较背景和道具，不是实拍商品依据），其余是商品参考图。"
+	}
 	if item.ProductMode == "photo" || item.ProductMode == "none" {
 		images = nil
 		order = "唯一一张是成品，只检查视觉规范；商品、尺寸、人体和佩戴不适用。"
@@ -314,12 +346,29 @@ func (a *Module) reviewOnce(ctx context.Context, item Item, product core.Product
 		images = append([]image.Image{output}, images...)
 		if len(images) > 1 {
 			order = "第一张是生成图，后面的图片是实拍原图。"
+			if scenePlateApplied(item) {
+				order = "第一张是生成图，最后一张是锁定的空场景定场图（仅用于比较背景和道具，不是实拍商品依据），中间是商品参考图。"
+			}
 		}
 	} else {
 		images = append(images, output)
 	}
 	_, scale := beadScale(product)
-	input := core.Object{"slot": item.Slot, "product_mode": item.ProductMode, "wear_type": item.WearType, "size_compare": item.SizeCompare, "expected": core.Object{"sizes": expectedSizes(item, params), "scale": scale, "texts": item.Texts, "placement": placement(product)}, "product": core.Object{"name": product.Name, "info": productFacts(product)}, "category": product.Category.Brief()}
+	input := core.Object{"slot": item.Slot, "product_mode": item.ProductMode, "wear_type": item.WearType, "size_compare": item.SizeCompare, "expected": core.Object{"sizes": expectedSizes(item, params), "scale": scale, "texts": item.Texts, "placement": itemPlacement(item, product)}, "product": core.Object{"name": product.Name, "info": productFacts(product)}, "category": product.Category.Brief()}
+	input["shot"] = shotPrompt(item)
+	input["layout"] = item.TemplateSnapshot.Prompt
+	input["known_size"] = stringValue(product.Info["size"])
+	input["generation_requirements"] = item.Prompt
+	input["request"] = params.Note
+	if composedDetail(item) {
+		input["expected"].(core.Object)["texts"] = []ExpectedText{}
+		input["layout"] = detailImagePrompt(item.TemplateSnapshot)
+		prompt += "\nThis is the text-free source photograph. All page typography is rendered separately by HTML and is not expected in this image. Judge product, anatomy, framing, scene and real evidence only. Do not penalize absent headings, captions, tables or blank areas reserved for typography."
+	}
+	if scenePlateApplied(item) {
+		input["scene_product_box"] = item.SceneSnapshot.Plate.Box
+		input["locked_scene"] = "背景、道具、机位与定场图保持一致；仅商品框内放入商品和自然接触阴影。商品款式、颜色和数量只核对商品参考图。"
+	}
 	parts := []core.Object{{"type": "text", "text": core.JS(input)}}
 	for _, im := range images {
 		part, err := imagePart(im)
@@ -331,6 +380,7 @@ func (a *Module) reviewOnce(ctx context.Context, item Item, product core.Product
 	prompt = strings.ReplaceAll(core.FillPrompt(prompt, product.Category), "{{order}}", order)
 	still, wear := scenePrompts(item.SceneSnapshot)
 	prompt = strings.NewReplacer("{场景}", still, "{穿搭}", wear).Replace(prompt)
+	prompt += "\nUse the supplied shot requirement to judge framing and the actual wearing area. A hairstyle overview may be rear-facing when the clip is at the back; do not require a face in that case. A wrist or necklace detail is not an ear portrait. The selected scene governs background, wardrobe and light; the template only defines layout where they conflict. Read generation_requirements and request for the actual instructions used, including explicit manual changes; do not judge against a contradictory decorative default. Previous error reports embedded there are context to recheck, not proof of a current error. For text-only screens, use the template layout. Never assume a style that was not requested."
 	var last error
 	for attempt := 0; attempt < 2; attempt++ {
 		var raw core.Object
@@ -347,7 +397,7 @@ func (a *Module) reviewOnce(ctx context.Context, item Item, product core.Product
 					value.Checks["body"] = "na"
 					value.Checks["placement"] = "na"
 				} else {
-					a.checkSize(&value, item, params)
+					a.checkProductSize(&value, item, params, product)
 				}
 				if item.ProductMode == "photo" || item.ProductMode == "none" {
 					value.Checks["product"] = "pass"
@@ -367,7 +417,31 @@ func expectedSizes(item Item, params Params) []Size {
 	return params.Sizes
 }
 func (a *Module) checkSize(review *Review, item Item, params Params) {
+	a.checkProductSize(review, item, params, core.Product{})
+}
+func (a *Module) checkProductSize(review *Review, item Item, params Params, product core.Product) {
 	sizes := expectedSizes(item, params)
+	if len(sizes) == 0 {
+		if lo, hi, ok := beadDiameter(product); ok {
+			if len(review.SizeMM) != 1 {
+				review.Checks["size"] = "unsure"
+				return
+			}
+			tolerance := number(a.settings()["size_tolerance"])
+			if review.SizeMM[0] < lo*(1-tolerance) || review.SizeMM[0] > hi*(1+tolerance) {
+				review.Checks["size"] = "fail"
+			}
+			return
+		} else {
+			review.SizeMM = []float64{}
+			// 长×宽等已知资料不能当珠径计算，但其真实尺寸问题仍须保留。
+			if label := knownSizeLabel(product, Params{}); label == "" || !numberRE.MatchString(label) {
+				review.Checks["size"] = "unsure"
+				review.Issues = slices.DeleteFunc(review.Issues, func(issue Issue) bool { return issue.Check == "size" })
+			}
+			return
+		}
+	}
 	if len(sizes) == 0 || len(review.SizeMM) != len(sizes) {
 		review.Checks["size"] = "unsure"
 		return
@@ -381,6 +455,9 @@ func (a *Module) checkSize(review *Review, item Item, params Params) {
 }
 func (a *Module) forced(ctx context.Context, item Item) []string {
 	reasons := []string{}
+	if item.TemplateKey == "detail_variants" {
+		reasons = append(reasons, "规格实拍对照，请人工核对颜色与款式")
+	}
 	if item.Slot == "main1" {
 		reasons = append(reasons, "首图强制人工")
 	}
@@ -405,6 +482,14 @@ func (a *Module) decide(ctx context.Context, item *Item, set Set) {
 	// photo 模式是实拍裁切，重画还是同一张图，不自动重画，直接转人工
 	allowRedraw := item.SetID != nil && set.ImagesUsed < set.ImagesAllowance && item.ProductMode != "photo"
 	item.Route, item.RouteReasons, item.Risk = routeItem(*item, a.settings(), a.forced(ctx, *item), allowRedraw, rand.Float64())
+	if item.TemplateSnapshot.Inferred {
+		item.Route = "manual"
+		item.RouteReasons = append(item.RouteReasons, "AI 示意，需核对商品信息")
+	}
+	if composedDetail(*item) && (item.ProductMode == "redraw" || item.ProductMode == "model") && len(item.Hard.OCR) > 0 {
+		item.Route = "manual"
+		item.RouteReasons = append(item.RouteReasons, "无字图疑似含文字，请核对是否为实物原有标记")
+	}
 }
 func (a *Module) calibrate(ctx context.Context, tx *sql.Tx, item Item, verdict string, settings core.Object) error {
 	if item.ProductMode != "model" || item.WearType == "" {
@@ -422,26 +507,18 @@ func placement(product core.Product) string {
 	style := stringValue(product.Info["style"])
 	switch wearType(style) {
 	case "necklace":
-		return "40cm贴锁骨上沿；45cm锁骨下2–3cm；50cm胸口上方，颈围32–36cm"
+		return "链条沿自然颈肩垂落，吊坠与领口关系清楚；依已提供链长核对，未知时不假设固定落点、颈围或毫米数"
 	case "earring":
-		return "耳钉位于耳垂正中，45度侧面，头发别到耳后；耳坠从耳垂自然下垂不贴脸；耳垂高15–20mm"
+		return "耳钉自然固定在耳垂，耳坠按结构下垂；头发不遮挡商品，不猜耳垂尺寸；按指定景别保留完整脸或耳侧细节"
 	case "bracelet":
-		return "腕骨外侧，手放松，搭桌或拿杯，手围15–16cm"
+		return "佩戴于自然手腕，手掌、腕部、前臂连接完整；按资料核对松紧，不假设手围，不添加其他手链"
 	case "ring":
-		return "食指或中指第二节与第三节之间，指宽15–18mm"
+		return "戒圈自然位于手指根部，保留完整手指和关节，不猜指宽或编造佩戴尺码"
+	case "hair_accessory":
+		return "按发卡、抓夹、发簪或发箍的实际结构固定在发丝和发型上；后脑款保持后侧位置，不移到耳垂、不悬空、不穿入头皮"
 	}
 	return ""
 }
 func wearType(style string) string {
-	switch {
-	case strings.Contains(style, "项链") || strings.Contains(style, "颈链") || strings.Contains(style, "锁骨链"):
-		return "necklace"
-	case strings.Contains(style, "耳"):
-		return "earring"
-	case strings.Contains(style, "手链") || strings.Contains(style, "手串") || strings.Contains(style, "手镯"):
-		return "bracelet"
-	case strings.Contains(style, "戒"):
-		return "ring"
-	}
-	return ""
+	return media.WearType(style)
 }

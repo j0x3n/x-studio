@@ -9,7 +9,8 @@ import (
 
 type Module struct {
 	*core.Core
-	returnOnce sync.Once
+	returnOnce    sync.Once
+	detailBrowser detailBrowser
 }
 
 func New(c *core.Core) *Module { return &Module{Core: c} }

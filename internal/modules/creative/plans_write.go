@@ -12,19 +12,22 @@ func (a *Module) savePlan(w http.ResponseWriter, r *http.Request, p Plan, creati
 		return
 	}
 	defer tx.Rollback()
-	args := []any{p.Name, p.Note, core.JS(p.Categories), core.JS(p.TemplateSet), core.JS(p.Models), p.SceneID, p.DetailLayout, p.Archived, core.Now()}
+	if p.CopyBlocks == nil {
+		p.CopyBlocks = map[string]int64{}
+	}
+	args := []any{p.Name, p.Note, core.JS(p.Categories), core.JS(p.TemplateSet), core.JS(p.Models), p.SceneID, p.DetailLayout, core.JS(p.CopyBlocks), p.Archived, core.Now()}
 	action, status := "creative.plan.update", 200
 	if creating {
 		action, status = "creative.plan.create", 201
 		args = append(args, core.CurrentUser(r).ID, core.Now())
-		res, e := tx.ExecContext(r.Context(), `INSERT INTO creative_plans(name,note,categories,template_set,models,scene_id,detail_layout,archived,updated_at,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, args...)
+		res, e := tx.ExecContext(r.Context(), `INSERT INTO creative_plans(name,note,categories,template_set,models,scene_id,detail_layout,copy_blocks,archived,updated_at,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, args...)
 		err = e
 		if err == nil {
 			p.ID, err = res.LastInsertId()
 		}
 	} else {
 		args = append(args, p.ID)
-		_, err = tx.ExecContext(r.Context(), `UPDATE creative_plans SET name=?,note=?,categories=?,template_set=?,models=?,scene_id=?,detail_layout=?,archived=?,updated_at=? WHERE id=?`, args...)
+		_, err = tx.ExecContext(r.Context(), `UPDATE creative_plans SET name=?,note=?,categories=?,template_set=?,models=?,scene_id=?,detail_layout=?,copy_blocks=?,archived=?,updated_at=? WHERE id=?`, args...)
 	}
 	if err == nil {
 		err = core.AuditTx(tx, r, action, "creative_plan", p.ID, p)

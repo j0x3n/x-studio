@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"xstudio/internal/core"
+	"xstudio/internal/media"
 )
 
 func (a *Module) check(ctx context.Context, p Product) error {
@@ -113,6 +114,16 @@ func (a *Module) retouch(ctx context.Context, p Product) error {
 		logs[ph.ID] = params
 	}
 	if count == 0 {
+		// AI 出图直接读原图，不依赖旧 HTML 流程的「照片」目录。
+		if p.ListingID > 0 && len(media.References(p, photos, 1, false)) > 0 {
+			mode, err := a.listingRenderMode(p.ListingID)
+			if err != nil {
+				return err
+			}
+			if mode == "ai" {
+				return nil
+			}
+		}
 		return fmt.Errorf("没有已编号的照片，请先分拣或手动指定拍摄编号")
 	}
 	if e = replaceDir(tmp, filepath.Join(a.Dir(p.ID), "照片")); e != nil {

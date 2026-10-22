@@ -8,7 +8,7 @@ import { ListingPreview } from './ListingPreview'
 import { Pill, Loading, Empty, Drawer, Field } from './ui'
 import { ItemCard, CompareView, ReviewDetail, TextRows, JudgeBar } from './CreativeShared'
 import '../styles/creative.css'
-import { DETAIL_SLOTS, HERO_STYLE, MAIN_SLOTS, SET_STATUS, creativeApi, itemOk, mockOn, preflightMissing, slotName, type CreativeItem, type CreativeSet, type PreflightMissing, type SetParams } from '../lib/creative'
+import { DETAIL_SLOTS, HERO_STYLE, MAIN_SLOTS, SET_STATUS, creativeApi, itemOk, mockOn, preflightMissing, slotName, compareDetailItems, type CreativeItem, type CreativeSet, type PreflightMissing, type SetParams } from '../lib/creative'
 
 // 商品详情「AI 出图」：每个店铺版本一套或多套 AI 主图和详情页，逐张复核后导出
 export function CreativeTab({ product, videos = [] }: { product: Product; videos?: Asset[] }) {
@@ -80,7 +80,7 @@ function ListingCreative({ listingId, product, videos }: { listingId: number; pr
   const run = can('creative.run'), review = can('creative.review')
   if (!set) return (
     <section className="panel">
-      <Empty title="还没有 AI 出图" desc="按模板出主图 5 张（首图 A/B 两版）、SKU 图和详情页 9 屏；每张图都会自动复核，首图和模特图要人看过才能用。">
+      <Empty title="还没有 AI 出图" desc="按现有照片和资料生成主图、SKU 图和详情页；缺少依据的位置可自动略过。每张图都会复核，首图和 AI 示意要人看过才能用。">
         {run && <button className="btn btn-primary" onClick={() => setCreating(true)}><Sparkles />开始 AI 出图</button>}
       </Empty>
       {creating && <CreateDrawer listingId={listingId} product={product} onClose={() => setCreating(false)} onCreated={s => { setCreating(false); setSetId(s.id); load() }} />}
@@ -88,6 +88,7 @@ function ListingCreative({ listingId, product, videos }: { listingId: number; pr
   )
 
   const cur = set.items.filter(i => !i.superseded)
+  const skipped = [...new Map((set.params.skipped || []).map(m => [m.slot, m])).values()]
   const ok = cur.filter(itemOk).length
   const pending = cur.filter(i => !i.human && i.route === 'manual' && !i.error).length
   const failed = cur.filter(i => !i.human && i.error).length
@@ -109,7 +110,7 @@ function ListingCreative({ listingId, product, videos }: { listingId: number; pr
   }
   const item = set.items.find(i => i.id === open)
   const grid = (slots: string[]) => {
-    const list = cur.filter(i => slots.includes(i.slot)).sort((a, b) => slots.indexOf(a.slot) - slots.indexOf(b.slot) || a.variant.localeCompare(b.variant) || a.seq - b.seq)
+    const list = cur.filter(i => slots.includes(i.slot)).sort((a, b) => a.slot.startsWith('d') && b.slot.startsWith('d') ? compareDetailItems(a, b) : slots.indexOf(a.slot) - slots.indexOf(b.slot) || a.variant.localeCompare(b.variant) || a.seq - b.seq)
     return list.length ? <div className="cr-grid">{list.map(i => <ItemCard key={i.id} it={i} onOpen={() => setOpen(i.id)} active={open === i.id} idle={!busy} />)}</div> : <div className="t3 fs-12">{busy ? '排队中…' : '这一部分没生成'}</div>
   }
   return (
@@ -141,6 +142,7 @@ function ListingCreative({ listingId, product, videos }: { listingId: number; pr
           {!busy && failedJobShown && <div className="cr-warn">上次生成中断：{failedJobShown.message || '任务失败'}。没生成的图可以点开单张重画。</div>}
           {set.status === 'paused_limit' && <div className="cr-warn">已达每套 {set.images_allowance} 次生成上限，暂停了。看过已有的图再决定要不要继续。</div>}
           {missing.length > 0 && <div className="cr-warn">还不能导出：<ul>{missing.map((m, i) => <li key={i}>{m}</li>)}</ul></div>}
+          {skipped.length > 0 && <details className="fs-12 t3"><summary>按现有素材生成，已略过 {skipped.length} 个位置</summary><ul>{skipped.map(m => <li key={m.slot}>{m.label}：{m.reason}</li>)}</ul><span>略过的位置不影响其余图片的复核、预览和导出；补齐素材后可以再出一套。</span></details>}
           {set.glanced_at && <div className="fs-12 t3">整套已过目 · {new Date(set.glanced_at).toLocaleString('zh-CN')}</div>}
           <div className="stack" style={{ gap: 8 }}><div className="sub-title">主图</div>{grid(MAIN_SLOTS)}</div>
           <div className="stack" style={{ gap: 8 }}><div className="sub-title">详情页</div>{grid(DETAIL_SLOTS)}</div>
@@ -200,17 +202,17 @@ function ItemDrawer({ it, history, onClose, onChanged }: { it: CreativeItem; his
 function CreateDrawer({ listingId, product, onClose, onCreated }: { listingId: number; product: Product; onClose: () => void; onCreated: (s: CreativeSet) => void }) {
   const toast = useToast()
   const [parts, setParts] = useState({ main: true, detail: true })
-  const [p, setP] = useState<SetParams>({ hero_style: 'vertical', hero_b: true, sizes: [], note: '' })
+  const [p, setP] = useState<SetParams>({ hero_style: 'vertical', hero_b: true, sizes: [], note: '', use_scene_plate: true, skip_missing: true })
   const [busy, setBusy] = useState(false)
   const [missing, setMissing] = useState<PreflightMissing[]>([]) // 预检缺的位置；改了选项就清掉重新检查
-  useEffect(() => setMissing([]), [parts, p.hero_b, p.sizes?.length])
+  useEffect(() => setMissing([]), [parts, p.hero_b, p.sizes, p.skip_missing])
   // 预填尺寸：info.size（如「8–9」「8-9mm」）
   useEffect(() => {
     const s = String(product.info?.size || '').trim()
     if (!s) return
-    const m = s.match(/(\d+(?:\.\d+)?)(?:\s*[–\-~]\s*(\d+(?:\.\d+)?))?/)
-    if (m) setP(v => ({ ...v, sizes: [{ label: s.replace(/\s*mm$/i, '') + ' mm', mm: m[2] ? (Number(m[1]) + Number(m[2])) / 2 : Number(m[1]) }] }))
-  }, [product.info])
+    const m = s.match(/^(\d+(?:\.\d+)?)(?:\s*[–\-~]\s*(\d+(?:\.\d+)?))?\s*(mm|毫米)?$/i)
+    if (m && (m[3] || ['pearl', 'crystal'].includes(product.category?.key || ''))) setP(v => ({ ...v, sizes: [{ label: s.replace(/\s*(mm|毫米)$/i, '') + ' mm', mm: m[2] ? (Number(m[1]) + Number(m[2])) / 2 : Number(m[1]) }] }))
+  }, [product.info, product.category?.key])
   const sizes = p.sizes || []
   const setSize = (i: number, k: 'label' | 'mm', v: string) => setP({ ...p, sizes: sizes.map((s, j) => j === i ? { ...s, [k]: k === 'mm' ? Number(v) || 0 : v } : s) })
   const submit = async (skip = false) => {
@@ -218,7 +220,12 @@ function CreateDrawer({ listingId, product, onClose, onCreated }: { listingId: n
     if (!list.length) return toast('至少选主图或详情页', 'error')
     if (sizes.some(s => !s.label.trim() || !(s.mm > 0))) return toast('尺寸要写名称和毫米数', 'error')
     setBusy(true)
-    try { const r = await creativeApi.create(listingId, { parts: list, params: { ...p, note: p.note?.trim(), ...(skip ? { skip_missing: true } : {}) } }); toast('已开始生成，一套大约 10–20 分钟', 'ok'); onCreated(r.set) }
+    try {
+      const r = await creativeApi.create(listingId, { parts: list, params: { ...p, note: p.note?.trim(), skip_missing: skip || !!p.skip_missing } })
+      const skippedCount = new Set((r.set.params.skipped || []).map(m => m.slot)).size
+      toast(skippedCount ? `已开始生成，${skippedCount} 个缺少依据的位置已略过` : '已开始生成，一套大约 10–20 分钟', 'ok')
+      onCreated(r.set)
+    }
     catch (e) {
       const m = e instanceof ApiError && e.status === 409 ? preflightMissing(e.data) : []
       if (m.length) setMissing(m)
@@ -235,13 +242,13 @@ function CreateDrawer({ listingId, product, onClose, onCreated }: { listingId: n
           <div className="cr-warn">
             这些位置缺素材，还没开始生成，也没占额度：
             <ul>{missing.map(m => <li key={m.slot + m.template_key}>{m.label}：{m.reason}</li>)}</ul>
-            补拍上传后再出，或者先跳过它们。
+            可以开启下面的自动略过，先生成现有素材能支持的内容。
           </div>
         )}
         <Field label="出哪些">
           <div className="checks">
-            <label><input type="checkbox" className="check" checked={parts.main} onChange={e => setParts({ ...parts, main: e.target.checked })} />主图 5 张 + SKU 图</label>
-            <label><input type="checkbox" className="check" checked={parts.detail} onChange={e => setParts({ ...parts, detail: e.target.checked })} />详情页 9 屏</label>
+            <label><input type="checkbox" className="check" checked={parts.main} onChange={e => setParts({ ...parts, main: e.target.checked })} />主图（最多 5 张）+ SKU 图</label>
+            <label><input type="checkbox" className="check" checked={parts.detail} onChange={e => setParts({ ...parts, detail: e.target.checked })} />详情页（按素材生成）</label>
           </div>
         </Field>
         {parts.main && <label className="row fs-13"><input type="checkbox" className="check" checked={!!p.hero_b} onChange={e => setP({ ...p, hero_b: e.target.checked })} />首图多出一张 B 版（换角度，留着做点击率对比）</label>}
@@ -250,7 +257,8 @@ function CreateDrawer({ listingId, product, onClose, onCreated }: { listingId: n
             <div className="segmented">{Object.entries(HERO_STYLE).map(([k, v]) => <button key={k} type="button" className={p.hero_style === k ? 'active' : ''} onClick={() => setP({ ...p, hero_style: k as SetParams['hero_style'] })}>{v}</button>)}</div>
           </Field>
         )}
-        <Field label="尺寸" hint="写 2 个以上尺寸时，主图 4 出同一位模特分别戴每个尺寸的对比图；只有 1 个就用刻度尺实拍">
+        {parts.detail && <div className="fs-12 t3">详情页生成无字图，再按商品出图方案的详情版式排字。预览和导出使用同一份成品，改字只重新排版。</div>}
+        <Field label="尺寸" hint="没有尺子实拍也可填写规格做参数展示；多个尺寸可按模板出对比图。未填写且无实拍时，尺寸位置自动略过。">
           <div className="stack" style={{ gap: 6 }}>
             {sizes.map((s, i) => (
               <div key={i} className="row" style={{ gap: 6 }}>
@@ -262,7 +270,13 @@ function CreateDrawer({ listingId, product, onClose, onCreated }: { listingId: n
             <button className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setP({ ...p, sizes: [...sizes, { label: '', mm: 0 }] })}><Plus />加一个尺寸</button>
           </div>
         </Field>
-        <Field label="补充要求" hint="会拼进每张图的提示词"><textarea className="input" rows={3} value={p.note} onChange={e => setP({ ...p, note: e.target.value })} placeholder="比如：这款偏冷白，别拍暖了" /></Field>
+        <div className="stack" style={{ gap: 6 }}>
+          <label className="row fs-13"><input type="checkbox" className="check" checked={p.use_scene_plate !== false} onChange={e => setP({ ...p, use_scene_plate: e.target.checked })} />静物图复用场景里已锁定的定场图</label>
+          <div className="fs-12 t3">仅用于尺寸一致的无字静物图，在商品框内放入商品，保留框外背景和道具。没有定场图时照常生成；需要改变背景、光线或机位时关闭此项。</div>
+        </div>
+        <Field label="补充要求" hint="会拼进每张图的提示词；复用定场图时保留原背景和光线"><textarea className="input" rows={3} value={p.note} onChange={e => setP({ ...p, note: e.target.value })} placeholder="比如：这款偏冷白，别拍暖了" /></Field>
+        <label className="row fs-13"><input type="checkbox" className="check" checked={!!p.skip_missing} onChange={e => setP({ ...p, skip_missing: e.target.checked })} />缺少依据的位置自动略过，先出可用的图</label>
+        <div className="fs-12 t3">一张原图也能开始。细节缺实拍时生成 AI 示意；尺寸有文字资料时做参数展示。真假证明和真实包装缺素材时略过，清单会保留在套装里。</div>
         <div className="fs-12 t3">每套最多生成 40 次（含重画），到了会暂停等你确认。首图、多尺寸对比图、校准期的模特图都要人工审。</div>
       </div>
     </Drawer>

@@ -24,41 +24,47 @@ type Wear struct {
 	Framing  string `json:"framing"`
 }
 type Template struct {
-	ID          int64        `json:"id"`
-	Key         string       `json:"key"`
-	Name        string       `json:"name"`
-	Kind        string       `json:"kind"`
-	Slot        string       `json:"slot"`
-	Categories  []string     `json:"categories"`
-	Purpose     string       `json:"purpose"`
-	Prompt      string       `json:"prompt"`
-	StyleRefs   []string     `json:"style_refs"`
-	Texts       []TextSpec   `json:"texts"`
-	PhotoCodes  []string     `json:"photo_codes"`
-	ProductMode string       `json:"product_mode"`
-	LockShape   string       `json:"lock_shape"`
-	SizeCompare bool         `json:"size_compare"`
-	HeroStyle   string       `json:"hero_style"`
-	ProductBox  []float64    `json:"product_box"`
-	GenSize     string       `json:"gen_size"`
-	Export      []ExportSize `json:"export"`
-	Count       int          `json:"count"`
-	Wear        *Wear        `json:"wear"`
-	Version     int          `json:"version"`
-	Enabled     bool         `json:"enabled"`
-	Source      string       `json:"source"`
+	Photography  *Photography  `json:"photography,omitempty"`
+	DisplayOrder int           `json:"display_order,omitempty"`
+	DetailLayout *DetailLayout `json:"detail_layout,omitempty"`
+	Inferred     bool          `json:"inferred,omitempty"`
+	ID           int64         `json:"id"`
+	Key          string        `json:"key"`
+	Name         string        `json:"name"`
+	Kind         string        `json:"kind"`
+	Slot         string        `json:"slot"`
+	Categories   []string      `json:"categories"`
+	Purpose      string        `json:"purpose"`
+	Prompt       string        `json:"prompt"`
+	StyleRefs    []string      `json:"style_refs"`
+	Texts        []TextSpec    `json:"texts"`
+	PhotoCodes   []string      `json:"photo_codes"`
+	ProductMode  string        `json:"product_mode"`
+	LockShape    string        `json:"lock_shape"`
+	SizeCompare  bool          `json:"size_compare"`
+	HeroStyle    string        `json:"hero_style"`
+	ProductBox   []float64     `json:"product_box"`
+	GenSize      string        `json:"gen_size"`
+	Export       []ExportSize  `json:"export"`
+	Count        int           `json:"count"`
+	Wear         *Wear         `json:"wear"`
+	Version      int           `json:"version"`
+	Enabled      bool          `json:"enabled"`
+	Source       string        `json:"source"`
 }
 type Size struct {
 	Label string  `json:"label"`
 	MM    float64 `json:"mm"`
 }
 type Params struct {
-	SceneID     int64  `json:"scene_id"`
-	HeroStyle   string `json:"hero_style"`
-	HeroB       *bool  `json:"hero_b"`
-	Sizes       []Size `json:"sizes"`
-	Note        string `json:"note"`
-	SkipMissing bool   `json:"skip_missing"`
+	UseScenePlate *bool     `json:"use_scene_plate,omitempty"`
+	Skipped       []Missing `json:"skipped,omitempty"`
+	SceneID       int64     `json:"scene_id"`
+	HeroStyle     string    `json:"hero_style"`
+	HeroB         *bool     `json:"hero_b"`
+	Sizes         []Size    `json:"sizes"`
+	Note          string    `json:"note"`
+	SkipMissing   bool      `json:"skip_missing"`
 }
 type Set struct {
 	Scene           *SceneSummary     `json:"scene"`
@@ -132,13 +138,15 @@ type FormatCheck struct {
 	Pass bool `json:"pass"`
 }
 type Hard struct {
-	Cutout *CutoutCheck `json:"cutout,omitempty"`
-	Pixel  PixelCheck   `json:"pixel"`
-	Text   []TextCheck  `json:"text"`
-	Banned []string     `json:"banned"`
-	Format FormatCheck  `json:"format"`
-	OCR    []OCRText    `json:"ocr"`
-	Error  string       `json:"error,omitempty"`
+	Layout     *LayoutCheck   `json:"layout,omitempty"`
+	ScenePlate *ScenePlateUse `json:"scene_plate,omitempty"`
+	Cutout     *CutoutCheck   `json:"cutout,omitempty"`
+	Pixel      PixelCheck     `json:"pixel"`
+	Text       []TextCheck    `json:"text"`
+	Banned     []string       `json:"banned"`
+	Format     FormatCheck    `json:"format"`
+	OCR        []OCRText      `json:"ocr"`
+	Error      string         `json:"error,omitempty"`
 }
 type CutoutCheck struct {
 	Mode     string  `json:"mode"`

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"xstudio/internal/core"
 	"xstudio/internal/media"
 )
@@ -88,7 +89,16 @@ func GenerateWorn(ctx context.Context, c *core.Core, req WornRequest) ([]byte, c
 		refs = append(refs, im)
 	}
 	var rid int64
-	err = c.DB.QueryRowContext(ctx, `SELECT id FROM model_references WHERE model_id=? AND deleted_at='' ORDER BY (body_part=?) DESC,(id=?) DESC,id LIMIT 1`, m.ID, req.BodyPart, m.CoverReferenceID).Scan(&rid)
+	// 半身取人物身份照，局部取对应部位；不能让耳部裁切决定所有景别。
+	preferred := req.BodyPart
+	secondary := req.BodyPart
+	if req.BodyPart == "head" {
+		secondary = "upper_body"
+	}
+	if req.Framing == "half_body" && req.BodyPart != "head" {
+		preferred, secondary = "upper_body", "full_body"
+	}
+	err = c.DB.QueryRowContext(ctx, `SELECT id FROM model_references WHERE model_id=? AND deleted_at='' ORDER BY (body_part=?) DESC,(body_part=?) DESC,(id=?) DESC,id LIMIT 1`, m.ID, preferred, secondary, m.CoverReferenceID).Scan(&rid)
 	if err != nil {
 		return nil, nil, wornError(400, "模特还没有固定参考图")
 	}
@@ -112,7 +122,12 @@ func GenerateWorn(ctx context.Context, c *core.Core, req WornRequest) ([]byte, c
 	actor := core.Actor(ctx)
 	actor.UserID = req.UserID
 	ctx = core.WithAIActor(ctx, actor)
-	data, err := c.EditImageSize(ctx, req.Prompt, refs, req.Size)
+	framing := WornFramingPrompt(req.BodyPart, req.Framing)
+	prompt := req.Prompt
+	if !strings.Contains(prompt, framing) {
+		prompt += "\n" + framing
+	}
+	data, err := c.EditImageSize(ctx, prompt, refs, req.Size)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -130,6 +145,41 @@ func GenerateWorn(ctx context.Context, c *core.Core, req WornRequest) ([]byte, c
 	}
 	op := core.Object{"source_asset_ids": req.SourceAssets, "model_id": m.ID, "model_ref_ids": []int64{rid}, "model": c.Model(core.Actor(ctx).Feature, c.Cfg.ImageModel), "size": req.Size, "body_part": req.BodyPart, "framing": req.Framing}
 	return data, op, nil
+}
+
+// WornFramingPrompt 同时用于试戴、整套出图和复核，景别优先于参考图的裁切。
+func WornFramingPrompt(bodyPart, framing string) string {
+	common := "The model reference establishes identity and skin tone, not a mandatory crop or pose. Keep ordinary adult anatomy, a relaxed chin and natural neck and shoulders; never copy exaggerated neck length or slimming from a reference. Preserve the product's actual metal color and material. "
+	if framing == "full_body" {
+		return common + "Shot framing: a full-length person with the complete head, face, hands and feet inside the frame. Show the product at its actual wearing position; do not enlarge it to compensate for a wider shot."
+	}
+	if bodyPart == "head" {
+		if framing == "half_body" {
+			return common + "Shot framing: a hairstyle overview with the complete crown, hair silhouette and relaxed shoulders visible. Use a rear three-quarter or side view when the hair accessory is worn at the back; show the full face and eyes only when its actual front placement permits. Keep the supplied hairstyle and correct attachment position instead of moving the clip to the ear or inventing a different fastening."
+		}
+		return common + "Shot framing: a closer side or rear three-quarter view of the hair accessory and its attachment to real hair strands. Show enough of the head and hairstyle to explain where it is fixed. Preserve the visible teeth, hinge, barrette or pin construction from the product reference; do not invent hidden mechanisms. No floating clip, scalp penetration, ear piercing or stretched neck."
+	}
+	if framing == "half_body" {
+		prompt := common + "Shot framing: a natural upper-body portrait with the complete face, both eyes, chin and shoulders inside the frame. Keep the worn product visible at the " + bodyPart + "; adjust the pose without stretching the neck. Do not crop off the eyes or repeat a body-part close-up."
+		switch bodyPart {
+		case "neck":
+			prompt += " Include the complete visible necklace or pendant and its drape against the neckline. Widen the torso framing for a long chain instead of shortening it or elongating the neck. Do not infer chain length or a fixed pendant drop when measurements are unknown."
+		case "wrist", "hand":
+			prompt += " Bring the relaxed hand and wrist naturally into the torso frame with the forearm connected through a believable elbow and shoulder. Show how the accessory relates to the sleeve. Do not shrink the hand, twist the wrist or add unrelated rings or bracelets."
+		}
+		return prompt
+	}
+	switch bodyPart {
+	case "ear":
+		return common + "Shot framing: tight ear detail with one complete nearby eye, adjacent cheek and jaw, ending at the upper neck. Keep the earlobe and earring clear. Do not include a long neck or chest to fill the vertical canvas."
+	case "neck":
+		return common + "Shot framing: a necklace detail with the lower face, natural shoulders and complete visible chain or pendant. Keep its route around the neck and relationship to the neckline clear. Widen the shot when the chain does not fit; do not clip off the pendant, shorten the chain or stretch the neck. Hidden clasp structure and exact drop length must not be invented."
+	case "wrist":
+		return common + "Shot framing: a bracelet detail containing the wrist, relaxed hand and enough forearm to show a continuous natural connection. Use a different arm angle from the overview without twisting the wrist. Preserve the visible loop, clasp and bead arrangement; do not add beads, cut through skin or invent an unseen clasp. No unrelated stacked jewelry."
+	case "hand":
+		return common + "Shot framing: a ring detail on a relaxed hand with a complete wearing finger and neighboring fingers for anatomical context. Keep natural joints and the visible band construction. Do not add fingers, fuse the ring with skin, change its setting or guess an exact finger width."
+	}
+	return common + "Shot framing: a close-up of the " + bodyPart + " and worn product, with enough adjacent anatomy to make placement clear. A full face is optional for this detail; do not stretch the body to fill the canvas."
 }
 
 type OutputRequest struct {

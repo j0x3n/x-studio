@@ -8,7 +8,7 @@ import type { Product } from '../lib/types'
 import { Empty, Loading, Pill } from './ui'
 import { OverrideFields, usePlanOptions } from './PlanEditor'
 
-const EMPTY_CFG = { template_set: {}, models: {}, scene_id: null, detail_layout: '' }
+const EMPTY_CFG = { template_set: {}, models: {}, scene_id: null, detail_layout: '', copy_blocks: {} }
 
 // 商品的出图方案：引用一个方案（改方案会影响这款之后出的图），再按需单独覆盖几项
 export function ProductPlan({ product }: { product: Product }) {
@@ -30,7 +30,7 @@ export function ProductPlan({ product }: { product: Product }) {
   const chosen = planId === d.plan?.id ? d.plan : plans.find(p => p.id === planId) || null
   const base = chosen || EMPTY_CFG
   const dirty = planId !== (d.plan?.id ?? null) || JSON.stringify(ov) !== JSON.stringify(d.overrides)
-  const ownCount = Object.keys(ov.template_set || {}).length + Object.keys(ov.models || {}).length + ('scene_id' in ov ? 1 : 0) + ('detail_layout' in ov ? 1 : 0)
+  const ownCount = Object.keys(ov.template_set || {}).length + Object.keys(ov.models || {}).length + Object.keys(ov.copy_blocks || {}).length + ('scene_id' in ov ? 1 : 0) + ('detail_layout' in ov ? 1 : 0)
   const save = async () => {
     setBusy(true)
     try { await planApi.setProduct(product.id, { plan_id: planId, plan_overrides: ov }); toast('出图方案已保存，之后新出的图按这个来', 'ok'); load() }

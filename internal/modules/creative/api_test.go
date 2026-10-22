@@ -11,6 +11,7 @@ import (
 
 func TestCompleteSetAPIJobsHeroGlanceAndTrial(t *testing.T) {
 	f := newFixture(t)
+	requireDetailChrome(t, f)
 	f.settings(t, core.Object{"final_glance": true})
 	aid := f.source(t)
 	f.exec(t, "INSERT INTO assets(product_id,file,orig_name,width,height,code,created_by,created_at) SELECT product_id,file,orig_name,width,height,'C1',created_by,created_at FROM assets WHERE id=?", aid)
@@ -25,6 +26,7 @@ func TestCompleteSetAPIJobsHeroGlanceAndTrial(t *testing.T) {
 			tpl.Slot = fmt.Sprintf("%s%d", kind, seq)
 			if kind == "detail" {
 				tpl.Slot = fmt.Sprintf("d%d", seq)
+				tpl.Texts = []TextSpec{{Key: "text", From: "literal:已提供的详情正文"}}
 			}
 			tpl.Key = tpl.Slot
 			if tpl.Slot == "main4" {
@@ -68,8 +70,8 @@ func TestCompleteSetAPIJobsHeroGlanceAndTrial(t *testing.T) {
 			t.Fatal("single-size position did not use ruler photo")
 		}
 	}
-	if f.fake.images.Load() != 14 {
-		t.Fatal("ruler photo should not call image service", f.fake.images.Load())
+	if f.fake.images.Load() != 5 {
+		t.Fatal("ruler photo and HTML text-only screens should not call image service", f.fake.images.Load())
 	}
 	f.request(t, "POST", itemPath(heroB, "choose"), core.Object{"variant": "A"}, 200)
 	chosen, _ := f.a.item(context.Background(), heroB)

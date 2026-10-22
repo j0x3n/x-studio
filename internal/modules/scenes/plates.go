@@ -370,7 +370,7 @@ func (module *Module) runPlate(ctx context.Context, job core.Job) error {
 		return err
 	}
 	prompt, err := module.fillPrompt("场景-定场图.md", map[string]string{
-		"regions": regions, "references": references, "still": scene.Still, "light": scene.Light, "camera": cameraLabel(scene.Camera), "extra": params.Extra,
+		"regions": regions, "references": references, "still": scene.Still, "light": scene.Light, "camera": cameraLabel(scene.Camera), "brief": scene.Brief, "extra": params.Extra,
 	})
 	if err != nil {
 		return err

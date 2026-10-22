@@ -134,7 +134,7 @@ func (a *Module) executeTag(ctx context.Context, j core.Job) error {
 		if ctx.Err() != nil {
 			return fmt.Errorf("打标签任务已取消")
 		}
-		parts := []Object{{"type": "text", "text": "已有标签：" + js(vocab) + "；返回 [{asset_id,tags}]，每张最多 8 个标签，每个最多 10 字。"}}
+		parts := []Object{{"type": "text", "text": "已有标签：" + js(vocab) + "；必须返回 JSON 对象 {\"items\":[{\"asset_id\":123,\"tags\":[\"白色\"]}]}，逐张使用下面真实的 asset_id。每张最多 8 个标签，每个最多 10 字。"}}
 		requested := map[int64]int{}
 		for i := offset; i < min(offset+8, len(items)); i++ {
 			p := items[i]

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"slices"
 	"xstudio/internal/core"
+	"xstudio/internal/modules/scenes"
 )
 
 func (a *Module) templatesList(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +57,7 @@ func (a *Module) templatePatch(w http.ResponseWriter, r *http.Request) {
 			core.Fail(w, 400, "不能修改字段："+key)
 			return
 		}
-		if slices.Contains([]string{"prompt", "texts", "product_mode", "product_box", "gen_size", "lock_shape", "size_compare", "hero_style"}, key) && core.JS(obj[key]) != core.JS(value) {
+		if slices.Contains([]string{"kind", "slot", "categories", "prompt", "style_refs", "texts", "photo_codes", "product_mode", "product_box", "gen_size", "export", "count", "wear", "lock_shape", "size_compare", "hero_style"}, key) && core.JS(obj[key]) != core.JS(value) {
 			bump = true
 		}
 		obj[key] = value
@@ -113,7 +114,31 @@ func (a *Module) templateTrial(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	item := Item{ListingID: in.ListingID, Slot: t.Slot, Seq: 1, TemplateKey: t.Key, TemplateVersion: t.Version, TemplateSnapshot: t, Attempt: 1, ProductMode: t.ProductMode, CreatedBy: uid}
-	missing, err := a.preflight(r.Context(), product, []Item{item})
+	items := []Item{item}
+	if err = a.adaptDetailItems(product, items); err != nil {
+		fail(w, err)
+		return
+	}
+	plan, err := a.EffectivePlan(r.Context(), product.ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	sceneID := int64(0)
+	if plan.Effective.SceneID != nil {
+		sceneID = *plan.Effective.SceneID
+	}
+	items[0].SceneSnapshot, err = scenes.Resolve(r.Context(), a.DB, in.ListingID, sceneID)
+	if err != nil {
+		core.Fail(w, 400, err.Error())
+		return
+	}
+	preparePhotography(product, items)
+	if err = a.prepareDetailLayouts(r.Context(), product, items, Params{}); err != nil {
+		fail(w, err)
+		return
+	}
+	missing, err := a.preflight(r.Context(), product, items)
 	if err != nil {
 		fail(w, err)
 		return
@@ -122,6 +147,7 @@ func (a *Module) templateTrial(w http.ResponseWriter, r *http.Request) {
 		writeMissing(w, missing)
 		return
 	}
+	item = items[0]
 	tx, err := a.DB.BeginTx(r.Context(), nil)
 	if err != nil {
 		fail(w, err)

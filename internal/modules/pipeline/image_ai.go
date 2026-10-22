@@ -61,7 +61,7 @@ func enhancementPrompt(parts map[string]string, kind string, p Product) (string,
 	if p.Category != nil && p.Category.Name != "" {
 		fields = append(fields, "品类="+p.Category.Name)
 	}
-	for _, key := range []string{"style", "variety", "pearl_type", "size", "colors", "highlights"} {
+	for _, key := range []string{"style", "variety", "pearl_type", "size", "colors", "highlights", "image_brief"} {
 		if v, ok := p.Info[key]; ok {
 			fields = append(fields, key+"="+strings.ReplaceAll(fmt.Sprint(v), "\n", " "))
 		}

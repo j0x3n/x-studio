@@ -64,7 +64,7 @@ func TestViewsUploadVersionsRestoreAndDiscard(t *testing.T) {
 	second := uploadView(t, f, pid, "A1", 201)
 	out := f.req(t, "GET", path, nil, 200)
 	front := viewEntry(out, "front")
-	if id(front["current"]) != second || len(front["versions"].([]any)) != 2 || out["ready"] != false {
+	if id(front["current"]) != second || len(front["versions"].([]any)) != 2 || out["ready"] != true {
 		t.Fatal(out)
 	}
 	var code, view string

@@ -107,7 +107,8 @@ func TestAIRenderCreatesSetWithoutChromeOrZip(t *testing.T) {
 		t.Fatal(rendered, review, renderedJob, note)
 	}
 	var skipped, kept int
-	if err := f.a.DB.QueryRow("SELECT count(*) FROM creative_items WHERE set_id=? AND instr(route_reasons,'缺少素材')>0", setID).Scan(&skipped); err != nil || skipped == 0 {
+	// skip_missing 的省略记录保存在套装 params，不再创建缺素材的失败占位图。
+	if err := f.a.DB.QueryRow("SELECT json_array_length(json_extract(params,'$.skipped')) FROM creative_sets WHERE id=?", setID).Scan(&skipped); err != nil || skipped == 0 {
 		t.Fatal(skipped, err)
 	}
 	if err := f.a.DB.QueryRow("SELECT count(*) FROM creative_items WHERE set_id=? AND instr(route_reasons,'缺少素材')=0", setID).Scan(&kept); err != nil || kept == 0 {

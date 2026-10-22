@@ -10,6 +10,10 @@ import (
 func (a *Core) ValidatePlanFields(ctx context.Context, u User, fields map[string]json.RawMessage) error {
 	for key, raw := range fields {
 		switch key {
+		case "copy_blocks":
+			if err := a.ValidateCopyBlockRefs(ctx, u, raw); err != nil {
+				return err
+			}
 		case "template_set":
 			var templates map[string]string
 			if json.Unmarshal(raw, &templates) != nil || templates == nil {

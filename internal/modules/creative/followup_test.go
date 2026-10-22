@@ -308,7 +308,7 @@ func TestRectLockCoversPhotoAndRepastesSquareExport(t *testing.T) {
 }
 
 func TestAutoBodyPartMappingAndExtendedTemplateSeeds(t *testing.T) {
-	for wearType, want := range map[string]string{"necklace": "neck", "earring": "ear", "bracelet": "wrist", "ring": "hand"} {
+	for wearType, want := range map[string]string{"necklace": "neck", "earring": "ear", "bracelet": "wrist", "ring": "hand", "hair_accessory": "head"} {
 		body, err := resolveBodyPart(&Wear{BodyPart: "auto"}, wearType)
 		if err != nil || body != want {
 			t.Fatal(wearType, body, err)

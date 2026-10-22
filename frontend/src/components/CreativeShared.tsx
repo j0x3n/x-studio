@@ -17,11 +17,11 @@ export function ItemCard({ it, onOpen, active, idle }: { it: CreativeItem; onOpe
         {criticalFail(it) && <span className="cr-flag" title="参数文字比对没过，改字前不能导出"><AlertTriangle />字不对</span>}
       </div>
       <div className="cr-meta">
-        <span className="cell-title">{slotName(it.slot)}{it.seq > 1 ? ` · ${it.seq}` : ''}</span>
+        <span className="cell-title">{it.template_key === 'detail_variants' ? '颜色／款式对照' : slotName(it.slot)}{it.seq > 1 ? ` · ${it.seq}` : ''}</span>
         <span className="grow" />
         {score !== null && <span className={'mono fs-12 ' + (score >= 90 ? 't2' : score >= 60 ? 'cr-mid' : 'cr-low')}>{score}</span>}
       </div>
-      <div className="cr-meta"><Pill kind={st.pill}>{st.label}</Pill>{it.attempt > 1 && <span className="t4 fs-12">第 {it.attempt} 次</span>}</div>
+      <div className="cr-meta"><Pill kind={st.pill}>{st.label}</Pill>{it.template_snapshot?.inferred && <span className="t3 fs-12">AI 示意</span>}{it.attempt > 1 && <span className="t4 fs-12">第 {it.attempt} 次</span>}</div>
     </button>
   )
 }
@@ -30,6 +30,9 @@ export function ItemCard({ it, onOpen, active, idle }: { it: CreativeItem; onOpe
 export function CompareView({ it }: { it: CreativeItem }) {
   const lightbox = useLightbox()
   const [show, setShow] = useState(true)
+  const [raw, setRaw] = useState(false)
+  const composed = !!it.image_url && it.product_mode !== 'none'
+  const output = composed && raw ? it.image_url : it.output_url
   const issues = [...(it.review_a?.issues || []), ...(it.review_b?.issues || [])]
   const src = it.source_urls || []
   return (
@@ -40,10 +43,10 @@ export function CompareView({ it }: { it: CreativeItem }) {
           : <div className="cr-none t4 fs-12">{it.product_mode === 'none' ? '这一屏不放商品' : '没有原图'}</div>}
       </figure>
       <figure>
-        <figcaption className="row between">生成图{issues.length > 0 && <label className="row fs-12 t3"><input type="checkbox" className="check" checked={show} onChange={e => setShow(e.target.checked)} />框出问题</label>}</figcaption>
+        <figcaption className="row between">{composed ? <div className="segmented"><button type="button" className={!raw ? 'active' : ''} onClick={() => setRaw(false)}>排版成品</button><button type="button" className={raw ? 'active' : ''} onClick={() => setRaw(true)}>无字图</button></div> : '生成图'}{issues.length > 0 && (!composed || raw) && <label className="row fs-12 t3"><input type="checkbox" className="check" checked={show} onChange={e => setShow(e.target.checked)} />框出问题</label>}</figcaption>
         <div className="cr-out">
-          {it.output_url ? <img src={it.output_url} alt="" onClick={() => lightbox([{ src: it.output_url!, title: slotName(it.slot), download: '' }], 0)} /> : <div className="cr-none t4 fs-12">{it.error || '还没有生成'}</div>}
-          {show && issues.map((x, i) => (
+          {output ? <img src={output} alt="" onClick={() => lightbox([{ src: output, title: slotName(it.slot), download: '' }], 0)} /> : <div className="cr-none t4 fs-12">{it.error || '还没有生成'}</div>}
+          {show && (!composed || raw) && issues.map((x, i) => (
             <span key={i} className="cr-box" style={{ left: `${x.box[0] * 100}%`, top: `${x.box[1] * 100}%`, width: `${x.box[2] * 100}%`, height: `${x.box[3] * 100}%` }}><em>{i + 1}</em></span>
           ))}
         </div>
@@ -63,12 +66,13 @@ export function ReviewDetail({ it }: { it: CreativeItem }) {
   return (
     <div className="stack" style={{ gap: 12 }}>
       <div className="fs-12 t3 inline">
-        <span>{MODE[it.product_mode]}</span>{it.wear_type && <><span className="sep" />{WEAR[it.wear_type]}</>}{it.model && <><span className="sep" /><span className="mono" title={it.model_returned ? `AI 返回 ${it.model_returned}` : undefined}>{it.model.replace(/^gpt-image-[\d.]+-/, '')}</span></>}
+        <span>{it.template_key === 'detail_variants' ? '逐规格实拍对照' : MODE[it.product_mode]}</span>{it.wear_type && <><span className="sep" />{WEAR[it.wear_type]}</>}{it.model && <><span className="sep" /><span className="mono" title={it.model_returned ? `AI 返回 ${it.model_returned}` : undefined}>{it.model.replace(/^gpt-image-[\d.]+-/, '')}</span></>}
         <span className="sep" /><span className="mono">{it.template_key} v{it.template_version}</span><span className="sep" />第 {it.attempt} 次生成
       </div>
       {it.route_reasons.length > 0 && <div className="inline">{it.route_reasons.map(r => <span key={r} className="tag tag-blue">{r}</span>)}</div>}
       {it.error && <div className="cr-warn">{it.error}</div>}
-      {!a && !b ? <div className="fs-12 t3">还没有 AI 复核结果</div> : <table className="table cr-checks">
+      {!!it.template_snapshot?.detail_layout?.copy_blocks?.length && <div className="fs-12 t3">公共文案快照：{it.template_snapshot.detail_layout.copy_blocks.map(b => `${b.name} v${b.version}`).join('；')}</div>}
+      {h?.layout && it.product_mode === 'none' ? <div className="fs-12 t3">{it.template_key === 'detail_variants' ? '使用已锁定的各规格实拍与名称排版；同画框不代表实物等大，请人工核对颜色和款式。' : '纯文字屏由程序排版，检查文字完整性与画布范围，未调用 AI 复核。'}</div> : !a && !b ? <div className="fs-12 t3">还没有 AI 复核结果</div> : <table className="table cr-checks">
         <thead><tr><th>检查</th><th>第 1 次</th><th>第 2 次（换顺序）</th></tr></thead>
         <tbody>
           {Object.keys(CHECK_NAME).map(k => <tr key={k}><td>{CHECK_NAME[k]}</td><td>{cell(a?.checks[k as keyof Review['checks']])}</td><td>{cell(b?.checks[k as keyof Review['checks']])}</td></tr>)}
@@ -81,11 +85,14 @@ export function ReviewDetail({ it }: { it: CreativeItem }) {
         <div className="stack" style={{ gap: 6 }}>
           <div className="sub-title">程序硬检查</div>
           <div className="inline fs-12">
+            {h.layout && <span>文字排版 <Pill kind={h.layout.pass ? 'pill-success' : 'pill-danger'} dot={false}>{h.layout.name} · {h.layout.pass ? '完整' : '待处理'}</Pill></span>}
             {h.cutout && <span title="抠图识别出的商品区域占实拍画面的比例">抠图 <Pill kind={h.cutout.mode === 'rembg' ? 'pill-neutral' : 'pill-warning'} dot={false}>{h.cutout.code} · {h.cutout.mode === 'rembg' ? 'rembg' : '兜底算法'} · {Math.round(h.cutout.coverage * 100)}%</Pill></span>}
-            {h.pixel && <span>像素锁定{h.pixel.pass ? <Pill kind="pill-success" dot={false}>差异 {h.pixel.max_diff}</Pill> : <Pill kind="pill-danger" dot={false}>差异 {h.pixel.max_diff}</Pill>}</span>}
+            {h.scene_plate && <span>定场图 <Pill kind={h.scene_plate.applied ? 'pill-success' : 'pill-neutral'} dot={false}>{h.scene_plate.applied ? '已复用' : '未复用'}</Pill></span>}
+            {h.pixel && <span>{h.scene_plate?.applied ? '场景背景' : '像素锁定'}{h.pixel.pass ? <Pill kind="pill-success" dot={false}>差异 {h.pixel.max_diff}</Pill> : <Pill kind="pill-danger" dot={false}>差异 {h.pixel.max_diff}</Pill>}</span>}
             {h.format && <span>尺寸格式 {h.format.pass ? <Pill kind="pill-success" dot={false}>通过</Pill> : <Pill kind="pill-danger" dot={false}>不对</Pill>}</span>}
             {(h.banned || []).length > 0 && <span>违禁词 <Pill kind="pill-danger" dot={false}>{h.banned!.join('、')}</Pill></span>}
           </div>
+          {h.scene_plate?.reason && <div className="fs-12 t3">{h.scene_plate.reason}</div>}
           {h.error && <div className="cr-warn">硬检查出错：{h.error}</div>}
         </div>
       )}
@@ -103,11 +110,11 @@ export function TextRows({ it, canEdit, onDone }: { it: CreativeItem; canEdit: b
   if (!rows.length) return null
   const save = async (key: string) => {
     setBusy(true)
-    try { await creativeApi.retext(it.id, key, val.trim()); toast('已开始改字，改完会重新核对', 'ok'); setEdit(null); onDone() } catch (e) { toast(errText(e), 'error') } finally { setBusy(false) }
+    try { await creativeApi.retext(it.id, key, val.trim()); toast(it.hard?.layout ? '已开始重新排字，不调用 AI；完成后请核对成品' : '已开始改字，改完会重新核对', 'ok'); setEdit(null); onDone() } catch (e) { toast(errText(e), 'error') } finally { setBusy(false) }
   }
   return (
     <div className="stack" style={{ gap: 6 }}>
-      <div className="sub-title">图上的字</div>
+      <div className="sub-title">{it.hard?.layout ? '文字排版（可直接修改）' : '图上的字'}</div>
       {rows.map(t => (
         <div key={t.key} className="cr-text">
           <div className="grow stack" style={{ gap: 2, minWidth: 0 }}>
@@ -118,7 +125,7 @@ export function TextRows({ it, canEdit, onDone }: { it: CreativeItem; canEdit: b
             {t.r && !t.r.pass && <div className="fs-12 t3">图上：{t.r.found || '（没读到）'}</div>}
             {edit === t.key && (
               <div className="row" style={{ gap: 6 }}>
-                <input className="input" autoFocus value={val} onChange={e => setVal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && val.trim()) save(t.key); if (e.key === 'Escape') setEdit(null) }} />
+                {it.hard?.layout ? <textarea className="input grow" rows={4} autoFocus value={val} onChange={e => setVal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && val.trim()) save(t.key); if (e.key === 'Escape') setEdit(null) }} /> : <input className="input" autoFocus value={val} onChange={e => setVal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && val.trim()) save(t.key); if (e.key === 'Escape') setEdit(null) }} />}
                 <button className="btn btn-primary btn-sm" disabled={busy || !val.trim()} onClick={() => save(t.key)}>改</button>
                 <button className="btn btn-ghost btn-sm" onClick={() => setEdit(null)}>取消</button>
               </div>

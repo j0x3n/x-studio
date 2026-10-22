@@ -12,8 +12,10 @@ import (
 )
 
 var (
-	numberRE = regexp.MustCompile(`\d+(?:\.\d+)?`)
-	lengthRE = regexp.MustCompile(`(\d+(?:\.\d+)?)(?:\s*(?:cm|厘米)?\s*[/／、或]\s*\d+(?:\.\d+)?)*\s*(?:cm|厘米)`)
+	numberRE      = regexp.MustCompile(`\d+(?:\.\d+)?`)
+	lengthRE      = regexp.MustCompile(`(\d+(?:\.\d+)?)(?:\s*(?:cm|厘米)?\s*[/／、或]\s*\d+(?:\.\d+)?)*\s*(?:cm|厘米)`)
+	diameterRE    = regexp.MustCompile(`(?i)^\s*(\d+(?:\.\d+)?)\s*(mm|毫米|cm|厘米)?(?:\s*[-–—~～至]\s*(\d+(?:\.\d+)?)\s*(mm|毫米|cm|厘米)?)?\s*$`)
+	bareMeasureRE = regexp.MustCompile(`^[\d\s.\-–—~～至×xX*/／、,，]+$`)
 )
 
 // productFacts 把商品资料按品类字段的中文名和单位写出来（如「珠径：3.3–3.8 mm」），跳过 auto_* 开关。
@@ -23,12 +25,10 @@ func productFacts(product core.Product) string {
 	add := func(key, label, unit string) {
 		done[key] = true
 		value := factValue(product.Info[key])
-		if value == "" || strings.HasPrefix(key, "auto_") {
+		if value == "" || strings.HasPrefix(key, "auto_") || key == "image_reference_ids" || key == "image_brief" {
 			return
 		}
-		if unit != "" && !strings.HasSuffix(value, unit) {
-			value += " " + unit
-		}
+		value = factUnit(value, unit)
 		facts = append(facts, label+"："+value)
 	}
 	if product.Category != nil {
@@ -48,6 +48,60 @@ func productFacts(product core.Product) string {
 	}
 	return strings.Join(facts, "；")
 }
+
+func factUnit(value, unit string) string {
+	if unit != "" && numberRE.MatchString(value) && bareMeasureRE.MatchString(value) {
+		return value + " " + unit
+	}
+	return value
+}
+
+// Only an explicitly identified bead diameter can drive bead counts or ear scale.
+// Generic dimensions (a bottle, hoop or pendant) are not bead diameters.
+func beadDiameter(product core.Product) (float64, float64, bool) {
+	unit, bead := "", false
+	if product.Category != nil {
+		for _, attr := range product.Category.Attrs {
+			if attr.Key == "size" {
+				unit = attr.Unit
+				bead = strings.Contains(attr.Label, "珠径")
+			}
+		}
+	}
+	if !bead {
+		return 0, 0, false
+	}
+	m := diameterRE.FindStringSubmatch(stringValue(product.Info["size"]))
+	if m == nil {
+		return 0, 0, false
+	}
+	leftUnit, rightUnit := strings.ToLower(m[2]), strings.ToLower(m[4])
+	if leftUnit == "" {
+		leftUnit = rightUnit
+	}
+	if leftUnit == "" {
+		leftUnit = strings.ToLower(unit)
+	}
+	if rightUnit == "" {
+		rightUnit = leftUnit
+	}
+	convert := func(raw, u string) float64 {
+		v, _ := strconv.ParseFloat(raw, 64)
+		switch u {
+		case "cm", "厘米":
+			return v * 10
+		case "mm", "毫米":
+			return v
+		}
+		return 0
+	}
+	lo := convert(m[1], leftUnit)
+	hi := lo
+	if m[3] != "" {
+		hi = convert(m[3], rightUnit)
+	}
+	return lo, hi, lo >= 1 && hi >= lo && hi <= 30
+}
 func factValue(value any) string {
 	if list, ok := value.([]any); ok {
 		words := []string{}
@@ -65,26 +119,14 @@ func factValue(value any) string {
 // beadScale 按珠径和链长算出真实比例：满串大约多少颗、佩戴时颈宽/腕宽里大约几颗。
 // 返回给生图的英文说明和给复核的中文说明；资料不够时都为空。
 func beadScale(product core.Product) (string, string) {
-	raw := stringValue(product.Info["size"])
-	if raw == "" || strings.ContainsAny(raw, "×xX*") {
+	lo, hi, ok := beadDiameter(product)
+	if !ok {
 		return "", ""
 	}
-	numbers := numberRE.FindAllString(raw, 2)
-	if len(numbers) == 0 {
-		return "", ""
-	}
-	mm := 0.0
-	for _, n := range numbers {
-		v, _ := strconv.ParseFloat(n, 64)
-		mm += v
-	}
-	mm /= float64(len(numbers))
-	if mm < 1 || mm > 30 {
-		return "", ""
-	}
-	label := strings.TrimSpace(raw)
-	en := []string{fmt.Sprintf("Real-world scale, keep it exact: each bead or pearl is about %.1f mm in diameter (%s mm).", mm, label)}
-	zh := []string{fmt.Sprintf("珠径约 %.1f mm（资料 %s mm）", mm, label)}
+	mm := (lo + hi) / 2
+	label := factUnit(strings.TrimSpace(stringValue(product.Info["size"])), "mm")
+	en := []string{fmt.Sprintf("Real-world scale: each bead or pearl is about %.1f mm in diameter (provided specification: %s). Keep the supplied range; the midpoint is only a composition guide.", mm, label)}
+	zh := []string{fmt.Sprintf("珠径约 %.1f mm（资料 %s，范围中值仅作构图参考）", mm, label)}
 	wear := wearType(stringValue(product.Info["style"]))
 	length := strandLength(product)
 	if (wear == "necklace" || wear == "bracelet") && length > 0 {

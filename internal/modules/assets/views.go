@@ -13,6 +13,7 @@ func (a *Module) viewRoutes(r *core.Router) {
 	r.Handle("GET /api/products/{id}/views", core.ProductView, a.productViews)
 	r.Handle("POST /api/products/{id}/views/classify", core.AssetUpload, a.viewsClassify)
 	r.Handle("POST /api/products/{id}/views/enhance", core.AssetUpscale, a.viewsEnhance)
+	r.Handle("POST /api/products/{id}/views/generate", core.AssetProcess, a.viewsGenerate)
 	r.Handle("POST /api/assets/{pid}/make-current", core.AssetUpload, a.makeCurrent)
 	r.Handle("POST /api/assets/{pid}/discard", core.AssetUpload, a.discard)
 }
@@ -128,6 +129,9 @@ func (a *Module) productViews(w http.ResponseWriter, r *http.Request) {
 	}
 	style, _ := p.Info["style"].(string)
 	group := media.ViewGroup(style)
+	if len(p.Category.Views) == 0 {
+		group = "general"
+	}
 	views := []Object{}
 	missing := []string{}
 	known := map[string]bool{}
@@ -154,14 +158,23 @@ func (a *Module) productViews(w http.ResponseWriter, r *http.Request) {
 		}
 		views = append(views, entry)
 	}
-	unassigned, others := []Asset{}, []Asset{}
+	unassigned, others, generated := []Asset{}, []Asset{}, []Asset{}
 	for _, asset := range items {
 		asset = a.decorate(asset, currentUser(r), items)
-		if asset.ViewCode == "" {
+		_, aiCode := media.GeneratedBase(asset.Code)
+		_, aiView := media.GeneratedBase(asset.ViewCode)
+		if asset.AIGenerated && (aiCode || aiView) {
+			generated = append(generated, asset)
+		} else if asset.ViewCode == "" {
 			unassigned = append(unassigned, asset)
 		} else if !known[asset.ViewCode] {
 			others = append(others, asset)
 		}
 	}
-	writeJSON(w, 200, Object{"group": group, "views": views, "unassigned": unassigned, "others": others, "missing": missing, "ready": len(missing) == 0})
+	photos := []core.Photo{}
+	for _, item := range items {
+		photos = append(photos, item.Photo)
+	}
+	refs := media.References(p, photos, 3, false)
+	writeJSON(w, 200, Object{"group": group, "views": views, "unassigned": unassigned, "others": others, "generated": generated, "missing": missing, "ready": len(refs) > 0, "reference_count": len(refs)})
 }

@@ -70,7 +70,8 @@
 
 /* ---------- 模拟商品页预览 ---------- */
 .pv-overlay { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; background: rgba(17, 24, 39, .72); }
-.pv-bar { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.pv-bar { display: flex; flex: none; align-items: center; gap: 10px; min-height: 48px; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.pv-bar > b, .pv-bar .filter-opt, .pv-bar .segmented { flex-shrink: 0; white-space: nowrap; }
 .pv-body { flex: 1; min-height: 0; display: flex; justify-content: center; gap: 16px; padding: 16px; overflow: auto; }
 .pv-missing { flex: none; width: 220px; align-self: flex-start; padding: 12px; border-radius: var(--r-md); background: var(--surface); font-size: var(--fs-13); }
 .pv-missing-title { font-weight: 600; margin-bottom: 6px; color: var(--warning-text, var(--text)); }
@@ -124,4 +125,10 @@
 .pv-shopee .pv-btn.cart { background: #fff; color: #ee4d2d; border: 1px solid #ee4d2d; border-radius: 2px; }
 .pv-shopee .pv-btn.buy { background: #ee4d2d; border-radius: 2px; margin-left: 0; }
 .pv-shopee .pv-thumbs button.on { border-color: #ee4d2d; }
-@media (max-width: 720px) { .pv-missing { display: none; } .pv-device.phone { width: 100%; border-width: 0; border-radius: 0; } }
+@media (max-width: 720px) {
+  .pv-bar { gap: 8px; padding-inline: 10px; flex-wrap: wrap; }
+  .pv-bar > .t3 { display: none; }
+  .pv-missing { display: none; }
+  .pv-device.phone { width: 100%; border-width: 0; border-radius: 0; }
+  .pv-device.desktop .pv-carousel { max-width: 100%; }
+}

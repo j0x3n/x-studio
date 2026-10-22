@@ -34,6 +34,10 @@ func (a *Module) Jobs() map[string]core.JobHandler {
 }
 
 func (a *Module) Routes(r *core.Router) {
+	r.Handle("GET /api/copy-blocks", core.CopyView, a.listBlocks)
+	r.Handle("POST /api/copy-blocks", core.CopyEdit, a.writeBlock)
+	r.Handle("GET /api/copy-blocks/{id}", core.CopyView, a.getBlock)
+	r.Handle("PATCH /api/copy-blocks/{id}", core.CopyEdit, a.writeBlock)
 	r.Handle("POST /api/listings/{id}/titles/suggest", core.CopyEdit, a.suggestTitles)
 	r.Handle("POST /api/listings/{id}/titles/apply", core.CopyEdit, a.applyTitle)
 	r.Handle("GET /api/listings/{id}/titles/history", core.CopyView, a.titleHistory)

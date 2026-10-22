@@ -5,7 +5,7 @@
   "slot": "d8",
   "categories": [],
   "purpose": "不放商品；保养要点、发货退换、「以实物为准」",
-  "prompt": "Care and service screen without any product. A quiet charcoal background with a very subtle fabric texture. Two short sections of text set like a printed booklet: a section title in a Song serif typeface, then short lines in light sans-serif with generous line spacing. A thin hairline between the two sections.",
+  "prompt": "Care and service screen without any product. A quiet charcoal background with subtle fabric texture. Render only supplied text. A section title in a Song serif typeface with short lines beneath it and comfortable spacing. Omit any section whose body text was not supplied, including its heading and divider; never invent shipping, return or insurance promises.",
   "style_refs": [],
   "texts": [
     {
@@ -46,6 +46,6 @@
   ],
   "count": 1,
   "wear": null,
-  "version": 1,
+  "version": 2,
   "enabled": true
 }

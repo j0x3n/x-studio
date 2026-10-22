@@ -5,7 +5,7 @@
   "slot": "d1",
   "categories": [],
   "purpose": "窗台上的炭灰毛衣，阴天冷光",
-  "prompt": "Opening screen. The exact product rests on a folded charcoal-grey knit sweater on a windowsill, overcast cool daylight from the window on the left, rain-grey sky softly out of focus, muted dark tones, quiet mood. The product name {款名} is set in a large Song serif typeface in off-white in the upper empty area, the one-line description in small light sans-serif text below it.",
+  "prompt": "Opening screen with a spacious photographic layout. Scene, surface, light and wardrobe: {场景} The exact product is prominent and sharp. Place the supplied product name in a large Song serif typeface in the upper empty area, with the supplied description below in a light sans-serif font. Keep the selected scene rather than inventing a window, sweater or different lighting.",
   "style_refs": [],
   "texts": [
     {
@@ -44,7 +44,7 @@
   ],
   "count": 1,
   "wear": null,
-  "version": 1,
+  "version": 3,
   "enabled": true,
   "hero_style": "window"
 }

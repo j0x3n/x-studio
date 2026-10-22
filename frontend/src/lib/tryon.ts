@@ -1,7 +1,7 @@
 import type { Asset, AssetOp, WbItem } from './types'
 import { assetTitle, imgUrl } from './format'
 
-export const BODY_PARTS = { full_body: '全身', upper_body: '上半身', hand: '手部', wrist: '手腕', ear: '耳部', neck: '颈部', foot: '脚部', custom: '自定义' } as const
+export const BODY_PARTS = { full_body: '全身', upper_body: '上半身', head: '头部与发型', hand: '手部', wrist: '手腕', ear: '耳部', neck: '颈部', foot: '脚部', custom: '自定义' } as const
 export type BodyPart = keyof typeof BODY_PARTS
 export const FRAMINGS = { full_body: '全身照', half_body: '半身照', closeup: '局部特写' } as const
 export type Framing = keyof typeof FRAMINGS

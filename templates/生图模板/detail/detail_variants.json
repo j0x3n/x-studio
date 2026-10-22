@@ -1,0 +1,20 @@
+{
+  "key": "detail_variants",
+  "name": "颜色／款式对照·实拍",
+  "kind": "detail",
+  "slot": "d6",
+  "categories": [],
+  "purpose": "逐规格实拍本地排版，不调用 AI；资料齐全时自动加入详情，单款或缺少规格照片时不阻塞开工",
+  "prompt": "Local original-photo comparison. Use only the frozen SKU photographs and names; never generate, recolor or substitute another variant.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "none",
+  "product_box": null,
+  "gen_size": "1024x1536",
+  "export": [{ "name": "750", "w": 750, "h": 0 }],
+  "count": 1,
+  "wear": null,
+  "version": 1,
+  "enabled": true
+}

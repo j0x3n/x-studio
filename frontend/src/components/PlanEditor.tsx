@@ -6,9 +6,12 @@ import { MODEL_SLOTS, type ModelSlotKey, type PlanConfig, type PlanOverrides } f
 import type { ShopModel } from '../lib/tryon'
 import type { DetailTemplate } from '../lib/types'
 import { Field } from './ui'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../lib/auth'
+import { BLOCK_KINDS, allCopyBlocks, type CopyBlock, type BlockKind } from '../lib/copyBlocks'
 
 // 出图方案的选项：生图模板、模特、场景、详情版式。方案页和商品页共用一份
-export type PlanOptions = { templates: CreativeTemplate[]; models: ShopModel[]; scenes: Scene[]; layouts: DetailTemplate[] }
+export type PlanOptions = { templates: CreativeTemplate[]; models: ShopModel[]; scenes: Scene[]; layouts: DetailTemplate[]; blocks: CopyBlock[] }
 let cache: Promise<PlanOptions> | null = null
 export function usePlanOptions() {
   const [v, setV] = useState<PlanOptions | null>(null)
@@ -17,8 +20,9 @@ export function usePlanOptions() {
       creativeApi.templates({}).then(r => r.items).catch(() => []),
       api<Page<ShopModel>>('/api/models?page_size=200').then(r => r.items || []).catch(() => []),
       sceneApi.list().catch(() => []),
-      api<{ detail: DetailTemplate[] }>('/api/templates').then(r => r.detail || []).catch(() => [])
-    ]).then(([templates, models, scenes, layouts]) => ({ templates, models, scenes, layouts }))
+      api<{ detail: DetailTemplate[] }>('/api/templates').then(r => r.detail || []).catch(() => []),
+      allCopyBlocks().catch(() => [])
+    ]).then(([templates, models, scenes, layouts, blocks]) => ({ templates, models, scenes, layouts, blocks }))
     cache.then(setV)
     return () => { cache = null } // 下次打开重新拉，改过模特、场景能看到
   }, [])
@@ -42,10 +46,11 @@ export function PlanFields({ value, onChange, options, categories, disabled }: {
       <Field label="场景"><select className="input" disabled={disabled} value={value.scene_id || 0} onChange={e => onChange({ ...value, scene_id: Number(e.target.value) || null })}>
         <option value={0}>不指定（用店铺默认场景）</option>{options.scenes.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select></Field>
-      <Field label="详情页版式"><select className="input" disabled={disabled} value={value.detail_layout} onChange={e => onChange({ ...value, detail_layout: e.target.value })}>
+      <Field label="详情页版式" hint="用于新套装的文字排版；已有套装保留原版式"><select className="input" disabled={disabled} value={value.detail_layout} onChange={e => onChange({ ...value, detail_layout: e.target.value })}>
         <option value="">店铺默认</option>{options.layouts.map(t => <option key={t.key} value={t.key}>{t.name}</option>)}
       </select></Field>
     </div>
+    <BlockReferences value={value.copy_blocks || {}} onChange={copy_blocks => onChange({ ...value, copy_blocks })} blocks={options.blocks} categories={categories} disabled={disabled} />
     <div className="sub-title">每个位置用哪个模板</div>
     <div className="form-row plan-slots">
       {SLOTS.filter(s => tpls(s).length > 0).map(s => <Field key={s} label={slotLabel(s)}>
@@ -95,11 +100,12 @@ export function OverrideFields({ base, value, onChange, options, categories, dis
         <option value="inherit">沿用方案（{sceneName(base.scene_id)}）</option>
         <option value="0">不指定（用店铺默认场景）</option>{options.scenes.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select></Field>
-      <Field label="详情页版式"><select className="input" disabled={disabled} value={'detail_layout' in value ? value.detail_layout || '' : 'inherit'} onChange={e => e.target.value === 'inherit' ? drop('detail_layout') : onChange({ ...value, detail_layout: e.target.value })}>
+      <Field label="详情页版式" hint="用于新套装的文字排版；已有套装保留原版式"><select className="input" disabled={disabled} value={'detail_layout' in value ? value.detail_layout || '' : 'inherit'} onChange={e => e.target.value === 'inherit' ? drop('detail_layout') : onChange({ ...value, detail_layout: e.target.value })}>
         <option value="inherit">沿用方案（{layoutName(base.detail_layout)}）</option>
         <option value="">店铺默认</option>{options.layouts.map(t => <option key={t.key} value={t.key}>{t.name}</option>)}
       </select></Field>
     </div>
+    <BlockReferences value={value.copy_blocks || {}} base={base.copy_blocks || {}} onChange={copy_blocks => onChange({ ...value, copy_blocks })} blocks={options.blocks} categories={categories} disabled={disabled} />
     <div className="sub-title">模板</div>
     <div className="form-row plan-slots">
       {SLOTS.filter(s => tpls(s).length > 0).map(s => <Field key={s} label={slotLabel(s)}>
@@ -109,5 +115,30 @@ export function OverrideFields({ base, value, onChange, options, categories, dis
         </select>
       </Field>)}
     </div>
+  </div>
+}
+
+function BlockReferences({ value, base, onChange, blocks, categories, disabled }: { value: Partial<Record<BlockKind, number>>; base?: Partial<Record<BlockKind, number>>; onChange: (v: Partial<Record<BlockKind, number>>) => void; blocks: CopyBlock[]; categories?: string[]; disabled?: boolean }) {
+  const { me, can } = useAuth()
+  const label = (id: number) => blocks.find(b => b.id === id)?.name || `文案 #${id}（不可用或无权查看）`
+  return <div className="stack" style={{ gap: 8 }}>
+    <div className="row"><div className="sub-title">公共文案段</div><span className="grow" />{can('copy.view') && <Link className="link fs-12" to="/copy?mode=blocks">管理文案段</Link>}</div>
+    <div className="form-row">
+      {(Object.keys(BLOCK_KINDS) as BlockKind[]).map(kind => {
+        const effective = kind in value ? value[kind] || 0 : base?.[kind] || 0
+        const selected = blocks.find(b => b.id === effective)
+        const choices = blocks.filter(b => b.kind === kind && !b.archived && (!categories?.length || !b.categories.length || categories.some(c => b.categories.includes(c))))
+        return <Field key={kind} label={BLOCK_KINDS[kind]}>
+          <select className="input" disabled={disabled} value={kind in value ? value[kind] || 0 : base ? 'inherit' : 0} onChange={e => { const next = { ...value }; if (e.target.value === 'inherit' || (!base && e.target.value === '0')) delete next[kind]; else next[kind] = Number(e.target.value); onChange(next) }}>
+            {base && <option value="inherit">沿用方案（{base[kind] ? label(base[kind]!) : '商品文案'}）</option>}
+            <option value={0}>使用商品文案</option>
+            {choices.map(b => <option key={b.id} value={b.id}>{b.name} · {b.shop_id === null ? '全局' : me?.shops.find(s => s.id === b.shop_id)?.name || `店铺 ${b.shop_id}`}</option>)}
+            {effective > 0 && !choices.some(b => b.id === effective) && <option value={effective}>{label(effective)}</option>}
+          </select>
+          {selected && <span className="help copy-block-preview">v{selected.version} · {selected.body}</span>}
+        </Field>
+      })}
+    </div>
+    <div className="help">引用公共段会替换该用途的正文；更新只影响新套装。店铺与品类须匹配，鉴别位置仍需真实证据图。</div>
   </div>
 }

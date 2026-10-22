@@ -47,5 +47,9 @@ func (a *Module) Migrations() []core.Migration {
 	return []core.Migration{{Version: 1, Up: func(tx *sql.Tx) error {
 		_, e := tx.Exec(copywritingSchema)
 		return e
+	}}, {Version: 2, Up: func(tx *sql.Tx) error {
+		_, err := tx.Exec(`CREATE TABLE copy_blocks(id INTEGER PRIMARY KEY,shop_id INTEGER REFERENCES shops(id),kind TEXT NOT NULL,name TEXT NOT NULL,title TEXT NOT NULL DEFAULT '',body TEXT NOT NULL,categories TEXT NOT NULL DEFAULT '[]',version INTEGER NOT NULL DEFAULT 1,archived INTEGER NOT NULL DEFAULT 0,created_by INTEGER NOT NULL REFERENCES users(id),created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE INDEX copy_blocks_scope ON copy_blocks(shop_id,kind,archived);`)
+		return err
 	}}}
 }

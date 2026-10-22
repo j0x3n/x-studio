@@ -37,6 +37,7 @@ func StartSet(ctx context.Context, c *core.Core, listingID, userID int64, parts 
 }
 
 func (a *Module) startSet(ctx context.Context, listingID, userID int64, parts []string, params Params, source string) (StartResult, error) {
+	params.Skipped = nil // 跳过清单只由本次预检生成，不能由请求伪造。
 	if len(parts) == 0 || len(parts) > 2 {
 		return StartResult{}, problem(400, "请选择 main 或 detail")
 	}
@@ -65,6 +66,15 @@ func (a *Module) startSet(ctx context.Context, listingID, userID int64, parts []
 	if _, err = a.authorize(ctx, userID, listingID, core.CreativeRun); err != nil {
 		return StartResult{}, err
 	}
+	if params.SceneID == 0 {
+		plan, planErr := a.EffectivePlan(ctx, product.ID)
+		if planErr != nil {
+			return StartResult{}, planErr
+		}
+		if plan.Effective.SceneID != nil {
+			params.SceneID = *plan.Effective.SceneID
+		}
+	}
 	scene, err := scenes.Resolve(ctx, a.DB, listingID, params.SceneID)
 	if err != nil {
 		return StartResult{}, problem(400, err.Error())
@@ -89,8 +99,15 @@ func (a *Module) startSet(ctx context.Context, listingID, userID int64, parts []
 	}
 	allowance := int(number(a.settings()["max_images_per_listing"]))
 	planned := planItems(0, listingID, userID, templates, params, product)
+	if err = a.adaptDetailItems(product, planned, params); err != nil {
+		return StartResult{}, err
+	}
 	for index := range planned {
 		planned[index].SceneSnapshot = scene
+	}
+	preparePhotography(product, planned)
+	if err = a.prepareDetailLayouts(ctx, product, planned, params); err != nil {
+		return StartResult{}, err
 	}
 	missing, err := a.preflight(ctx, product, planned)
 	if err != nil {
@@ -98,6 +115,19 @@ func (a *Module) startSet(ctx context.Context, listingID, userID int64, parts []
 	}
 	if len(missing) > 0 && (!params.SkipMissing || len(missing) == len(planned)) {
 		return StartResult{}, &missingError{Items: missing}
+	}
+	if params.SkipMissing && len(missing) > 0 {
+		params.Skipped = missing
+		available := []Item{}
+		keys = map[string]string{}
+		for _, item := range planned {
+			if contains(item.RouteReasons, "缺少素材，未生成") {
+				continue
+			}
+			available = append(available, item)
+			keys[item.Slot] = item.TemplateKey
+		}
+		planned = available
 	}
 	tx, err := a.DB.BeginTx(ctx, nil)
 	if err != nil {

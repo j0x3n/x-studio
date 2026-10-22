@@ -56,7 +56,7 @@ function PlanDrawer({ plan, options, onClose, onSaved, onGone }: { plan?: Plan; 
   const toast = useToast()
   const { items: cats } = useCategories()
   const edit = can('creative.template')
-  const init = (p?: Plan): Required<Omit<PlanInput, 'archived'>> => ({ name: p?.name || '', note: p?.note || '', categories: p?.categories || [], template_set: p?.template_set || {}, models: p?.models || {}, scene_id: p?.scene_id ?? null, detail_layout: p?.detail_layout || '' })
+  const init = (p?: Plan): Required<Omit<PlanInput, 'archived'>> => ({ name: p?.name || '', note: p?.note || '', categories: p?.categories || [], template_set: p?.template_set || {}, models: p?.models || {}, scene_id: p?.scene_id ?? null, detail_layout: p?.detail_layout || '', copy_blocks: p?.copy_blocks || {} })
   const [v, setV] = useState(init(plan))
   const [busy, setBusy] = useState(false)
   const dirty = JSON.stringify(v) !== JSON.stringify(init(plan))

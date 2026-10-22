@@ -58,7 +58,7 @@ func scenePrompts(snapshot scenes.Snapshot) (string, string) {
 		}
 		return strings.TrimSpace(out.String())
 	}
-	return join(snapshot.Still, snapshot.Light, snapshot.Props), join(snapshot.Wear, snapshot.Light)
+	return join(snapshot.Still, snapshot.Light, snapshot.Props, snapshot.Camera, snapshot.Brief), join(snapshot.Wear, snapshot.Light)
 }
 func sceneStylePaths(snapshot scenes.Snapshot, mode string) []string {
 	paths := []string{}

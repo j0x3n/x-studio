@@ -10,6 +10,7 @@ import (
 )
 
 type PlanConfig struct {
+	CopyBlocks   map[string]int64   `json:"copy_blocks"`
 	TemplateSet  map[string]string  `json:"template_set"`
 	Models       map[string][]int64 `json:"models"`
 	SceneID      *int64             `json:"scene_id"`
@@ -76,7 +77,7 @@ func (a *Module) EffectivePlan(ctx context.Context, productID int64) (ResolvedPl
 	}
 	base := core.JSONObj(core.JS(out.Effective))
 	for key, value := range out.Overrides {
-		if key == "template_set" || key == "models" {
+		if key == "template_set" || key == "models" || key == "copy_blocks" {
 			merged, ok := base[key].(map[string]any)
 			if !ok {
 				merged = map[string]any{}
@@ -171,7 +172,7 @@ func (a *Module) planWrite(w http.ResponseWriter, r *http.Request) {
 				core.Fail(w, 400, "方案字段不能是 null")
 				return
 			}
-		case "template_set", "models", "scene_id", "detail_layout":
+		case "template_set", "models", "scene_id", "detail_layout", "copy_blocks":
 			config[key] = value
 		default:
 			core.Fail(w, 400, "不支持的方案字段："+key)

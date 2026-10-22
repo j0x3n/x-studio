@@ -4,8 +4,8 @@
   "kind": "detail",
   "slot": "d1",
   "categories": [],
-  "purpose": "深色石头配硬侧光，款名竖排大字压在暗部",
-  "prompt": "Opening screen, poster style. The exact product lies on a dark slate stone in the lower right third, hit by a hard narrow side light from the right, the rest of the frame falling into deep shadow. In the dark empty upper left area, the product name {款名} is set vertically in a large elegant Song serif typeface in off-white, with the English name {英文名} in small letterspaced capitals beside it, and the one-line description in small light sans-serif text below. Subtle film grain.",
+  "purpose": "首屏竖排标题，背景和光线沿用所选场景",
+  "prompt": "Opening screen, poster style. Place the exact product in the lower right area, large enough to show its design clearly. Scene and light: {场景} Keep calm space at the upper left for the supplied short product name, set vertically in an elegant Song serif typeface, with the English name beside it and the supplied description below. Choose legible text contrast against the actual scene; do not impose a different stone surface or light direction.",
   "style_refs": [],
   "texts": [
     {
@@ -51,7 +51,7 @@
   ],
   "count": 1,
   "wear": null,
-  "version": 1,
+  "version": 3,
   "enabled": true,
   "hero_style": "vertical"
 }

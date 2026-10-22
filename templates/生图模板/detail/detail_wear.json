@@ -4,8 +4,8 @@
   "kind": "detail",
   "slot": "d4",
   "categories": [],
-  "purpose": "正面、侧面、搭配，模特图",
-  "prompt": "On-body screen, full-bleed photograph. The model wears the product ({商品}). {模特} Styling and setting: {穿搭} Editorial magazine feel. Image {i} of the series: 1 = front view, 2 = side view at 45 degrees, 3 = styled with a simple outfit that matches the setting. Never show the full face.",
+  "purpose": "按耳饰、项链、腕饰、戒指或发饰分景别：一张整体搭配，一张佩戴细节",
+  "prompt": "On-body photograph. The model wears the exact product ({商品}). {模特} Styling and setting: {穿搭} Follow the final shot requirement for image {i}: it specifies this image's camera distance, pose and framing. Keep identity and product consistent while giving each image a distinct purpose and composition.",
   "style_refs": [],
   "texts": [],
   "photo_codes": [
@@ -31,6 +31,6 @@
     "body_part": "auto",
     "framing": "half_body"
   },
-  "version": 2,
+  "version": 4,
   "enabled": true
 }

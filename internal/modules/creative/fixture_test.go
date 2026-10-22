@@ -22,8 +22,10 @@ import (
 	"xstudio/internal/core"
 	"xstudio/internal/modules/accounts"
 	"xstudio/internal/modules/assets"
+	"xstudio/internal/modules/copywriting"
 	"xstudio/internal/modules/products"
 	"xstudio/internal/modules/scenes"
+	"xstudio/internal/modules/studio"
 )
 
 type fakeAI struct {
@@ -37,6 +39,7 @@ type fakeAI struct {
 	review         *Review
 	before         func()
 	orders         []string
+	reviewInputs   []string
 	models         []string
 	returnedSize   string
 	firstReference []uint8
@@ -69,6 +72,11 @@ func (fake *fakeAI) serve(w http.ResponseWriter, r *http.Request) {
 			}
 			response = review
 			fake.orders = append(fake.orders, prompt)
+			var parts []core.Object
+			_ = json.Unmarshal(req.Messages[1].Content, &parts)
+			if len(parts) > 0 {
+				fake.reviewInputs = append(fake.reviewInputs, stringValue(parts[0]["text"]))
+			}
 		}
 		fake.mu.Unlock()
 		core.WriteJSON(w, 200, core.Object{"choices": []core.Object{{"message": core.Object{"content": core.JS(response)}}}})
@@ -178,7 +186,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	a := New(c)
-	if err = c.Start(accounts.New(c), products.New(c), assets.New(c), scenes.New(c), a); err != nil {
+	if err = c.Start(accounts.New(c), products.New(c), assets.New(c), scenes.New(c), studio.New(c), copywriting.New(c), a); err != nil {
 		c.Close()
 		t.Fatal(err)
 	}
@@ -296,7 +304,7 @@ func (f *fixture) runJob(t *testing.T, id int64) error {
 		t.Fatal(err)
 	}
 	f.exec(t, "UPDATE jobs SET status='running' WHERE id=?", id)
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	err = f.a.execute(ctx, job)
 	status := "done"

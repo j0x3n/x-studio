@@ -82,8 +82,8 @@ func TestPreflightSkipMissingGeneratesRemainingItems(t *testing.T) {
 	jid := int64(number(response["jobs"].([]any)[0].(map[string]any)["id"]))
 	items, _ := f.a.currentItems(context.Background(), sid)
 	for _, item := range items {
-		if item.Slot == "main2" && (item.Error != "缺少实拍参考图（一对平放正面（A1））" || item.Route != "manual" || core.JS(item.RouteReasons) != `["缺少素材，未生成"]`) {
-			t.Fatal(item)
+		if item.Slot == "main2" {
+			t.Fatal("skipped position was created as a failed item", item)
 		}
 	}
 	if err := f.runJob(t, jid); err != nil {
@@ -91,17 +91,24 @@ func TestPreflightSkipMissingGeneratesRemainingItems(t *testing.T) {
 	}
 	items, _ = f.a.currentItems(context.Background(), sid)
 	for _, item := range items {
-		if item.Slot == "main2" {
-			if item.OutputAssetID != 0 || item.Error == "" || item.Attempt != 1 {
-				t.Fatal(item)
-			}
-		} else if item.OutputAssetID == 0 || item.Error != "" {
+		if item.OutputAssetID == 0 || item.Error != "" {
 			t.Fatal(item)
 		}
 	}
 	set, _ := f.a.set(context.Background(), sid)
-	if len(items) != 6 || set.ImagesUsed != 5 || f.fake.images.Load() != 5 || set.Status != "reviewing" {
+	if len(items) != 5 || set.ImagesUsed != 5 || f.fake.images.Load() != 5 || set.Status != "reviewing" || len(set.Params.Skipped) != 1 || set.Params.Skipped[0].Slot != "main2" || set.TemplateKeys["main2"] != "" {
 		t.Fatal(set, f.fake.images.Load())
+	}
+	// 略过的素材不能在导出阶段再次变成缺图，也不强制索要旧流程的白底图。
+	for i := range items {
+		items[i].Human = "pass"
+	}
+	if missing := exportMissing(set, items, core.Object{}); len(missing) != 0 {
+		t.Fatal(missing)
+	}
+	files, _, err := f.a.makeExport(context.Background(), set, items)
+	if err != nil || files["本次略过的项目.txt"] == nil || files["白底/800x800.jpg"] != nil {
+		t.Fatal("sparse export blocked", files != nil, err)
 	}
 }
 
@@ -137,6 +144,7 @@ func TestPreflightRedrawAndTrialRejectMissing(t *testing.T) {
 
 func TestPreflightChecksModelsAndPhotoModeCodes(t *testing.T) {
 	f := newFixture(t)
+	f.exec(t, "UPDATE products SET info=? WHERE id=?", core.JS(core.Object{"style": "耳钉"}), f.productID)
 	f.source(t)
 	model := testTemplate("model")
 	model.Wear = &Wear{Slot: "female_main", BodyPart: "ear", Framing: "closeup"}

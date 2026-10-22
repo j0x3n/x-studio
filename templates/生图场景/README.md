@@ -8,7 +8,9 @@ scenes 模块启动时读这里的 `*.json`，`builtin_key`（文件里的 `key`
 
 | key | 名字 | 说明 |
 |---|---|---|
-| stone_grey | 冷灰石材 | 默认（兜底），原来模板里写死的风格 |
+| studio_clean | 浅色商品 · 自然佩戴 | 默认（兜底）；A 浅底商品 + B 自然佩戴，按品类选择景别 |
+| soft_living | 浅米生活 · 柔光静物 | C 氛围补充，不自动添加包装或配套饰品 |
+| stone_grey | 冷灰石材 | 可选主题，原来模板里写死的风格 |
 | paper_ivory | 米白画册 | 亮、干净 |
 | window_knit | 窗边针织 | 秋冬、偏暗 |
 | morning_linen | 清透晨光 | 明亮清爽，浅色水晶 |

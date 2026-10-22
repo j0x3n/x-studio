@@ -41,12 +41,8 @@ func (a *Module) enqueueViewJob(w http.ResponseWriter, r *http.Request, enhance 
 	a.Mu.Lock()
 	defer a.Mu.Unlock()
 	id := idParam(r, "id")
-	p, ok := a.authorizedProduct(w, r, id, true)
+	_, ok := a.authorizedProduct(w, r, id, true)
 	if !ok {
-		return
-	}
-	if !enhance && len(p.Category.Views) == 0 {
-		fail(w, 400, "请先设置品类底图槽位")
 		return
 	}
 	if !enhance && in.AssetIDs == nil {
