@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth'
 import { useToast, errText } from '../lib/toast'
 import { useListingRefs } from '../lib/listings'
 import { useCategories, useCodeName } from '../lib/categories'
+import { useJobs, jobRunning } from '../lib/jobs'
 import { Topbar, Pill, Loading, Empty, Field } from './ui'
 import { CompareView, ReviewDetail } from './CreativeShared'
 import { MODE, TEMPLATE_GROUPS, creativeApi, slotName, templatePatch, type CreativeItem, type CreativeTemplate, type ProductMode, type ShopCreative } from '../lib/creative'
@@ -26,6 +27,11 @@ export function CreativeTemplates({ switcher }: { switcher: ReactNode }) {
   const [busy, setBusy] = useState(false)
   const [listingId, setListingId] = useState(0)
   const [trial, setTrial] = useState<CreativeItem | null>(null)
+  const [trialSeq, setTrialSeq] = useState(1)
+  const [trialJob, setTrialJob] = useState<{ id: number; itemId: number } | null>(null)
+  const jobs = useJobs(trialJob ? [trialJob.id] : [])
+  const job = trialJob ? jobs[trialJob.id] : null
+  const trialBusy = !!trialJob
   const edit = can('creative.template')
   const load = useCallback(() => creativeApi.templates({ category: cat || undefined }).then(r => {
     setList(r.items || [])
@@ -33,7 +39,17 @@ export function CreativeTemplates({ switcher }: { switcher: ReactNode }) {
   }).catch(e => { toast(errText(e), 'error'); setList([]) }), [cat, toast])
   useEffect(() => { load() }, [load])
   const t = list?.find(x => x.key === sel)
-  useEffect(() => { setDraft(t ? structuredClone(t) : null); setTrial(null) }, [t])
+  useEffect(() => { setDraft(t ? structuredClone(t) : null); setTrial(null); setTrialJob(null); setTrialSeq(1) }, [t])
+  useEffect(() => {
+    if (!trialJob || !job || jobRunning(job)) return
+    let stopped = false
+    creativeApi.item(trialJob.itemId).then(item => {
+      if (stopped) return
+      setTrial(item)
+      toast(job.status === 'failed' ? job.message || item.error || '试跑失败' : '试跑完成，请核对画面', job.status === 'failed' ? 'error' : 'ok')
+    }).catch(e => { if (!stopped) toast(errText(e), 'error') }).finally(() => { if (!stopped) setTrialJob(null) })
+    return () => { stopped = true }
+  }, [trialJob, job, toast])
   const dirty = useMemo(() => !!t && !!draft && JSON.stringify(t) !== JSON.stringify(draft), [t, draft])
   const bump = !!t && !!draft && VERSIONED.some(k => JSON.stringify(t[k]) !== JSON.stringify(draft[k]))
   const shopRefs = (refs || []).filter(r => !cat || r.product.category?.key === cat)
@@ -51,9 +67,10 @@ export function CreativeTemplates({ switcher }: { switcher: ReactNode }) {
     if (!t || !listingId) return
     setBusy(true)
     try {
-      const r = await creativeApi.trial(t.key, listingId)
+      const r = await creativeApi.trial(t.key, listingId, trialSeq)
       if (r.item) setTrial(r.item)
-      toast(r.item?.output_url ? '试跑完成' : '已开始试跑，结果在后台任务里，完成后刷新这里', 'ok')
+      if (r.job_id && r.item) setTrialJob({ id: r.job_id, itemId: r.item.id })
+      toast(r.item?.output_url ? '试跑完成' : '已开始试跑，完成后会显示结果', 'ok')
     } catch (e) { toast(errText(e), 'error') } finally { setBusy(false) }
   }
   const set = <K extends keyof CreativeTemplate>(k: K, v: CreativeTemplate[K]) => setDraft(d => d ? { ...d, [k]: v } : d)
@@ -66,6 +83,7 @@ export function CreativeTemplates({ switcher }: { switcher: ReactNode }) {
   const codeName = useCodeName()
   const catId = cats?.find(c => c.key === cat)?.id
   const box = draft?.product_box || [0, 0, 0, 0]
+  const variants = draft?.key === 'detail_variants'
 
   return (
     <>
@@ -86,7 +104,7 @@ export function CreativeTemplates({ switcher }: { switcher: ReactNode }) {
               <div className="nav-label">{label}<span className="end">{items.length}</span></div>
               {items.map(x => (
                 <a key={x.key} className={'nav-item tpl-item' + (x.key === sel ? ' active' : '') + (x.enabled ? '' : ' off')} onClick={() => setSel(x.key)} title={x.purpose}>
-                  <span className="tpl-slot">{slotName(x.slot)}</span><span className="ellipsis">{x.name}</span>
+                  <span className="tpl-slot">{x.key === 'detail_variants' ? '款式对照' : slotName(x.slot)}</span><span className="ellipsis">{x.name}</span>
                   <span className="end inline">{!x.enabled && <span className="tag tag-gray">停用</span>}{x.source === 'custom' && <span className="tag tag-blue">改过</span>}</span>
                 </a>
               ))}
@@ -99,7 +117,7 @@ export function CreativeTemplates({ switcher }: { switcher: ReactNode }) {
             <>
               <section className="panel">
                 <div className="panel-head">
-                  <div className="titles"><div className="panel-title inline">{draft.name}<span className="t4 fs-12">第 {t?.version} 版</span>{bump && <span className="tag tag-orange">保存后第 {(t?.version || 0) + 1} 版</span>}</div><div className="panel-sub">{draft.kind === 'main' ? '主图' : '详情页'} · {slotName(draft.slot)} · 适用 {draft.categories.length ? draft.categories.map(k => cats?.find(c => c.key === k)?.name || k).join('、') : '全部品类'}</div></div>
+                  <div className="titles"><div className="panel-title inline">{draft.name}<span className="t4 fs-12">第 {t?.version} 版</span>{bump && <span className="tag tag-orange">保存后第 {(t?.version || 0) + 1} 版</span>}</div><div className="panel-sub">{draft.kind === 'main' ? '主图' : '详情页'} · {variants ? '颜色／款式对照' : slotName(draft.slot)} · 适用 {draft.categories.length ? draft.categories.map(k => cats?.find(c => c.key === k)?.name || k).join('、') : '全部品类'}</div></div>
                   <label className="row fs-13"><input type="checkbox" className="check" disabled={!edit} checked={draft.enabled} onChange={e => set('enabled', e.target.checked)} />启用</label>
                 </div>
                 <div className="panel-pad stack">
@@ -107,7 +125,7 @@ export function CreativeTemplates({ switcher }: { switcher: ReactNode }) {
                     <Field label="名称"><input className="input" disabled={!edit} value={draft.name} onChange={e => set('name', e.target.value)} /></Field>
                     <Field label="这张图做什么"><input className="input" disabled={!edit} value={draft.purpose} onChange={e => set('purpose', e.target.value)} /></Field>
                   </div>
-                  <div className="form-row">
+                  {variants ? <div className="fs-12 t3">按商品店铺版本的规格名称和绑定实拍排成一张对照图。每个规格须有独立实拍，支持 2–12 个；资料齐全才自动加入详情，单款或缺图不影响其他图片。试跑不消耗 AI 额度。</div> : <><div className="form-row">
                     <Field label="商品怎么放进图里">
                       <select className="input" disabled={!edit} value={draft.product_mode} onChange={e => set('product_mode', e.target.value as ProductMode)}>{Object.entries(MODE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
                     </Field>
@@ -151,15 +169,15 @@ export function CreativeTemplates({ switcher }: { switcher: ReactNode }) {
                     <div className="fs-12 t3 inline"><span>模特位：{draft.wear.slot}</span><span className="sep" />部位：{draft.wear.body_part === 'auto' ? '按款式自动' : draft.wear.body_part}<span className="sep" />取景：{draft.wear.framing}</div>
                   )}
                     </div>
-                  </details>
+                  </details></>}
                 </div>
               </section>
 
               <section className="panel">
                 <div className="panel-head"><div className="titles"><div className="panel-title">图上的字</div><div className="panel-sub">字从文案里取（content.*、listing.*、info.*），或写 literal:原文。勾「参数」的（尺寸、材质、价格这类）逐字核对，不对不能导出</div></div>
-                  {edit && <button className="btn btn-ghost btn-sm" onClick={() => set('texts', [...draft.texts, { key: '', from: '', max: 10, critical: false }])}><Plus />加一条</button>}
+                  {edit && !variants && <button className="btn btn-ghost btn-sm" onClick={() => set('texts', [...draft.texts, { key: '', from: '', max: 10, critical: false }])}><Plus />加一条</button>}
                 </div>
-                {draft.texts.length === 0 ? <div className="panel-pad t3 fs-12">这张图不写字。</div> : (
+                {variants ? <div className="panel-pad t3 fs-12">标题为「颜色／款式对照」，每格采用已锁定的规格名称，并注明同画框不代表实物等大。出图后可在审核里改字。</div> : draft.texts.length === 0 ? <div className="panel-pad t3 fs-12">这张图不写字。</div> : (
                   <div className="table-wrap"><table className="table">
                     <thead><tr><th style={{ width: 120 }}>名字</th><th>从哪取</th><th className="num" style={{ width: 80 }}>最多字数</th><th style={{ width: 70 }}>参数</th><th style={{ width: 40 }} /></tr></thead>
                     <tbody>{draft.texts.map((x, i) => {
@@ -181,7 +199,7 @@ export function CreativeTemplates({ switcher }: { switcher: ReactNode }) {
               {trial && (
                 <section className="panel">
                   <div className="panel-head"><div className="panel-title">试跑结果</div><span className="t4 fs-12">不进任何一套，只用来调模板</span></div>
-                  <div className="panel-pad stack"><CompareView it={trial} /><ReviewDetail it={trial} /></div>
+                  <div className="panel-pad stack">{trial.output_url ? <><CompareView it={trial} /><ReviewDetail it={trial} /></> : <div className="fs-12 t3" role="status">{trialBusy ? job?.message || '正在试跑，完成后会显示结果…' : trial.error || '暂未生成图片，请到后台任务查看详情。'}</div>}</div>
                 </section>
               )}
             </>
@@ -194,18 +212,19 @@ export function CreativeTemplates({ switcher }: { switcher: ReactNode }) {
             <div className="inspector-section">
               <div className="head"><span className="section-title">导出</span></div>
               <div className="inline fs-12">{t.export.map(e => <span key={e.name} className="tag tag-gray mono">{e.w}×{e.h || '自适应'}</span>)}</div>
-              <div className="fs-12 t3 inline">{t.product_mode === 'pixel_lock' ? <><Lock size={12} />商品像素原样贴回，导出时从原图再贴一次</> : t.product_mode === 'photo' ? <><ImageIcon size={12} />直接用实拍，只裁切和高清化</> : MODE[t.product_mode]}</div>
+              <div className="fs-12 t3 inline">{t.key === 'detail_variants' ? '逐规格实拍对照' : t.product_mode === 'pixel_lock' ? <><Lock size={12} />商品像素原样贴回，导出时从原图再贴一次</> : t.product_mode === 'photo' ? <><ImageIcon size={12} />直接用实拍，只裁切和高清化</> : MODE[t.product_mode]}</div>
               {t.style_refs.length > 0 ? <div className="fs-12 t3">风格参考 {t.style_refs.length} 张</div> : <div className="fs-12 t4">没有风格参考图</div>}
             </div>
             {edit && (
               <div className="inspector-section">
                 <div className="head"><span className="sub-title">试跑一张</span></div>
-                <select className="input" value={listingId} onChange={e => setListingId(Number(e.target.value))}>
+                <select className="input" aria-label="试跑商品" disabled={busy || trialBusy} value={listingId} onChange={e => setListingId(Number(e.target.value))}>
                   {shopRefs.length === 0 && <option value={0}>没有可用的款</option>}
                   {shopRefs.map(r => <option key={r.id} value={r.id}>{r.product.name}</option>)}
                 </select>
-                <button className="btn btn-secondary btn-block" disabled={busy || !listingId || dirty || t.product_mode === 'photo'} onClick={runTrial}><FlaskConical />用这款试跑</button>
-                <span className="fs-12 t4">{dirty ? '先保存再试跑。' : '会真实调用生图和复核，消耗额度。'}</span>
+                {t.count > 1 && <Field label="试跑画面"><select className="input" aria-label="试跑画面" disabled={busy || trialBusy} value={trialSeq} onChange={e => setTrialSeq(Number(e.target.value))}>{Array.from({ length: t.count }, (_, i) => <option key={i + 1} value={i + 1}>{t.key === 'detail_wear' ? i % 2 === 0 ? `第 ${i + 1} 张 · 整体搭配` : `第 ${i + 1} 张 · 佩戴细节` : `第 ${i + 1} 张`}</option>)}</select></Field>}
+                <button className="btn btn-secondary btn-block" disabled={busy || trialBusy || !listingId || dirty || t.product_mode === 'photo'} onClick={runTrial}><FlaskConical />{trialBusy ? '试跑中…' : '用这款试跑'}</button>
+                <span className="fs-12 t4">{dirty ? '先保存再试跑。' : t.kind === 'detail' && t.product_mode === 'none' ? '本地排版，不调用 AI，不消耗生图额度。' : '只生成所选 1 张并复核，会消耗额度；不自动重画。'}</span>
               </div>
             )}
             <div className="inspector-section">

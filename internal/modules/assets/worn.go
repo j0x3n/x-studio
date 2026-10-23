@@ -171,7 +171,7 @@ func WornFramingPrompt(bodyPart, framing string) string {
 	}
 	switch bodyPart {
 	case "ear":
-		return common + "Shot framing: tight ear detail with one complete nearby eye, adjacent cheek and jaw, ending at the upper neck. Keep the earlobe and earring clear. Do not include a long neck or chest to fill the vertical canvas."
+		return common + "Shot framing: tight ear detail with one complete nearby eye, adjacent cheek and jaw in a natural, balanced composition. Keep the earlobe and earring clear and more prominent than in the overview portrait. Allow a natural amount of neck, shoulder line, collarbone or clothing neckline when they balance the picture; do not crop tightly merely to exclude them. Preserve ordinary anatomy and do not lengthen or slim the neck to fill the canvas."
 	case "neck":
 		return common + "Shot framing: a necklace detail with the lower face, natural shoulders and complete visible chain or pendant. Keep its route around the neck and relationship to the neckline clear. Widen the shot when the chain does not fit; do not clip off the pendant, shorten the chain or stretch the neck. Hidden clasp structure and exact drop length must not be invented."
 	case "wrist":

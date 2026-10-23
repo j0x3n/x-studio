@@ -56,6 +56,8 @@ func preparePhotography(product core.Product, items []Item) {
 		if item.ProductMode == "redraw" && (item.Slot == "main1" || item.Slot == "d1" || item.Slot == "sku") && !item.TemplateSnapshot.Inferred {
 			shot = "A clear product overview, with the exact number of pieces, real color and visible construction from the selected product references. Keep the complete product and its natural contact shadow inside the central crop-safe area; no oversized prop, box, unrelated jewelry or excessive empty space above. For a main image, aim for a product-group width around 60–75% of the frame, while fitting the complete product in every requested export crop. Follow the selected scene's light and background without recoloring the product. Do not invent unseen clasps, teeth, posts, or measurements."
 			switch item.WearType {
+			case "earring":
+				shot += " For several small earrings or studs, arrange the confirmed pieces as a compact staggered group with clear separation and useful vertical extent inside the crop-safe area. Do not copy a thin single horizontal row from the source photograph or leave the top half empty. Preserve every pair and color; do not fuse adjacent pieces or add display props."
 			case "necklace":
 				shot += " Show the whole necklace, including visible chain ends and pendant, in a natural open curve or loop. Preserve link and bead arrangement; do not shorten the chain or turn one necklace into a layered set."
 			case "bracelet":

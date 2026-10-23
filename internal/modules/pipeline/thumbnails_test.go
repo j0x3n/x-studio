@@ -163,6 +163,55 @@ func TestThumbnailsNoUpscaleAndExportPaths(t *testing.T) {
 	getJPEG(t, f, fmt.Sprintf("/files/products/%d/%s?w=240", id, file), 240, 120)
 }
 
+func TestComposedDetailFilesAndThumbnailsKeepListingScope(t *testing.T) {
+	f := newFixture(t, nil)
+	f.login(t, "admin")
+	productID := f.product(t)
+	var listingID int64
+	if err := f.a.DB.QueryRow("SELECT id FROM listings WHERE product_id=?", productID).Scan(&listingID); err != nil {
+		t.Fatal(err)
+	}
+	name := "AI出图/detail-161-" + strings.Repeat("a", 64) + ".png"
+	full := filepath.Join(f.a.ListingDir(listingID), filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
+		t.Fatal(err)
+	}
+	data := photoBytes(t, 800, 1600)
+	if err := os.WriteFile(full, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	url := fmt.Sprintf("/files/listings/%d/%s", listingID, name)
+	res, err := f.client.Get(f.s.URL + url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	if err != nil || res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/png" || !bytes.Equal(body, data) {
+		t.Fatal("saved detail image was not served", res.StatusCode, err)
+	}
+	getJPEG(t, f, url+"?w=480", 240, 480)
+	for _, private := range []string{"canvas-161.png", "scene-161.png", "detail-161.html", "set-1.zip"} {
+		if err := os.WriteFile(filepath.Join(filepath.Dir(full), private), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		f.req(t, "GET", fmt.Sprintf("/files/listings/%d/AI出图/%s", listingID, private), nil, 404)
+	}
+	res, err = http.Get(f.s.URL + url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 401 {
+		t.Fatal("detail image bypassed login", res.StatusCode)
+	}
+	f.newUser(t, "other_shop", 3)
+	f.freshClient()
+	f.login(t, "other_shop")
+	f.req(t, "GET", url, nil, 404)
+	f.req(t, "GET", url+"?w=480", nil, 404)
+}
+
 func TestThumbnailValidationAndPermissions(t *testing.T) {
 	f := newFixture(t, nil)
 	f.login(t, "admin")

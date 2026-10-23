@@ -279,7 +279,7 @@ func TestImageLimitPausesBeforeAIAndContinueResumes(t *testing.T) {
 
 func TestCreativePermissionScopeAndJobRevocation(t *testing.T) {
 	f := newFixture(t)
-	set, _ := f.makeSet(t, testTemplate("none"), 1)
+	set, items := f.makeSet(t, testTemplate("none"), 1)
 	f.exec(t, "INSERT INTO roles(key,name,builtin,scope,perms,created_at) VALUES('creative_test','test',0,'shops','[]',?)", core.Now())
 	var roleID int64
 	_ = f.c.DB.QueryRow("SELECT id FROM roles WHERE key='creative_test'").Scan(&roleID)
@@ -287,9 +287,11 @@ func TestCreativePermissionScopeAndJobRevocation(t *testing.T) {
 	uid := int64(number(user["user"].(map[string]any)["id"]))
 	f.request(t, "POST", "/api/login", core.Object{"username": "operator", "password": "password123"}, 200)
 	f.request(t, "POST", fmt.Sprintf("/api/listings/%d/creative", f.listingID), core.Object{"parts": []string{"detail"}}, 403)
+	f.request(t, "GET", fmt.Sprintf("/api/creative/items/%d", items[0].ID), nil, 403)
 	f.exec(t, "UPDATE roles SET perms=? WHERE id=?", core.JS([]string{core.CreativeRun}), roleID)
 	f.exec(t, "DELETE FROM user_shops WHERE user_id=?", uid)
 	f.request(t, "GET", fmt.Sprintf("/api/creative/sets/%d", set.ID), nil, 404)
+	f.request(t, "GET", fmt.Sprintf("/api/creative/items/%d", items[0].ID), nil, 404)
 	f.exec(t, "UPDATE roles SET scope='shares' WHERE id=?", roleID)
 	f.request(t, "GET", "/api/creative/templates", nil, 403)
 	f.exec(t, "UPDATE roles SET scope='shops' WHERE id=?", roleID)

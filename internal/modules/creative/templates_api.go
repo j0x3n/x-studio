@@ -86,6 +86,7 @@ func (a *Module) templatePatch(w http.ResponseWriter, r *http.Request) {
 func (a *Module) templateTrial(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ListingID int64 `json:"listing_id"`
+		Seq       *int  `json:"seq"`
 	}
 	if !core.Decode(w, r, &in) || !a.listingScope(w, r, in.ListingID) {
 		return
@@ -97,6 +98,14 @@ func (a *Module) templateTrial(w http.ResponseWriter, r *http.Request) {
 	}
 	if !t.Enabled {
 		core.Fail(w, 400, "模板已停用")
+		return
+	}
+	seq := 1
+	if in.Seq != nil {
+		seq = *in.Seq
+	}
+	if seq < 1 || seq > max(1, t.Count) {
+		core.Fail(w, 400, "请选择模板内的试跑画面")
 		return
 	}
 	product, err := a.PipelineProduct(in.ListingID)
@@ -113,7 +122,7 @@ func (a *Module) templateTrial(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	item := Item{ListingID: in.ListingID, Slot: t.Slot, Seq: 1, TemplateKey: t.Key, TemplateVersion: t.Version, TemplateSnapshot: t, Attempt: 1, ProductMode: t.ProductMode, CreatedBy: uid}
+	item := Item{ListingID: in.ListingID, Slot: t.Slot, Seq: seq, TemplateKey: t.Key, TemplateVersion: t.Version, TemplateSnapshot: t, Attempt: 1, ProductMode: t.ProductMode, CreatedBy: uid}
 	items := []Item{item}
 	if err = a.adaptDetailItems(product, items); err != nil {
 		fail(w, err)
@@ -168,7 +177,7 @@ func (a *Module) templateTrial(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if err = auditTx(r.Context(), tx, uid, "creative.trial", "creative_item", id, core.Object{"listing_id": in.ListingID}); err != nil {
+	if err = auditTx(r.Context(), tx, uid, "creative.trial", "creative_item", id, core.Object{"listing_id": in.ListingID, "seq": seq}); err != nil {
 		fail(w, err)
 		return
 	}

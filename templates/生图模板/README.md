@@ -18,7 +18,8 @@ creative 模块启动时从这里读模板种子（表里没有的 key 插入；
 | sku | `main_sku` | 礼盒装用实拍包装照 |
 | d1 首屏 | 按 `params.hero_style`：`detail_hero_vertical` / `detail_hero_album` / `detail_hero_window` | — |
 | d2 | 珍珠 `detail_real_pearl`，水晶 `detail_real_crystal` | — |
-| d3–d9 | `detail_macro`、`detail_wear`、`detail_size`、`detail_series`（未启用）、`detail_pack`、`detail_care`、`detail_about` | — |
+| d6 颜色／款式 | `detail_variants`（逐规格资料齐全时加入） | `detail_series` 仍是停用的同系列推荐 |
+| d3–d5、d7–d9 | `detail_macro`、`detail_wear`、`detail_size`、`detail_pack`、`detail_care`、`detail_about` | — |
 
 **商品模式默认怎么选（2026-10-21 用户定）**：首图、规格、SKU、详情页首屏和同系列用 `redraw`（GPT 照实拍直接出）；细节、真假对比、尺寸、包装这些证据屏用 `pixel_lock` + `rect`（实拍整张贴回）；上身和模特首图用 `model`。`pixel_lock` 抠图模式保留，模板里可以改回去。
 
@@ -87,6 +88,10 @@ creative 模块启动时从这里读模板种子（表里没有的 key 插入；
 改内置文件必须提高 version；启动时升级 source=file 的旧版本，已在模板中心编辑过的 custom 模板保留。既有出图套装保留模板快照，不自动改图。改 wear、count、photo_codes、style_refs 或导出配置同样影响版本。
 
 模特景别：half_body 包含完整脸和双眼，优先用 upper_body / full_body 身份参考；closeup 优先用对应部位参考。detail_wear 两张分别为正面半身和侧面局部，复核沿用同一拍摄要求。商品覆盖 > 引用方案 > 店铺设置决定模板与模特；一个模特位选多人时按张序轮换，尺寸对比保持同一人。
+
+模板中心的「试跑一张」可选多张模板中的具体画面；`detail_wear` 分别为整体搭配和佩戴细节。`POST /api/creative/templates/{key}/trial` 接受 `listing_id` 和可选的 `seq`（默认 1，范围为 1–count），每次只创建所选一张，沿用对应景别并冻结拍摄要求，不自动重画，也不加入已有套装。AI 画面会调用一次生图和原有复核；颜色／款式对照、纯文字详情仍本地排版，不调用 AI。页面跟踪后台任务，完成后通过 `GET /api/creative/items/{id}` 取回成品和复核结果，不必刷新。
+
+HTML 详情成品沿用 `/files/listings/{id}/AI出图/detail-<编号>-<内容哈希>.png`，支持原图和缩略图，受同一店铺版本的读取权限限制。此路径仅开放已命名的详情 PNG，画布、参考中间文件和整套压缩包仍走各自流程。
 
 ## 锁定定场图
 

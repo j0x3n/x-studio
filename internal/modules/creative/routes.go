@@ -39,6 +39,7 @@ func (a *Module) Routes(r *core.Router) {
 		{"POST /api/creative/sets/{id}/glance", core.CreativeReview, a.setGlance},
 		{"POST /api/creative/sets/{id}/export", core.CreativeRun, a.exportPost},
 		{"GET /api/creative/sets/{id}/export", core.CreativeRun, a.exportGet},
+		{"GET /api/creative/items/{id}", core.CreativeRun, a.itemGet},
 		{"POST /api/creative/items/{id}/redraw", core.CreativeRun, a.itemRedraw},
 		{"POST /api/creative/items/{id}/retext", core.CreativeRun, a.itemRetext},
 		{"POST /api/creative/items/{id}/choose", core.CreativeReview, a.itemChoose},
@@ -77,6 +78,21 @@ func (a *Module) itemScope(w http.ResponseWriter, r *http.Request) (Item, bool) 
 		return item, false
 	}
 	return item, a.listingScope(w, r, item.ListingID)
+}
+func (a *Module) itemGet(w http.ResponseWriter, r *http.Request) {
+	item, ok := a.itemScope(w, r)
+	if !ok {
+		return
+	}
+	obj, err := a.one(r.Context(), "SELECT * FROM creative_items WHERE id=?", item.ID)
+	if err == nil {
+		err = a.enrichItem(r.Context(), obj)
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	core.WriteJSON(w, 200, obj)
 }
 func (a *Module) itemBusy(item Item) bool {
 	var count int

@@ -157,6 +157,7 @@ export const mockOn = () => { try { return localStorage.getItem('xs-mock') === '
 const wait = <T,>(v: T) => new Promise<T>(r => setTimeout(() => r(structuredClone(v)), 200))
 
 export const creativeApi = {
+  item: (id: number) => mockOn() ? wait(MOCK_REVIEW.find(it => it.id === id) || MOCK_REVIEW[0]) : api<Raw>(`/api/creative/items/${id}`).then(normItem),
   sets: (listingId: number) => mockOn() ? wait({ items: MOCK_SETS(listingId), total: 1 }) : api<Page<Raw>>(`/api/listings/${listingId}/creative`).then(page(normSet)),
   set: (id: number) => mockOn() ? wait(MOCK_SETS(1)[0]) : api<Raw>(`/api/creative/sets/${id}`).then(normSet),
   create: (listingId: number, body: { parts: string[]; params: SetParams }) => mockOn() ? wait({ set: MOCK_SETS(listingId)[0], jobs: [] }) : api<{ set: Raw; jobs: unknown[] }>(`/api/listings/${listingId}/creative`, { body }).then(r => ({ ...r, set: normSet(r.set) })),
@@ -170,7 +171,7 @@ export const creativeApi = {
   review: (p: { shop_id?: number; slot?: string; page?: number }) => mockOn() ? wait({ items: MOCK_REVIEW, total: MOCK_REVIEW.length }) : api<Page<Raw>>('/api/creative/review' + qs(p)).then(page(normItem)),
   templates: (p: { kind?: string; category?: string }) => mockOn() ? wait({ items: MOCK_TEMPLATES, total: MOCK_TEMPLATES.length }) : api<Page<Raw>>('/api/creative/templates' + qs(p)).then(page(normTemplate)),
   saveTemplate: (key: string, body: Partial<CreativeTemplate>) => mockOn() ? wait({}) : api(`/api/creative/templates/${key}`, { method: 'PATCH', body }),
-  trial: (key: string, listingId: number) => mockOn() ? wait({ item: MOCK_REVIEW[0] }) : api<{ item?: Raw; job_id?: number }>(`/api/creative/templates/${key}/trial`, { body: { listing_id: listingId } }).then(r => ({ ...r, item: r.item && normItem(r.item) })),
+  trial: (key: string, listingId: number, seq = 1) => mockOn() ? wait<{ item?: CreativeItem; job_id?: number }>({ item: MOCK_REVIEW[0] }) : api<{ item?: Raw; job_id?: number }>(`/api/creative/templates/${key}/trial`, { body: { listing_id: listingId, seq } }).then(r => ({ ...r, item: r.item && normItem(r.item) })),
   shop: (id: number) => mockOn() ? wait<ShopCreative>({ models: { female_main: null, male: null, hand: null }, template_set: {} }) : api<Raw>(`/api/creative/shops/${id}/settings`).then(r => ({ ...r, models: r.models || {}, template_set: r.template_set || {}, main_ratios: r.main_ratios || [], detail_width: r.detail_width || 0, about_text: r.about_text || '' }) as ShopCreative),
   saveShop: (id: number, body: ShopCreative) => mockOn() ? wait({}) : api(`/api/creative/shops/${id}/settings`, { method: 'PUT', body }),
   stats: () => mockOn() ? wait(MOCK_STATS) : api<Stats>('/api/creative/stats'),

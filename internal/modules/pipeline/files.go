@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"xstudio/internal/core"
@@ -15,6 +16,10 @@ import (
 func serveRoot(w http.ResponseWriter, r *http.Request, root, name string) {
 	core.ServeRoot(w, r, root, name)
 }
+
+// HTML 详情成品使用内容哈希文件名；画布、参考图和整套压缩包不从此入口开放。
+var detailImagePath = regexp.MustCompile(`^AI出图/detail-[0-9]+-[0-9a-f]{64}\.png$`)
+
 func (a *Module) files(w http.ResponseWriter, r *http.Request) {
 	id := idParam(r, "id")
 	if !a.RequireProduct(w, r, id, false) {
@@ -35,7 +40,7 @@ func (a *Module) listingFiles(w http.ResponseWriter, r *http.Request) {
 	if !a.RequireListing(w, r, id, false) {
 		return
 	}
-	if !hasPrefix(r.PathValue("path"), "导出/") {
+	if !hasPrefix(r.PathValue("path"), "导出/") && !detailImagePath.MatchString(r.PathValue("path")) {
 		fail(w, 404, "文件不存在")
 		return
 	}
