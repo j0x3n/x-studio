@@ -5,7 +5,7 @@ import { api, qs, downloadPost, type Page } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useToast, errText } from '../lib/toast'
 import type { Home, Listing, Product } from '../lib/types'
-import { Topbar, Pill, Loading, Empty, Tabs, Drawer, Field } from '../components/ui'
+import { Topbar, Pill, Loading, Empty, Tabs, Drawer, Field, PageTools, FilterMenu } from '../components/ui'
 import { fmtAgo, productStatus, platformName, initials } from '../lib/format'
 import { useCategories, missingAttrs } from '../lib/categories'
 import { AttrFields } from '../components/AttrFields'
@@ -117,7 +117,7 @@ export function Products() {
     } catch (e) { toast(errText(e), 'error') } finally { setBusy(false) }
   }
 
-  // 顶部状态卡：点了筛到对应的款；待审核直接去审核页
+  // 次要状态入口放进筛选浮层，主工具栏只保留一组商品状态。
   const cards: { key: string; label: string; n: number; foot: string; on: boolean; tone?: string; go: () => void }[] = [
     { key: 'sampling', label: '拍样中', n: counts.sampling ?? 0, foot: counts.nophoto ? `${counts.nophoto} 款还没传照片` : '照片都传了', on: quick === 'nophoto', go: () => (counts.nophoto ? setQuick(quick === 'nophoto' ? '' : 'nophoto') : pickTab('sampling')) },
     { key: 'processing', label: '出图中', n: counts.processing, foot: '一键出图正在跑', on: quick === 'processing', go: () => setQuick(quick === 'processing' ? '' : 'processing') },
@@ -128,48 +128,41 @@ export function Products() {
 
   return (
     <>
-      <Topbar title="商品库" sub={<>{counts.all} 款在用<span className="sep" />{counts.pending ?? 0} 款待上架{home?.counts.review_pending ? <><span className="sep" />{home.counts.review_pending} 款等你审核</> : null}</>}>
-        <LibrarySwitch />
+      <Topbar crumbs={['素材']} title="商品库">
         {can('product.edit') && <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus />新建商品</button>}
       </Topbar>
       <div className="scroll"><main className="content">
-        <div className="stage-cards">{cards.map(c => (
-          <button key={c.key} className={'stage-card' + (c.on ? ' on' : '') + (c.tone ? ' ' + c.tone : '')} onClick={c.go}>
-            <span className="stage-label">{c.label}</span>
-            <span className="stage-n mono">{c.n}</span>
-            <span className="stage-foot">{c.foot}</span>
-          </button>
-        ))}</div>
-        <Tabs value={tab} onChange={pickTab} items={[
-          { key: 'all', label: '全部', count: counts.all },
-          { key: 'sampling', label: '拍样中', count: counts.sampling ?? 0 },
-          { key: 'pending', label: '待上架', count: counts.pending ?? 0 },
-          { key: 'listed', label: '已上架', count: counts.listed ?? 0 },
-          { key: 'archived', label: '已归档', count: counts.archived ?? 0 }
-        ]} />
-        <div className="toolbar">
-          {quick && <span className="tag">只看{QUICK_NAME[quick]}<button className="tag-x" onClick={() => setQuick('')} aria-label="取消筛选"><X /></button></span>}
-          {(cats?.length || 0) > 1 && (
-            <select className="input" style={{ width: 120 }} value={cat} onChange={e => setCat(e.target.value)}>
-              <option value="">全部品类</option>
-              {cats!.map(c => <option key={c.id} value={c.id}>{c.name}{c.disabled ? '（停用）' : ''}</option>)}
-            </select>
-          )}
-          {shops.length > 1 && (
-            <select className="input" style={{ width: 150 }} value={shop} onChange={e => setShop(e.target.value)}>
-              <option value="">全部店铺</option>
-              {shops.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          )}
-          <div className="segmented"><button className={mine ? '' : 'active'} onClick={() => setMine(false)}>所有人</button><button className={mine ? 'active' : ''} onClick={() => setMine(true)}>我建的</button></div>
-          <span className="spacer" />
-          <label className="field" style={{ width: 220 }}><Search /><input placeholder="搜索款名" value={q} onChange={e => setQ(e.target.value)} /></label>
-          <div className="segmented">
-            <button className={view === 'table' ? 'active' : ''} onClick={() => pickView('table')}><Table2 />表格</button>
-            <button className={view === 'grid' ? 'active' : ''} onClick={() => pickView('grid')}><LayoutGrid />图墙</button>
-          </div>
-        </div>
-        <section className="panel">
+        <section className="panel product-library">
+          <PageTools>
+            <Tabs value={tab} onChange={pickTab} items={[
+              { key: 'all', label: '全部', count: counts.all },
+              { key: 'sampling', label: '拍样中', count: counts.sampling ?? 0 },
+              { key: 'pending', label: '待上架', count: counts.pending ?? 0 },
+              { key: 'listed', label: '已上架', count: counts.listed ?? 0 },
+              { key: 'archived', label: '已归档', count: counts.archived ?? 0 }
+            ]} />
+            <div className="toolbar">
+              <label className="field product-search"><Search /><input placeholder="搜索商品" aria-label="搜索商品" value={q} onChange={e => setQ(e.target.value)} /></label>
+              {(cats?.length || 0) > 1 && (
+                <select className="input product-category" aria-label="商品品类" value={cat} onChange={e => setCat(e.target.value)}>
+                  <option value="">全部品类</option>
+                  {cats!.map(c => <option key={c.id} value={c.id}>{c.name}{c.disabled ? '（停用）' : ''}</option>)}
+                </select>
+              )}
+              <FilterMenu active={Number(!!quick) + Number(!!shop) + Number(mine)}>
+                <div className="filter-menu-group"><span className="label">素材视图</span><LibrarySwitch /></div>
+                {shops.length > 1 && <label className="filter-menu-group"><span className="label">店铺</span><select className="input" aria-label="店铺筛选" value={shop} onChange={e => setShop(e.target.value)}><option value="">全部店铺</option>{shops.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
+                <div className="filter-menu-group"><span className="label">创建人</span><div className="segmented"><button className={mine ? '' : 'active'} onClick={() => setMine(false)}>所有人</button><button className={mine ? 'active' : ''} onClick={() => setMine(true)}>我建的</button></div></div>
+                <div className="filter-menu-group"><span className="label">状态快捷入口</span><div className="filter-shortcuts">{cards.map(c => <button key={c.key} className={'btn btn-ghost' + (c.on ? ' is-filtered' : '')} onClick={c.go} title={c.foot}><span>{c.label}</span><span className="mono">{c.n}</span></button>)}</div></div>
+                {quick && <span className="tag">只看{QUICK_NAME[quick]}<button className="tag-x" onClick={() => setQuick('')} aria-label="取消快捷筛选"><X /></button></span>}
+                <button className="btn btn-secondary" onClick={() => { setQuick(''); setShop(''); setMine(false); setCat('') }}>重置筛选</button>
+              </FilterMenu>
+              <div className="segmented product-view" role="group" aria-label="商品视图">
+                <button className={view === 'table' ? 'active' : ''} onClick={() => pickView('table')} aria-label="表格视图" title="表格视图"><Table2 /></button>
+                <button className={view === 'grid' ? 'active' : ''} onClick={() => pickView('grid')} aria-label="图墙视图" title="图墙视图"><LayoutGrid /></button>
+              </div>
+            </div>
+          </PageTools>
           {picked.length > 0 && (
             <div className="bulkbar lib-bulk">
               <span className="count">已选 <span className="mono">{picked.length}</span> 款<span className="t3"> · 共 <span className="mono">{picked.reduce((a, p) => a + (p.asset_count || 0), 0)}</span> 张素材</span></span>

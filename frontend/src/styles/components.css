@@ -489,7 +489,7 @@ svg.lucide, [data-lucide] { width: var(--icon); height: var(--icon); stroke-widt
    18. 响应式（窄屏下固定尺寸元素必须 flex-shrink: 0，避免被挤变形）
    ========================================================================== */
 @media (max-width: 1280px) { :root { --inspector-w: 288px; --subnav-w: 220px; } }
-@media (max-width: 1024px) {
+@media (max-width: 950px) {
   :root { --page-x: 16px; }
   .sidebar { width: var(--rail-w); padding: 12px 0; align-items: center; }
   .sidebar .hide-rail { display: none; }

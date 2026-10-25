@@ -1,9 +1,9 @@
-import { useEffect, type ReactNode } from 'react'
-import { X, Inbox, Sparkles } from 'lucide-react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { X, Inbox, Info, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { useAssistant } from '../lib/assistant'
 import { NoticeBell } from './NoticeBell'
 
-// 顶栏 = 页头：上级面包屑 + 页面标题 + 一行摘要 + 本页操作 + 助手开关。
+// 顶栏 = 页头；说明按需查看，不占用常驻说明区。
 // 只传 crumbs 时最后一项当标题；传了 title 时 crumbs 全部当上级。
 export function Topbar({ crumbs = [], title, sub, children }: { crumbs?: ReactNode[]; title?: ReactNode; sub?: ReactNode; children?: ReactNode }) {
   const assist = useAssistant()
@@ -19,8 +19,8 @@ export function Topbar({ crumbs = [], title, sub, children }: { crumbs?: ReactNo
           </span>
         )}
         <h1 className="tb-title">{head}</h1>
-        {sub && <span className="tb-sub">{sub}</span>}
       </div>
+      {sub && <details className="topbar-info"><summary className="btn btn-ghost btn-icon" role="button" aria-label="页面说明" title="页面说明"><Info /></summary><div className="topbar-info-content">{sub}</div></details>}
       <span className="grow" />
       {children}
       <NoticeBell />
@@ -76,6 +76,32 @@ export function Field({ label, req, hint, children }: { label: string; req?: boo
 
 export function Loading() {
   return <div className="loading">加载中…</div>
+}
+
+// 状态标签和筛选共用一条工具区，空间不足时自然换行。
+export function PageTools({ children }: { children: ReactNode }) {
+  return <div className="page-tools">{children}</div>
+}
+
+// 次要筛选放进同一工具栏的浮层，保留功能且不另占一行。
+export function FilterMenu({ children, active = 0 }: { children: ReactNode; active?: number }) {
+  const ref = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const closeOutside = (e: PointerEvent) => {
+      if (ref.current?.open && e.target instanceof Node && !ref.current.contains(e.target)) ref.current.open = false
+    }
+    const closeEscape = (e: KeyboardEvent) => { if (e.key === 'Escape' && ref.current) ref.current.open = false }
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('keydown', closeEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('keydown', closeEscape)
+    }
+  }, [])
+  return <details className="filter-menu" ref={ref}>
+    <summary className={'btn btn-secondary' + (active ? ' is-filtered' : '')} role="button" aria-label="筛选" title="筛选与快捷入口"><SlidersHorizontal /><span className="filter-menu-label">筛选</span>{active > 0 && <span className="filter-count mono">{active}</span>}</summary>
+    <div className="filter-menu-content">{children}</div>
+  </details>
 }
 
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { key: T; label: string; count?: number }[] }) {

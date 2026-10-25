@@ -1,0 +1,151 @@
+/* 已确认的紧凑管理界面：复用现有蓝白灰及语义色，不切换配色预设。 */
+:root {
+  --page-x: 16px;
+  --page-y: 12px;
+  --gap: 12px;
+  --card-p: 12px;
+  --fs-page-title: var(--fs-16);
+  --h-control: 28px;
+  --h-control-lg: 32px;
+  --h-nav: 28px;
+  --h-row: 44px;
+  --h-table-head: 32px;
+  --topbar-h: 44px;
+  --sidebar-w: 176px;
+  --rail-w: 56px;
+  --r-md: 6px;
+  --r-xl: 10px;
+  --r-btn: var(--r-sm);
+}
+
+/* 顶栏承担页头，不再为标题和说明另留一块高度。 */
+.topbar { min-width: 0; gap: var(--sp-2); }
+.tb-head { gap: var(--sp-2); }
+.tb-title { font-size: var(--fs-16); }
+.main { background: var(--surface); }
+.topbar-info { position: relative; flex-shrink: 0; }
+.topbar-info > summary, .filter-menu > summary { list-style: none; }
+.topbar-info > summary::-webkit-details-marker, .filter-menu > summary::-webkit-details-marker { display: none; }
+.topbar-info-content { position: absolute; top: calc(100% + var(--sp-2)); left: 0; z-index: 25; width: 280px; max-width: calc(100vw - 32px); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-pop); color: var(--text-2); font-size: var(--fs-12); }
+.topbar-info-content .sep::before { content: ' · '; color: var(--text-4); }
+.page-head { align-items: center; gap: var(--sp-3); }
+.page-title { font-size: var(--fs-page-title); }
+.page-sub { font-size: var(--fs-12); }
+.content { padding-bottom: var(--page-x); }
+.stack, .two-col, .proc-side { gap: var(--gap); }
+
+/* 侧栏保持原有分组与收起行为，压缩单项和组间空隙。 */
+.sidebar { padding: var(--sp-3) 10px; gap: var(--sp-3); background: var(--canvas); }
+.sidebar .brand { height: var(--h-nav); padding: 0 6px; font-size: var(--fs-16); }
+.sidebar-nav { gap: var(--sp-2); }
+.nav-section-toggle { min-height: 24px; }
+.nav-item { gap: var(--sp-2); font-size: var(--fs-13); }
+.nav-item > svg { flex-shrink: 0; }
+.sidebar-foot { gap: var(--sp-1); }
+.side-usage { padding: var(--sp-1) var(--sp-2); }
+.sidebar .user-row { padding: var(--sp-2); gap: var(--sp-2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); }
+.sidebar .user-row .grow { min-width: 0; }
+.sidebar .user-row .name, .sidebar .user-row .role { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 常用控件与筛选器统一为 28px。 */
+.btn { padding-inline: 10px; }
+.input, .select, .field { border-radius: var(--r-btn); padding-inline: var(--sp-2); }
+.segmented button, .segmented > a { height: calc(var(--h-control) - 4px); padding-inline: var(--sp-2); }
+.metabar { height: var(--h-control); padding-inline: var(--sp-2); gap: var(--sp-2); }
+.toolbar { gap: var(--sp-2); min-width: 0; }
+.toolbar > .field { max-width: 100%; }
+.toolbar > .input, .toolbar > .field, .toolbar > .segmented { flex-shrink: 0; }
+.toolbar > .spacer { min-width: 0; }
+.lib-toolbar { min-height: var(--topbar-h); padding-block: var(--sp-2); gap: var(--sp-2); }
+.lib-filters { gap: var(--sp-3); }
+.lib-grid { padding: var(--card-p); }
+.tabs { min-width: 0; gap: var(--sp-1); overflow-x: auto; border-bottom: 0; }
+.tab { height: var(--h-control); padding-inline: 6px; font-size: var(--fs-12); flex-shrink: 0; border-radius: var(--r-sm); gap: var(--sp-1); }
+.tab.active { background: var(--primary-50); color: var(--primary-text); }
+.tab.active::after { display: none; }
+.tab .count { padding-inline: 3px; background: var(--surface-2); border-radius: var(--r-xs); color: var(--text-3); font-size: var(--fs-11); }
+.knowledge-tabs { margin-bottom: var(--sp-3); gap: var(--sp-3); overflow-x: auto; }
+.knowledge-tab { min-height: var(--h-table-head); white-space: nowrap; }
+
+/* 列表页共用状态 / 筛选工具区。宽屏排一行，窄屏在区内换行。 */
+.page-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); min-width: 0; min-height: var(--topbar-h); padding: var(--sp-2) var(--sp-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xl); }
+.panel > .page-tools { border: 0; border-bottom: 1px solid var(--divider); border-radius: var(--r-xl) var(--r-xl) 0 0; }
+.page-tools > .tabs { flex: 0 1 auto; max-width: 100%; }
+.page-tools > .toolbar { flex: 1 1 auto; justify-content: flex-end; padding: 0; gap: var(--sp-2); }
+.page-tools .commerce-search { width: 176px; }
+.page-tools .commerce-select { width: 120px; }
+.product-search { width: 176px; }
+.product-category { width: 96px; }
+.product-view > button { width: 26px; padding: 0; }
+.product-library > .table-wrap:last-child { border-radius: 0 0 var(--r-xl) var(--r-xl); }
+.filter-menu { position: relative; flex-shrink: 0; }
+.filter-menu > summary { cursor: pointer; }
+.filter-menu > summary:focus-visible { outline: none; box-shadow: var(--ring); }
+.filter-menu-content { position: absolute; right: 0; top: calc(100% + var(--sp-2)); z-index: 25; width: 264px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); }
+.filter-menu-group { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.filter-menu-group > .label { margin: 0; }
+.filter-menu-group .segmented { display: flex; }
+.filter-menu-group .segmented > * { flex: 1; justify-content: center; }
+.filter-shortcuts { display: flex; flex-direction: column; gap: 2px; }
+.filter-shortcuts > .btn { justify-content: space-between; }
+.filter-count { padding-inline: var(--sp-1); border-radius: var(--r-xs); background: var(--primary-100); font-size: var(--fs-11); }
+.btn.is-filtered { background: var(--primary-50); color: var(--primary-text); border-color: var(--primary-200); }
+.prod-cover { height: 136px; aspect-ratio: auto; }
+.prod-meta { padding: 10px; gap: var(--sp-2); }
+
+/* 面板、表格与抽屉使用同一密度；多行内容允许自然增高。 */
+.panel-head { min-height: 40px; padding-block: var(--sp-2); gap: var(--sp-2); }
+.panel-section, .panel-foot { padding-block: var(--sp-2); }
+.panel.plain .panel-head { min-height: 36px; }
+.table th { height: var(--h-table-head); padding-inline: 10px; }
+.table td { padding: var(--sp-1) 10px; }
+.table .cover { width: 32px; height: 32px; }
+.name-cell { gap: var(--sp-2); }
+.bulkbar, .pager { padding-block: var(--sp-2); gap: var(--sp-2); flex-wrap: wrap; }
+.bulkbar .actions { flex-wrap: wrap; }
+.stat-strip > div { padding-block: var(--sp-2); }
+.kpi { padding: var(--card-p); }
+.drawer { max-width: 100vw; }
+.drawer-head { padding-inline: var(--card-p); font-size: var(--fs-14); }
+.drawer-body { padding: var(--card-p); gap: var(--sp-3); }
+.drawer-foot { padding: var(--sp-2) var(--card-p); gap: var(--sp-2); flex-wrap: wrap; }
+.form-field { gap: var(--sp-1); }
+.form-field > .label { margin-bottom: 0; }
+.form-field > .help { margin-top: 0; }
+.empty { padding: var(--sp-6) var(--card-p); }
+
+@media (max-width: 1200px) {
+  :root { --sidebar-w: 168px; }
+}
+
+@media (max-width: 950px) {
+  .sidebar { padding-inline: 6px; }
+  .sidebar .brand { padding-inline: 0; justify-content: center; }
+  .sidebar .user-row { padding: var(--sp-1); gap: var(--sp-1); }
+}
+
+@media (min-width: 601px) and (max-width: 720px) {
+  .sidebar { display: flex; }
+}
+
+@media (max-width: 720px) {
+  :root { --page-x: 12px; }
+  .topbar { height: auto; min-height: var(--topbar-h); flex-wrap: wrap; padding-block: var(--sp-2); gap: 6px; }
+  .tb-head { flex: 1 1 auto; }
+  .tb-head .crumbs { display: none; }
+  .topbar > .grow { display: none; }
+  .page-tools > .toolbar { justify-content: flex-start; }
+  .toolbar > .field { flex: 1 1 160px; }
+  .page-tools > .toolbar > .spacer { display: none; }
+  .form-row { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 600px) {
+  .sidebar { display: none; }
+  .page-tools { padding: var(--sp-2); gap: var(--sp-2); }
+  .page-tools > .toolbar { flex-basis: 100%; gap: 6px; }
+  .toolbar > .product-search { width: 140px; flex-basis: 140px; }
+  .product-category { width: 92px; }
+  .page-tools .filter-menu-label { display: none; }
+  .page-tools .filter-menu > summary { min-width: var(--h-control); padding-inline: 6px; }
+}

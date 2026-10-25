@@ -290,7 +290,7 @@ button.chip.outline:hover { border-color: var(--border-strong); color: var(--tex
 .knowledge-tab:hover { color: var(--text); }
 .knowledge-tab.active { color: var(--primary-text); border-bottom-color: var(--primary); }
 .model-ref-delete { align-self: flex-start; margin: 0 var(--sp-1) var(--sp-1); color: var(--danger-text); }
-@media (max-width: 1024px) {
+@media (max-width: 950px) {
   .sidebar-nav { align-items: center; }
   .sidebar-nav .nav-section-items { align-items: center; }
   .sidebar .nav-section-toggle { width: 40px; height: 28px; margin: 0 auto; padding: 0; justify-content: center; }
@@ -347,7 +347,7 @@ button.chip.outline:hover { border-color: var(--border-strong); color: var(--tex
 .recent-grid .pill { position: absolute; left: 4px; top: 4px; height: 18px; padding: 0 6px; font-size: 11px; }
 .recent-grid .cap { font-size: var(--fs-12); color: var(--text-3); }
 .ask-row { display: flex; flex-wrap: wrap; gap: 6px; }
-@media (max-width: 1024px) { .sidebar .user-row { flex-direction: column; gap: 4px; } }
+@media (max-width: 950px) { .sidebar .user-row { flex-direction: column; gap: 4px; } }
 
 /* 顶栏 = 页头：标题、摘要、按钮都在这一行；高度压到 48 */
 :root { --topbar-h: 48px; --sidebar-w: 200px; }

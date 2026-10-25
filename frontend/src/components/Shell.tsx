@@ -10,7 +10,7 @@ import type { Home } from '../lib/types'
 import { AssistantPanel } from './AssistantPanel'
 import { LightboxProvider } from './Lightbox'
 
-// 左侧 232px 侧边栏（clean 预设），窄屏自动收成 64px 图标栏。没有权限的入口不显示。
+// 紧凑侧栏 176px，950px 以下收成 56px 图标栏。没有权限的入口不显示。
 // 「素材」「制作」按上新时的先后排：商品库 → 模特库 → 道具库 → 场景库 → 模板库 → 文案库 → 出图队列，左边带步骤号。
 // 图片处理、试穿试戴从商品页和模特库进，侧栏不单列；进去时高亮对应的库。
 type Item = { to: string; label: string; icon: LucideIcon; perm?: string; anyPerm?: string[]; allPerm?: string[]; internal?: boolean; badge?: 'todo' | 'review' | 'tasks'; also?: string[]; step?: number }
