@@ -73,7 +73,7 @@ func TestCategoryMigrationFromV1(t *testing.T) {
 	if second["style"] != "项链" || second["category"] != "耳夹" {
 		t.Fatal(second)
 	}
-	expected := map[string][]string{"A": {"一对平放正面", "一对立起 45°", "每个颜色或规格"}, "B": {"珍珠表面生长纹", "珍珠光泽和反光", "配件做工", "925 印记", "耳针或耳夹结构", "珍珠微瑕"}, "C": {"钢尺参照", "一元硬币参照", "指尖或手心", "同一只耳朵各尺寸上耳"}, "D": {"侧脸正对耳朵", "微侧 45°", "正脸半脸", "生活感上耳", "耳饰配颈链"}, "E": {"深蓝丝绒", "米白亚麻布", "大理石纹场景", "打开的包装盒", "手托托盘批量实拍（不校色）"}, "F": {"礼盒和品牌卡", "打开的礼盒", "打包好的快递"}}
+	expected := map[string][]string{"A": {"平放正面", "立起或 45°", "每个颜色或规格"}, "B": {"珍珠表面生长纹", "珍珠光泽和反光", "配件做工", "925 印记", "背面与连接结构", "珍珠微瑕"}, "C": {"钢尺参照", "一元硬币参照", "指尖或手心", "同部位各尺寸佩戴"}, "D": {"佩戴正面", "佩戴侧面 45°", "半身或整体佩戴", "生活感佩戴", "叠戴或成套搭配"}, "E": {"深蓝丝绒", "米白亚麻布", "大理石纹场景", "打开的包装盒", "手托托盘批量实拍（不校色）"}, "F": {"礼盒和品牌卡", "打开的礼盒", "打包好的快递"}}
 	n := 0
 	for _, code := range pearl.Codes {
 		group := code.Code[:1]
@@ -139,14 +139,14 @@ func TestCategorySeedsFillOnlyEmptyAndSkipInvalid(t *testing.T) {
 	if _, e = c.CategoryByKey("broken"); e != sql.ErrNoRows {
 		t.Fatal(e)
 	}
-	if _, e = c.DB.Exec(`UPDATE categories SET default_template='custom',rules='管理员规则',attrs='[]',banned='[]',slots='{}',codes='[]' WHERE key='pearl'`); e != nil {
+	if _, e = c.DB.Exec(`UPDATE categories SET default_template='cream',rules='管理员规则',attrs='[]',banned='[]',slots='{}',codes='[]' WHERE key='pearl'`); e != nil {
 		t.Fatal(e)
 	}
 	if e = m.AfterMigrate(); e != nil {
 		t.Fatal(e)
 	}
 	p, _ = c.CategoryByKey("pearl")
-	if p.Rules != "管理员规则" || p.DefaultTemplate != "custom" || len(p.Attrs) != 1 || len(p.Banned) != 1 || len(p.Codes) != 1 || string(p.Slots) != `{"主图":[],"详情页":[]}` {
+	if p.Rules != "管理员规则" || p.DefaultTemplate != "cream" || len(p.Attrs) != 1 || len(p.Banned) != 1 || len(p.Codes) != 1 || string(p.Slots) != `{"主图":[],"详情页":[]}` {
 		t.Fatal(p)
 	}
 	if e = m.AfterMigrate(); e != nil {
@@ -168,7 +168,7 @@ func TestCategorySeedsFillOnlyEmptyAndSkipInvalid(t *testing.T) {
 		t.Fatal(e)
 	}
 	p, e = restarted.CategoryByKey("pearl")
-	if e != nil || p.Rules != "管理员规则" || p.DefaultTemplate != "custom" {
+	if e != nil || p.Rules != "管理员规则" || p.DefaultTemplate != "cream" {
 		t.Fatal(p, e)
 	}
 

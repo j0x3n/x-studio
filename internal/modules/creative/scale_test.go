@@ -34,4 +34,9 @@ func TestBeadScale(t *testing.T) {
 	if en, zh = beadScale(product); en != "" || zh != "" {
 		t.Fatalf("长×宽不算珠径")
 	}
+	crystalCat := &core.Category{Attrs: []core.CategoryAttr{{Key: "style", Label: "款式"}, {Key: "size", Label: "尺寸", Unit: "mm", Hint: "圆珠写珠径，如 8；吊坠写长×宽"}}}
+	crystalBracelet := core.Product{Category: crystalCat, Info: core.Object{"style": "手串", "size": "8", "highlights": "手围 16 cm"}}
+	if en, zh = beadScale(crystalBracelet); !strings.Contains(en, "about 20 beads") || !strings.Contains(zh, "16 cm 满串约 20 颗") {
+		t.Fatalf("水晶手串比例：%s / %s", en, zh)
+	}
 }

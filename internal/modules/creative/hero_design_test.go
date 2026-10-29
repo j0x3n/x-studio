@@ -91,6 +91,17 @@ func TestHeroDesignPrimaryValidationAndSingleColor(t *testing.T) {
 	if !strings.Contains(shotPrompt(sku[0]), "single color") || strings.Contains(shotPrompt(sku[0]), "Preserve every pair and color") {
 		t.Fatal(shotPrompt(sku[0]))
 	}
+	// 非耳饰款式（如手链）也能冻结多色首图设计，不再被写死成耳钉一对。
+	p.Info["style"] = "手链"
+	p.Info["colors"] = []string{"白", "紫"}
+	bracelet := []Item{{Slot: "main1", TemplateKey: "main_hero_stone", TemplateSnapshot: items[0].TemplateSnapshot, ProductMode: "redraw", Variant: "A"}}
+	params = Params{}
+	if err := f.a.prepareHeroDesign(p, bracelet, &params); err != nil {
+		t.Fatal(err)
+	}
+	if !composedHero(bracelet[0]) || params.HeroColor != "白" || len(bracelet[0].Texts) != 2 || bracelet[0].Texts[0].Text != "两色可选" || !strings.Contains(shotPrompt(bracelet[0]), "ONE single bracelet or bangle") || strings.Contains(shotPrompt(bracelet[0]), "PAIR of earrings") {
+		t.Fatal(bracelet[0], shotPrompt(bracelet[0]))
+	}
 }
 
 func TestHeroLocalCaptionExportAndRetext(t *testing.T) {

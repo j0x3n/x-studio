@@ -4,7 +4,7 @@
   "kind": "main",
   "slot": "main1",
   "categories": [],
-  "purpose": "商品首图 A/B；耳饰以主推色一对为大主体，其他颜色小图辅助，颜色说明本地排版，兼顾方图和竖图安全区",
+  "purpose": "商品首图 A/B；以主推色单款为大主体，其他颜色小图辅助，颜色说明本地排版，兼顾方图和竖图安全区",
   "prompt": "Hero photograph of the exact product ({商品}) in this scene: {场景}. Follow the final shot requirement for the primary product and any secondary color choices; the source photograph is product evidence, not a mandatory group arrangement. Use a clear visual hierarchy, little empty space, and a slightly elevated three-quarter angle unless the complete chain, loop or fastening requires another view. Preserve true colors, natural surface imperfections and visible construction. Keep products in the shared square and portrait crop-safe area. Use the scene's light; props stay secondary. No lettering, logo or watermark: any required color-choice label is added separately.",
   "style_refs": [],
   "texts": [],

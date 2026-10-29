@@ -68,7 +68,7 @@ func TestPreflightRejectsMissingBeforeCreatingAnything(t *testing.T) {
 	path := fmt.Sprintf("/api/listings/%d/creative", f.listingID)
 	response := f.request(t, "POST", path, core.Object{"parts": []string{"main"}}, 409)
 	missing, err := typed[[]Missing](response["missing"])
-	if err != nil || len(missing) != 1 || missing[0].Slot != "main2" || missing[0].Label != slotLabel("main2") || missing[0].TemplateKey != "main2" || missing[0].Reason != "缺少实拍参考图（一对平放正面（A1）、一对立起 45°（A2）、珍珠光泽和反光（B2））" || response["error"] != slotLabel("main2")+"："+missing[0].Reason {
+	if err != nil || len(missing) != 1 || missing[0].Slot != "main2" || missing[0].Label != slotLabel("main2") || missing[0].TemplateKey != "main2" || missing[0].Reason != "缺少实拍参考图（平放正面（A1）、立起或 45°（A2）、珍珠光泽和反光（B2））" || response["error"] != slotLabel("main2")+"："+missing[0].Reason {
 		t.Fatal(response, err)
 	}
 	f.assertNoGeneration(t, 0, 0, 0, 0)
@@ -304,7 +304,7 @@ func TestUntrustedFallbackSkipsAIAndAllowance(t *testing.T) {
 	}
 	items, _ := f.a.currentItems(context.Background(), set.ID)
 	item := items[0]
-	if !strings.HasPrefix(item.Error, "抠图失败：一对平放正面（A1）") || !strings.Contains(item.Error, "兜底算法") || !strings.Contains(item.Error, "REMBG_URL") || item.Route != "manual" {
+	if !strings.HasPrefix(item.Error, "抠图失败：平放正面（A1）") || !strings.Contains(item.Error, "兜底算法") || !strings.Contains(item.Error, "REMBG_URL") || item.Route != "manual" {
 		t.Fatal(item)
 	}
 	f.assertNoGeneration(t, 1, 1, 1, 0)

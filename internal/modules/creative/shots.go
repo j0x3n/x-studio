@@ -69,6 +69,9 @@ func preparePhotography(product core.Product, items []Item) {
 			case "hair_accessory":
 				shot += " Show the complete hair accessory, including its visible front, thickness and fastening. Preserve whether the source shows one clip or a pair; do not turn a barrette into a jaw clip or create a new mechanism."
 			}
+			if item.Slot == "sku" && item.WearType != "earring" {
+				shot += " Show only the single color and style selected for this SKU, as one single unit matching the reference. Other colors in a source assortment are context and must not appear."
+			}
 		}
 		item.TemplateSnapshot.Photography = &Photography{Version: 1, Shot: shot, Placement: placement(product)}
 		item.TemplateSnapshot.DisplayOrder = map[string]int{"d1": 10, "d6": 20, "d4": 30, "d3": 40, "d5": 50, "d2": 60, "d7": 70, "d8": 80, "d9": 90}[item.Slot]

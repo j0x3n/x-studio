@@ -102,9 +102,11 @@ export type Home = {
 export type AttrType = 'text' | 'textarea' | 'number' | 'select' | 'multi' | 'bool'
 export type AttrField = { key: string; label: string; type: AttrType; options?: string[]; free?: boolean; unit?: string; hint?: string; required?: boolean }
 export type ShotCode = { code: string; group: string; name: string; use?: string; desc?: string; suffix?: string }
+export type CategoryViewGroup = 'small' | 'strand'
+export type CategoryView = { key: string; name: string; code: string; groups: CategoryViewGroup[]; required: CategoryViewGroup[]; hint: string }
 export type Category = {
   id: number; key: string; name: string; sort: number; disabled: boolean
-  attrs: AttrField[]; codes: ShotCode[]; slots: Record<string, unknown>; rules: string; banned: string[]; default_template: string
+  attrs: AttrField[]; codes: ShotCode[]; views?: CategoryView[]; slots: Record<string, unknown>; rules: string; banned: string[]; default_template: string
   product_count?: number; created_at: string; updated_at: string
 }
 

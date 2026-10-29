@@ -66,7 +66,7 @@ export function ProductImageSources({ product, data, running, onJob, onChange }:
       </div>
       <div className="panel-pad stack" style={{ gap: 10 }}>
         <Field label="这次做哪一款 / 哪个颜色" hint="照片里有多个商品时，说明位置、颜色、数量；可补充背面、扣头、材质和尺寸。保存后整套出图也会沿用。">
-          <textarea className="input" rows={2} maxLength={4000} readOnly={!edit} value={brief} onChange={e => setBrief(e.target.value)} placeholder="例如：只做第二张最右侧白色这一对耳钉，第一张是同款近照；保留银色耳针。或：保留三对原有颜色，做多色合集。日用品也可直接描述目标商品。" />
+          <textarea className="input" rows={2} maxLength={4000} readOnly={!edit} value={brief} onChange={e => setBrief(e.target.value)} placeholder="例如：只做图中白色这一条手链（或第二张最右侧白色这一对耳钉），第一张是同款近照；保留银扣结构。或：保留原有三色，做多色合集。日用品也可直接描述目标商品。" />
         </Field>
         {photos.length > 0 && <>
           <div className="row fs-12 views-source-tools"><span className="t3">参考原图 · {ids.length ? `已指定 ${ids.length} 张，按选择顺序使用` : '自动从已有实拍选图，无需先分槽位'}</span><span className="grow" />{edit && ids.length > 0 && <button className="btn btn-ghost btn-sm" disabled={busy || running} onClick={() => setIds([])}>恢复自动选图</button>}</div>
@@ -82,7 +82,7 @@ export function ProductImageSources({ product, data, running, onJob, onChange }:
       <div className="stack">
         <div className="fs-12 t2">使用{ids.length ? `已指定的 ${ids.length} 张` : '已有'}原图和出图说明。每个选中的视角生成一张，做好后在「AI 补图」中核对。</div>
         <Field label="需要补哪些图"><div className="views-targets">{options.map(v => <label className="row fs-13" key={v.code}><input type="checkbox" className="check" checked={codes.includes(v.code)} disabled={busy || (!codes.includes(v.code) && codes.length >= 6)} onChange={e => setCodes(e.target.checked ? [...codes, v.code] : codes.filter(c => c !== v.code))} />{v.name}</label>)}</div></Field>
-        <Field label="补充要求" hint="自定义商品图时必填；其他视角可补充取景或已知结构。"><textarea className="input" rows={4} maxLength={4000} value={note} onChange={e => setNote(e.target.value)} placeholder="例如：放大白色这一对的表面；背面为直针加蝴蝶耳堵。或：只取左侧蓝色水杯，生成侧面和杯盖结构图。" /></Field>
+        <Field label="补充要求" hint="自定义商品图时必填；其他视角可补充取景或已知结构。"><textarea className="input" rows={4} maxLength={4000} value={note} onChange={e => setNote(e.target.value)} placeholder="例如：放大主体表面光泽；背面为龙虾扣加延长链（或直针耳堵）。或：只取左侧蓝色水杯，生成侧面和杯盖结构图。" /></Field>
         <Field label="图片比例"><select className="input" value={size} onChange={e => setSize(e.target.value)}><option value="1024x1024">方图 1:1</option><option value="1024x1536">竖图 2:3</option><option value="1536x1024">横图 3:2</option></select></Field>
         <div className="fs-12 t3">近景和微距以可见区域为依据；没拍到的背面、扣头等会结合描述推测。补图始终标为 AI，不替代原图或实物核对。尺寸测量、真假和包装证据仍使用对应实拍。</div>
       </div>

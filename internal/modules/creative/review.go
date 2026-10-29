@@ -369,7 +369,7 @@ func (a *Module) reviewOnce(ctx context.Context, item Item, product core.Product
 	}
 	if design := item.TemplateSnapshot.HeroDesign; design != nil {
 		input["hero_design"] = design
-		prompt += "\nFor this hero, check that the primary-color pair is clearly dominant, all other colors are smaller auxiliary choices, and neither pair mixes colors. Display-size differences represent layout hierarchy, not different physical bead sizes. A source group with equally sized pairs is product reference context, not the required composition. Never infer that all colors are sold together."
+		prompt += "\nFor this hero, check that the primary-color product (or matching pair for earrings) is clearly dominant, all other colors are smaller auxiliary choices, and no single item or pair mixes colors. Display-size differences represent layout hierarchy, not different physical bead sizes. A source group with equally sized items is product reference context, not the required composition. Never infer that all colors are sold together."
 	}
 	if scenePlateApplied(item) {
 		input["scene_product_box"] = item.SceneSnapshot.Plate.Box

@@ -75,11 +75,11 @@ func (a *Module) prepareHeroDesign(product core.Product, items []Item, params *P
 	}
 	for index := range items {
 		item := &items[index]
-		if item.TemplateKey != "main_hero_stone" || item.ProductMode != "redraw" || wearType(stringValue(product.Info["style"])) != "earring" {
+		if item.TemplateKey != "main_hero_stone" || item.ProductMode != "redraw" {
 			continue
 		}
 		if len(colors) > 6 {
-			return problem(400, "耳饰首图最多展示 6 种颜色，请减少商品颜色或改用单款首图模板")
+			return problem(400, "首图最多展示 6 种颜色，请减少商品颜色或改用单款首图模板")
 		}
 		for _, color := range colors {
 			if len([]rune(color)) > 40 {
@@ -111,7 +111,7 @@ func (a *Module) prepareHeroDesign(product core.Product, items []Item, params *P
 			design.References = append(design.References, HeroReference{ph.ID, fmt.Sprintf("%x", sha256.Sum256(data))})
 		}
 		item.TemplateSnapshot.HeroDesign = design
-		item.TemplateSnapshot.Photography = &Photography{Version: 2, Shot: heroShot(*design), Placement: placement(product)}
+		item.TemplateSnapshot.Photography = &Photography{Version: 2, Shot: heroShot(*design, wearType(stringValue(product.Info["style"]))), Placement: placement(product)}
 		if len(colors) > 1 {
 			item.Texts = []ExpectedText{{Key: "hero_colors", Text: heroLabel(len(colors)), Critical: true}, {Key: "hero_selection", Text: "按所选规格购买", Critical: true}}
 		}
@@ -119,18 +119,40 @@ func (a *Module) prepareHeroDesign(product core.Product, items []Item, params *P
 	return nil
 }
 
-func heroShot(design HeroDesign) string {
+func heroShot(design HeroDesign, wear string) string {
 	primary := design.PrimaryColor
 	if primary == "" {
 		primary = "one confirmed color visible in the reference"
 	}
-	shot := "MAIN LISTING HERO, not a catalogue of equally sized products. The dominant subject is exactly ONE matching PAIR of earrings in the primary color " + primary + ". Both earrings must have the SAME color and the original construction; never mix colors within a pair or enlarge the bead relative to its post. The dominant pair alone spans about 60–75% of the image width, clearly readable as a small shopping thumbnail, with no excessive empty upper half. Ignore the original background and thin row arrangement. Keep all product silhouettes inside the central square crop-safe area for both square and 3:4 exports. Use the selected scene's surface and lighting."
+	if wear == "earring" {
+		shot := "MAIN LISTING HERO, not a catalogue of equally sized products. The dominant subject is exactly ONE matching PAIR of earrings in the primary color " + primary + ". Both earrings must have the SAME color and the original construction; never mix colors within a pair or enlarge the bead relative to its post. The dominant pair alone spans about 60–75% of the image width, clearly readable as a small shopping thumbnail, with no excessive empty upper half. Ignore the original background and thin row arrangement. Keep all product silhouettes inside the central square crop-safe area for both square and 3:4 exports. Use the selected scene's surface and lighting."
+		if len(design.Colors) > 1 {
+			other := slices.DeleteFunc(slices.Clone(design.Colors), func(color string) bool { return color == design.PrimaryColor })
+			shot += " The remaining selectable colors are " + core.JS(other) + ". Show each of these colors as ONE smaller matching pair in a compact, clearly secondary row below the dominant pair. Each auxiliary pair should be at most one-third of the dominant pair's displayed width. These are alternative color choices, not a bundle and not differently sized products. Do not duplicate the primary color in the auxiliary row, merge pairs, recolor one reference to invent a missing color, or invent an ear-back attachment. Use only colors actually supported by the supplied original photographs; uncertainty must remain for human review. The primary and auxiliary roles take priority over generic instructions to preserve the full source group at equal size."
+			shot += " Reserve only a small clear strip below the auxiliary row, near the bottom of the central square safe area, for a short color-choice label added locally. No letters, badges, title bars, text or watermarks in the generated photograph."
+		} else {
+			shot += " Show only the dominant pair. Other colors in a reference are reference context, not extra products to reproduce. No text or promotional banner."
+		}
+		return shot
+	}
+	unit, auxUnit := "ONE single product item (preserving the exact piece count of one unit in the reference)", "item"
+	switch wear {
+	case "bracelet":
+		unit, auxUnit = "ONE single bracelet or bangle", "bracelet"
+	case "necklace":
+		unit, auxUnit = "ONE single necklace or pendant", "necklace"
+	case "ring":
+		unit, auxUnit = "ONE single ring", "ring"
+	case "hair_accessory":
+		unit, auxUnit = "ONE single hair accessory (preserving whether the reference shows one clip or a matching set)", "hair accessory"
+	}
+	shot := "MAIN LISTING HERO, not a catalogue of equally sized products. The dominant subject is exactly " + unit + " in the primary color " + primary + ". Keep the original construction and never mix colors within a single item or invent unseen clasps, posts, or attachments. The dominant product alone spans about 60–75% of the image width, clearly readable as a small shopping thumbnail, with no excessive empty upper half. Ignore the original background and thin row arrangement. Keep all product silhouettes inside the central square crop-safe area for both square and 3:4 exports. Use the selected scene's surface and lighting."
 	if len(design.Colors) > 1 {
 		other := slices.DeleteFunc(slices.Clone(design.Colors), func(color string) bool { return color == design.PrimaryColor })
-		shot += " The remaining selectable colors are " + core.JS(other) + ". Show each of these colors as ONE smaller matching pair in a compact, clearly secondary row below the dominant pair. Each auxiliary pair should be at most one-third of the dominant pair's displayed width. These are alternative color choices, not a bundle and not differently sized products. Do not duplicate the primary color in the auxiliary row, merge pairs, recolor one reference to invent a missing color, or invent an ear-back attachment. Use only colors actually supported by the supplied original photographs; uncertainty must remain for human review. The primary and auxiliary roles take priority over generic instructions to preserve the full source group at equal size."
+		shot += " The remaining selectable colors are " + core.JS(other) + ". Show each of these colors as ONE smaller " + auxUnit + " in a compact, clearly secondary row below the dominant product. Each auxiliary " + auxUnit + " should be at most one-third of the dominant product's displayed width. These are alternative color choices, not a bundle and not differently sized products. Do not duplicate the primary color in the auxiliary row, merge items, recolor one reference to invent a missing color, or invent unseen hardware. Use only colors actually supported by the supplied original photographs; uncertainty must remain for human review. The primary and auxiliary roles take priority over generic instructions to preserve the full source group at equal size."
 		shot += " Reserve only a small clear strip below the auxiliary row, near the bottom of the central square safe area, for a short color-choice label added locally. No letters, badges, title bars, text or watermarks in the generated photograph."
 	} else {
-		shot += " Show only the dominant pair. Other colors in a reference are reference context, not extra products to reproduce. No text or promotional banner."
+		shot += " Show only the dominant product. Other colors in a reference are reference context, not extra products to reproduce. No text or promotional banner."
 	}
 	return shot
 }

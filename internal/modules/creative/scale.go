@@ -64,9 +64,20 @@ func beadDiameter(product core.Product) (float64, float64, bool) {
 		for _, attr := range product.Category.Attrs {
 			if attr.Key == "size" {
 				unit = attr.Unit
-				bead = strings.Contains(attr.Label, "珠径")
+				bead = strings.Contains(attr.Label, "珠径") || strings.Contains(attr.Hint, "珠径")
 			}
 		}
+	}
+	cut := stringValue(product.Info["cut"])
+	style := stringValue(product.Info["style"])
+	if !bead && (cut == "圆珠" || strings.Contains(style, "手串") || strings.Contains(style, "珠链")) && (unit == "mm" || unit == "毫米" || unit == "") {
+		bead = true
+	}
+	if cut != "" && cut != "圆珠" {
+		return 0, 0, false
+	}
+	if strings.Contains(style, "摆件") || strings.Contains(style, "吊坠") {
+		return 0, 0, false
 	}
 	if !bead {
 		return 0, 0, false

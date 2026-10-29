@@ -168,7 +168,7 @@ function ItemDrawer({ it, history, onClose, onChanged }: { it: CreativeItem; his
           <div className="stack" style={{ gap: 6 }}>
             <div className="sub-title">单张重画</div>
             <div className="row" style={{ gap: 6 }}>
-              <input className="input grow" placeholder="补一句要求，比如：耳钉再小一点、光从左边来" value={note} onChange={e => setNote(e.target.value)} />
+              <input className="input grow" placeholder="补一句要求，比如：商品再小一点、光从左边来" value={note} onChange={e => setNote(e.target.value)} />
               <button className="btn btn-secondary" onClick={redraw}><RefreshCw />重画这张</button>
             </div>
             <span className="fs-12 t4">重画占这套的生成次数，不占自动重画次数。</span>
@@ -196,7 +196,6 @@ function CreateDrawer({ listingId, product, onClose, onCreated }: { listingId: n
   const [busy, setBusy] = useState(false)
   const [missing, setMissing] = useState<PreflightMissing[]>([]) // 预检缺的位置；改了选项就清掉重新检查
   const colors = Array.isArray(product.info.colors) ? [...new Set(product.info.colors.filter((c): c is string => typeof c === 'string').map(c => c.trim()).filter(Boolean))] : []
-  const earring = /耳钉|耳环|耳饰|\b(?:earrings?|studs?)\b/i.test(String(product.info.style || ''))
   const autoColor = colors.find(c => c === '白' || c === '白色') || colors[0] || ''
   useEffect(() => setMissing([]), [parts, p.hero_b, p.sizes, p.skip_missing, p.scene_id, p.hero_style, p.hero_color])
   // 预填尺寸：info.size（如「8–9」「8-9mm」）
@@ -245,13 +244,13 @@ function CreateDrawer({ listingId, product, onClose, onCreated }: { listingId: n
           </div>
         </Field>
         {parts.main && <label className="row fs-13"><input type="checkbox" className="check" checked={!!p.hero_b} onChange={e => setP({ ...p, hero_b: e.target.checked })} />首图多出一张 B 版（换角度，留着做点击率对比）</label>}
-        {parts.main && earring && <Field label="静物首图设计" hint="一对放大为主体，其余颜色作为小图辅助；颜色说明本地排版，不暗示多对合售。适用于「首图·静物」模板。">
+        {parts.main && <Field label="静物首图设计" hint="主推色单款放大为主体，其余颜色作为小图辅助；颜色说明本地排版，不暗示多件合售。适用于「首图·静物」模板。">
           <label className="fs-12 t3" htmlFor="hero-color">首图主推颜色</label>
           <select id="hero-color" className="input" value={p.hero_color || ''} onChange={e => setP({ ...p, hero_color: e.target.value })}>
             <option value="">{autoColor ? `自动（${autoColor}）` : '按原图中已确认颜色'}</option>
             {colors.map(color => <option key={color} value={color}>{color}</option>)}
           </select>
-          {colors.length > 1 && <span className="fs-12 t3">本款已填 {colors.length} 色；所有颜色都需要在参考原图中有依据。主推一对占画面宽约 60–75%。</span>}
+          {colors.length > 1 && <span className="fs-12 t3">本款已填 {colors.length} 色；所有颜色都需要在参考原图中有依据。主推款占画面宽约 60–75%。</span>}
         </Field>}
         <CreativeScenePicker listingId={listingId} product={product} value={p.scene_id || 0} onChange={scene_id => setP({ ...p, scene_id })} />
         {parts.detail && (

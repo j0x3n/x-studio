@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Gem, Plus, Trash2 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useToast, errText } from '../lib/toast'
 import { useCategories } from '../lib/categories'
-import type { AttrField, AttrType, Category, DetailTemplate } from '../lib/types'
+import type { AttrField, AttrType, Category, CategoryView, CategoryViewGroup, DetailTemplate } from '../lib/types'
 import { Pill, Loading, Drawer, Field, Tabs } from '../components/ui'
 
 const TYPE_NAME: Record<AttrType, string> = { text: '单行文字', textarea: '多行文字', number: '数字', select: '单选', multi: '多选', bool: '是 / 否' }
@@ -50,6 +50,7 @@ function CategoryDrawer({ cat, all, onClose, onDone }: { cat: Category | null; a
   const [disabled, setDisabled] = useState(!!cat?.disabled)
   const [tpl, setTpl] = useState(cat?.default_template || '')
   const [attrs, setAttrs] = useState<AttrField[]>(cat?.attrs || [])
+  const [views, setViews] = useState<CategoryView[]>(cat?.views || [])
   const [rules, setRules] = useState(cat?.rules || '')
   const [banned, setBanned] = useState((cat?.banned || []).join('、'))
   const [codes, setCodes] = useState(JSON.stringify(cat?.codes || [], null, 2))
@@ -63,11 +64,12 @@ function CategoryDrawer({ cat, all, onClose, onDone }: { cat: Category | null; a
     try { codesV = JSON.parse(codes) } catch { setSec('shots'); toast('拍摄编号不是合法的 JSON', 'error'); return }
     try { slotsV = JSON.parse(slots) } catch { setSec('shots'); toast('槽位不是合法的 JSON', 'error'); return }
     const cleanAttrs = attrs.map(a => ({ ...a, key: a.key.trim(), label: a.label.trim(), options: a.type === 'select' || a.type === 'multi' ? (a.options || []).filter(Boolean) : undefined }))
+    const cleanViews = views.map(v => ({ ...v, key: v.key.trim(), name: v.name.trim(), code: v.code.trim().toUpperCase(), groups: v.groups || [], required: (v.required || []).filter(g => (v.groups || []).includes(g)), hint: (v.hint || '').trim() }))
     setBusy(true)
     try {
       if (cat) {
         await api(`/api/categories/${cat.id}`, { method: 'PATCH', body: {
-          name: name.trim(), sort: Number(sort) || 0, disabled, default_template: tpl, attrs: cleanAttrs, rules, banned: splitWords(banned), codes: codesV, slots: slotsV
+          name: name.trim(), sort: Number(sort) || 0, disabled, default_template: tpl, attrs: cleanAttrs, views: cleanViews, rules, banned: splitWords(banned), codes: codesV, slots: slotsV
         } })
       } else {
         await api('/api/categories', { body: { key: key.trim(), name: name.trim(), sort: Number(sort) || 0, copy_from: copyFrom || undefined } })
@@ -134,7 +136,8 @@ function CategoryDrawer({ cat, all, onClose, onDone }: { cat: Category | null; a
         </Field>
       </>}
       {sec === 'shots' && <>
-        <div className="fs-12 t3">一般不用改。改之前先确认：槽位的「候选」只能写拍摄编号里有的编号；已分拣的素材编号不会跟着变。</div>
+        <div className="fs-12 t3">底图视角槽位用于商品页「原图按视角整理」卡片（链串类款式自动显示「链串」组，其余显示「小件」组；留空则使用通用商品视角）。同一分组内每个槽位的编号不能重复，且编号须在下方「拍摄编号」中存在。</div>
+        <ViewsEditor views={views} onChange={setViews} />
         <Field label="拍摄编号（JSON）" hint='每项 {"code","group","name","use","desc","suffix"}，code 如 A1；suffix 有值表示可以写成 A3_白 这样'>
           <textarea className="textarea code-area" rows={12} value={codes} onChange={e => setCodes(e.target.value)} spellCheck={false} />
         </Field>
@@ -143,6 +146,56 @@ function CategoryDrawer({ cat, all, onClose, onDone }: { cat: Category | null; a
         </Field>
       </>}
     </Drawer>
+  )
+}
+
+function ViewsEditor({ views, onChange }: { views: CategoryView[]; onChange: (v: CategoryView[]) => void }) {
+  const up = (i: number, patch: Partial<CategoryView>) => onChange(views.map((v, j) => (j === i ? { ...v, ...patch } : v)))
+  const toggleGroup = (i: number, g: CategoryViewGroup) => {
+    const cur = views[i]
+    const groups = cur.groups.includes(g) ? cur.groups.filter(x => x !== g) : [...cur.groups, g]
+    const required = cur.required.filter(x => groups.includes(x))
+    up(i, { groups, required })
+  }
+  const toggleReq = (i: number, g: CategoryViewGroup) => {
+    const cur = views[i]
+    if (!cur.groups.includes(g)) return
+    const required = cur.required.includes(g) ? cur.required.filter(x => x !== g) : [...cur.required, g]
+    up(i, { required })
+  }
+  const move = (i: number, d: number) => {
+    const j = i + d
+    if (j < 0 || j >= views.length) return
+    const next = [...views];[next[i], next[j]] = [next[j], next[i]]; onChange(next)
+  }
+  return (
+    <div className="stack">
+      <div className="table-wrap"><table className="table attr-table">
+        <thead><tr><th style={{ width: 110 }}>槽位名称</th><th style={{ width: 96 }}>标识 key</th><th style={{ width: 76 }}>编号</th><th style={{ width: 150 }}>适用分组 / 推荐</th><th>拍摄提示（空则按款式自适应）</th><th style={{ width: 84 }} /></tr></thead>
+        <tbody>{views.map((v, i) => (
+          <tr key={i}>
+            <td><input className="input" value={v.name} placeholder="如：正面平视" onChange={e => up(i, { name: e.target.value })} /></td>
+            <td><input className="input mono" value={v.key} placeholder="front" onChange={e => up(i, { key: e.target.value })} /></td>
+            <td><input className="input mono" value={v.code} placeholder="A1" onChange={e => up(i, { code: e.target.value })} /></td>
+            <td><div className="stack" style={{ gap: 4 }}>
+              {(['small', 'strand'] as CategoryViewGroup[]).map(g => (
+                <div key={g} className="inline fs-12" style={{ gap: 8 }}>
+                  <label className="inline" style={{ gap: 4 }}><input type="checkbox" className="check" checked={v.groups.includes(g)} onChange={() => toggleGroup(i, g)} />{g === 'small' ? '小件' : '链串'}</label>
+                  {v.groups.includes(g) && <label className="inline t3" style={{ gap: 4 }}><input type="checkbox" className="check" checked={v.required.includes(g)} onChange={() => toggleReq(i, g)} />推荐</label>}
+                </div>
+              ))}
+            </div></td>
+            <td><input className="input" value={v.hint || ''} placeholder="如：扣头、绳结或背面结构" onChange={e => up(i, { hint: e.target.value })} /></td>
+            <td><div className="inline" style={{ gap: 2 }}>
+              <button className="btn btn-ghost btn-icon btn-sm" title="上移" onClick={() => move(i, -1)}><ArrowUp /></button>
+              <button className="btn btn-ghost btn-icon btn-sm" title="下移" onClick={() => move(i, 1)}><ArrowDown /></button>
+              <button className="btn btn-ghost btn-icon btn-sm" title="删除" onClick={() => onChange(views.filter((_, j) => j !== i))}><Trash2 /></button>
+            </div></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      <div><button className="btn btn-secondary btn-sm" onClick={() => onChange([...views, { key: '', name: '', code: 'A1', groups: ['small', 'strand'], required: [], hint: '' }])}><Plus />加一个底图视角槽位</button></div>
+    </div>
   )
 }
 
