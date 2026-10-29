@@ -52,6 +52,7 @@ func (a *Module) Routes(r *core.Router) {
 	r.Handle("GET /api/notifications/unread-count", core.LoggedIn, a.unreadCount)
 	r.Handle("POST /api/notifications/read", core.LoggedIn, a.markRead)
 	r.Handle("GET /api/notifications/stream", core.LoggedIn, a.stream)
+	r.Handle("GET /api/jobs/active", core.LoggedIn, a.activeJobs)
 	r.Handle("GET /api/notification-prefs", core.LoggedIn, a.getPrefs)
 	r.Handle("PUT /api/notification-prefs", core.LoggedIn, a.putPrefs)
 

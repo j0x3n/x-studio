@@ -159,6 +159,9 @@ func (module *Module) runGenerate(ctx context.Context, job core.Job) error {
 		info := &core.ImageInfo{}
 		data, genErr := module.GenerateImage(core.WithImageInfo(callCtx, info), prompt, propImageSize)
 		if genErr != nil {
+			if len(files) > 0 {
+				break
+			}
 			return genErr
 		}
 		width, height, sizeErr := pngSize(data, propImageSize)

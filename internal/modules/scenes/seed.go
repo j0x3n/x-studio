@@ -55,6 +55,22 @@ func (module *Module) AfterMigrate() error {
 			return fmt.Errorf("场景种子的 key 为空或重复：%s", entry.Name())
 		}
 		keys[incoming.Key] = true
+		for i := range incoming.Layout.Elements {
+			element := &incoming.Layout.Elements[i]
+			if strings.TrimSpace(element.Type) != "prop" {
+				continue
+			}
+			if label := strings.TrimSpace(element.Label); label != "" {
+				var propID int64
+				_ = module.DB.QueryRow("SELECT coalesce((SELECT id FROM props WHERE name=? AND archived=0 ORDER BY id LIMIT 1),0)", label).Scan(&propID)
+				if propID > 0 {
+					element.PropID = propID
+				}
+			}
+			if element.PropID <= 0 {
+				element.PropID = 1
+			}
+		}
 		if err = validate(&incoming.Scene); err != nil {
 			return fmt.Errorf("场景种子 %s：%w", entry.Name(), err)
 		}
@@ -76,6 +92,11 @@ func (module *Module) AfterMigrate() error {
 			if id, err = module.insertSeed(root, incoming); err != nil {
 				return err
 			}
+		} else {
+			if incoming.Key == "studio_clean" {
+				_, _ = module.DB.Exec(`UPDATE scenes SET name=?,still=?,wear=?,light=?,note=?,updated_at=? WHERE id=? AND name='浅色商品 · 自然佩戴' AND still LIKE '平整的中性灰白或极浅暖白哑光台面%'`, incoming.Name, incoming.Still, incoming.Wear, incoming.Light, incoming.Note, core.Now(), id)
+			}
+			_, _ = module.DB.Exec(`UPDATE scenes SET camera=?,brief=?,layout=?,props=CASE WHEN props='' THEN ? ELSE props END,updated_at=? WHERE id=? AND camera='' AND brief='' AND (layout='' OR layout='{"size":"1024x1536","elements":[]}')`, incoming.Camera, incoming.Brief, canonicalLayout(incoming.Layout), incoming.Props, core.Now(), id)
 		}
 		if incoming.Default {
 			if _, err = module.DB.Exec("INSERT INTO settings(key,value,updated_at) VALUES('scenes.default',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at", strconv.FormatInt(id, 10), core.Now()); err != nil {
@@ -91,7 +112,7 @@ func (module *Module) insertSeed(root *os.Root, incoming seed) (int64, error) {
 		return 0, err
 	}
 	defer tx.Rollback()
-	result, err := tx.Exec(`INSERT INTO scenes(name,categories,still,wear,light,props,note,builtin_key,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,0,?,?)`, incoming.Name, core.JS(incoming.Categories), incoming.Still, incoming.Wear, incoming.Light, incoming.Props, incoming.Note, incoming.Key, core.Now(), core.Now())
+	result, err := tx.Exec(`INSERT INTO scenes(name,categories,still,wear,light,props,camera,brief,layout,note,builtin_key,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,0,?,?)`, incoming.Name, core.JS(incoming.Categories), incoming.Still, incoming.Wear, incoming.Light, incoming.Props, incoming.Camera, incoming.Brief, canonicalLayout(incoming.Layout), incoming.Note, incoming.Key, core.Now(), core.Now())
 	if err != nil {
 		return 0, err
 	}

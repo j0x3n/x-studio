@@ -9,6 +9,7 @@ import { initials } from '../lib/format'
 import type { Home } from '../lib/types'
 import { AssistantPanel } from './AssistantPanel'
 import { LightboxProvider } from './Lightbox'
+import { JobDock } from './JobDock'
 
 // 侧栏 232px（1200px 以下 216px），950px 以下收成 56px 图标栏。没有权限的入口不显示。
 // 「素材」「制作」按上新时的先后排：商品库 → 模特库 → 道具库 → 场景库 → 模板库 → 文案库 → 出图队列，左边带步骤号。
@@ -139,6 +140,7 @@ function ShellInner() {
               {can('admin.settings') && link({ to: '/settings', label: '设置', icon: Settings })}
             </nav>
           )}
+            <JobDock />
             {usage && (
               <div className="side-usage hide-rail">
                 <span className="t3">本月 AI</span>

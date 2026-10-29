@@ -96,6 +96,8 @@ func (module *Module) attachPlates(scene *Scene, user core.User) error {
 		scene.ThumbURL = scene.Plate.URL
 	} else if len(scene.Refs) > 0 {
 		scene.ThumbURL = scene.Refs[0].URL
+	} else if len(scene.Plates) > 0 {
+		scene.ThumbURL = scene.Plates[len(scene.Plates)-1].URL
 	}
 	return nil
 }

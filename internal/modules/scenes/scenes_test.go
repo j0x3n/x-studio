@@ -312,7 +312,16 @@ func TestSceneMissingDirectoryAndSeedValidation(t *testing.T) {
 	if err != nil || snapshot.ID != 0 {
 		t.Fatal(snapshot, err)
 	}
-	dir := filepath.Join(f.c.Cfg.TemplateDir, "生图场景")
+	f.a.Cfg.TemplateDir = filepath.Join("..", "..", "..", "templates")
+	if err = f.a.AfterMigrate(); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err = Resolve(context.Background(), f.c.DB, f.listingID, 0)
+	if err != nil || snapshot.ID == 0 || !strings.Contains(snapshot.Name, "深棕麂皮首饰盒") {
+		t.Fatal(snapshot, err)
+	}
+	dir := filepath.Join(t.TempDir(), "templates", "生图场景")
+	f.a.Cfg.TemplateDir = filepath.Dir(dir)
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}

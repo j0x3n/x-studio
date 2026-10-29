@@ -5,7 +5,7 @@
   "slot": "sku",
   "categories": [],
   "purpose": "每个规格一张；礼盒装用实拍包装照（photo 模式由程序判断）",
-  "prompt": "SKU image. The product ({商品}) centered, front view, in this scene: {场景} Soft contact shadow, simple and clean, product filling about 55% of the frame.",
+  "prompt": "Luxury boutique SKU macro photograph. The product ({商品}) centered at a natural three-quarter angle in this scene: {场景}. If a pair of earrings, pose with a slight front-to-back diagonal stagger and a clean gap between the two pieces. Rich studio lighting, crisp specular highlights and natural contact shadow (or soft reflection on mirror), product filling about 55% of the frame.",
   "style_refs": [],
   "texts": [],
   "photo_codes": [
@@ -32,6 +32,6 @@
   ],
   "count": 1,
   "wear": null,
-  "version": 3,
+  "version": 4,
   "enabled": true
 }

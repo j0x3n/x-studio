@@ -66,7 +66,7 @@ export function Scenes() {
             const cover = s.thumb_url || (s.refs.find(r => r.use === 'still') || s.refs[0])?.url
             return <button key={s.id} type="button" className="scene-card" onClick={() => open(s)}>
               <div className="scene-cover">{cover ? <img src={cover} alt="" loading="lazy" /> : <span className="scene-cover-blank"><Mountain /></span>}
-                {s.plate ? <span className="lib-ver">{s.plate_outdated ? '定场图要重做' : '已锁定定场图'}</span> : s.refs.length > 0 && <span className="lib-ver mono">{s.refs.length} 张参考</span>}
+                {s.plate ? <span className="lib-ver">{s.plate_outdated ? '定场图要重做' : '已锁定定场图'}</span> : s.refs.length > 0 ? <span className="lib-ver mono">{s.refs.length} 张参考</span> : cover && <span className="lib-ver">定场图待锁定</span>}
               </div>
               <div className="scene-info">
                 <div className="row" style={{ gap: 6 }}><b className="ellipsis">{s.name}</b>{s.is_default && <Pill kind="pill-info" dot={false}>默认</Pill>}{s.archived && <Pill kind="pill-neutral" dot={false}>已归档</Pill>}</div>

@@ -249,6 +249,14 @@ func (a *Core) imageRequest(ctx context.Context, endpoint, size string, build fu
 					}
 					return encoded.Bytes(), nil
 				}
+				if canPadSquareProp(ctx, width, height, cfg.Width, cfg.Height) {
+					normalized := padToSquareWithEdgeColor(im, width)
+					var encoded bytes.Buffer
+					if err := png.Encode(&encoded, normalized); err != nil {
+						return nil, fmt.Errorf("图像回复编码失败")
+					}
+					return encoded.Bytes(), nil
+				}
 				return nil, fmt.Errorf("图像服务返回的尺寸不对：请求 %s，返回 %d×%d", strings.ReplaceAll(size, "x", "×"), cfg.Width, cfg.Height)
 			}
 			return decoded, nil
@@ -288,4 +296,48 @@ func resizeImageOutput(source image.Image, width, height int) image.Image {
 	output := image.NewNRGBA(image.Rect(0, 0, width, height))
 	draw.CatmullRom.Scale(output, image.Rect(left, top, left+scaledWidth, top+scaledHeight), source, source.Bounds(), draw.Src, nil)
 	return output
+}
+
+func canPadSquareProp(ctx context.Context, width, height, returnedWidth, returnedHeight int) bool {
+	feature := Actor(ctx).Feature
+	return (feature == "prop_generate" || feature == "prop_views") && width == 1024 && height == 1024 && returnedWidth >= 512 && returnedHeight >= 512
+}
+
+func padToSquareWithEdgeColor(source image.Image, size int) image.Image {
+	bounds := source.Bounds()
+	bg := edgeBackgroundColor(source)
+	canvas := image.NewNRGBA(image.Rect(0, 0, size, size))
+	draw.Draw(canvas, canvas.Bounds(), image.NewUniform(bg), image.Point{}, draw.Src)
+	scale := math.Min(float64(size)/float64(bounds.Dx()), float64(size)/float64(bounds.Dy()))
+	fitWidth := max(1, int(math.Round(float64(bounds.Dx())*scale)))
+	fitHeight := max(1, int(math.Round(float64(bounds.Dy())*scale)))
+	left, top := (size-fitWidth)/2, (size-fitHeight)/2
+	draw.CatmullRom.Scale(canvas, image.Rect(left, top, left+fitWidth, top+fitHeight), source, bounds, draw.Over, nil)
+	return canvas
+}
+
+func edgeBackgroundColor(source image.Image) color.NRGBA {
+	b := source.Bounds()
+	if b.Empty() {
+		return color.NRGBA{R: 232, G: 232, B: 232, A: 255}
+	}
+	points := [][2]int{
+		{b.Min.X, b.Min.Y},
+		{b.Max.X - 1, b.Min.Y},
+		{b.Min.X, b.Max.Y - 1},
+		{b.Max.X - 1, b.Max.Y - 1},
+		{(b.Min.X + b.Max.X) / 2, b.Min.Y},
+		{(b.Min.X + b.Max.X) / 2, b.Max.Y - 1},
+		{b.Min.X, (b.Min.Y + b.Max.Y) / 2},
+		{b.Max.X - 1, (b.Min.Y + b.Max.Y) / 2},
+	}
+	var sumR, sumG, sumB uint64
+	for _, pt := range points {
+		c := color.NRGBAModel.Convert(source.At(pt[0], pt[1])).(color.NRGBA)
+		sumR += uint64(c.R)
+		sumG += uint64(c.G)
+		sumB += uint64(c.B)
+	}
+	n := uint64(len(points))
+	return color.NRGBA{R: uint8(sumR / n), G: uint8(sumG / n), B: uint8(sumB / n), A: 255}
 }

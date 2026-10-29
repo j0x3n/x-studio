@@ -40,8 +40,20 @@ func (module *Module) decorate(prop *Prop, withRefs bool) error {
 		err = rows.Err()
 	}
 	rows.Close()
-	if err != nil || !withRefs {
+	if err != nil {
 		return err
+	}
+	if prop.CoverURL == "" {
+		var candID int64
+		if err = module.DB.QueryRow("SELECT coalesce((SELECT id FROM prop_refs WHERE prop_id=? AND status='candidate' ORDER BY id DESC LIMIT 1),0)", prop.ID).Scan(&candID); err != nil {
+			return err
+		}
+		if candID > 0 {
+			prop.CoverURL = refURL(prop.ID, candID)
+		}
+	}
+	if !withRefs {
+		return nil
 	}
 	rows, err = module.DB.Query("SELECT id,view,source,status,file,width,height,prompt,model,created_at FROM prop_refs WHERE prop_id=? ORDER BY id", prop.ID)
 	if err != nil {

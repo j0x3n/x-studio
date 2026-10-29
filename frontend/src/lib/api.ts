@@ -25,6 +25,7 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
     if (location.pathname !== '/login') location.assign('/login?next=' + encodeURIComponent(location.pathname + location.search))
     throw new ApiError('请先登录', 401)
   }
+  if (method !== 'GET' && res.ok && path.startsWith('/api/')) window.dispatchEvent(new Event('xs-jobs-kick')) // 写操作可能提交了后台任务，全局进度条马上刷新
   const text = await res.text()
   let data: unknown = null
   if (text) {

@@ -29,3 +29,51 @@ export function useJobs(ids: number[]) {
   }, [key])
   return jobs
 }
+
+// 当前用户自己提交的生图类任务（排队、处理中，加上刚结束的几分钟），给全局进度条用
+export type ActiveJob = {
+  id: number
+  kind: string
+  target_type: string
+  target_id: number
+  status: 'queued' | 'running' | 'done' | 'failed'
+  progress: number
+  message: string
+  product_id?: number
+  product_name?: string
+  done?: number
+  total?: number
+  created_at: string
+  finished_at: string
+}
+
+export const JOB_KICK = 'xs-jobs-kick' // api() 里写操作成功后派发，叫全局进度条马上刷新
+
+export const jobLabel: Record<string, string> = {
+  pipeline: '一键出图',
+  'creative.main': 'AI 出图（主图）',
+  'creative.detail': 'AI 出图（详情）',
+  'creative.item': '单张出图',
+  'assets.views_generate': '补底图',
+  'assets.views_enhance': '高清化',
+  'assets.model_generate': '模特生成',
+  'assets.tryon': '试穿试戴',
+  'assets.workbench': '图片处理',
+  'assets.process': '图片处理',
+  'props.generate': '道具生成',
+  'props.views': '道具多视角',
+  'scenes.plate': '定场图'
+}
+
+// 点进度条上的任务跳去哪：能定位到商品的去商品页，否则去对应的库
+export function jobLink(j: ActiveJob): string {
+  if (j.product_id) return `/products/${j.product_id}`
+  if (j.kind === 'assets.workbench' || j.kind === 'assets.process') return '/process'
+  if (j.kind === 'assets.tryon') return '/tryon'
+  if (j.kind === 'assets.model_generate') return '/models'
+  if (j.kind.startsWith('props.')) return '/props'
+  if (j.kind.startsWith('scenes.')) return '/scenes'
+  if (j.kind.startsWith('creative.')) return '/creative/review'
+  return ''
+}
+

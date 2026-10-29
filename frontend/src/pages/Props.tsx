@@ -48,7 +48,7 @@ export function Props() {
         : !items.length ? <section className="panel"><Empty title={archived ? '没有归档的道具' : q || kind ? '没有符合条件的道具' : '还没有道具'} desc={archived ? undefined : '先写清楚外观和真实尺寸，再上传实拍或让 AI 生成候选，选一张锁定。'}>{editable && !archived && <button className="btn btn-secondary" onClick={() => open('new')}><Plus />新建道具</button>}</Empty></section>
           : <div className="scene-grid prop-grid">{items.map(p => <button key={p.id} type="button" className="scene-card" onClick={() => open(p)}>
             <div className="scene-cover prop-cover">{p.cover_url ? <img src={p.cover_url} alt="" loading="lazy" /> : <span className="scene-cover-blank"><Armchair /></span>}
-              {!p.cover_url && <span className="lib-ver">还没锁定</span>}
+              {!p.cover_ref_id && <span className="lib-ver">{p.cover_url ? '有候选 · 待锁定' : '还没锁定'}</span>}
             </div>
             <div className="scene-info">
               <div className="row" style={{ gap: 6 }}><b className="ellipsis">{p.name}</b><Pill kind="pill-neutral" dot={false}>{PROP_KINDS[p.kind] || p.kind}</Pill>{p.archived && <Pill kind="pill-neutral" dot={false}>已归档</Pill>}</div>

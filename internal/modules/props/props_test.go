@@ -459,3 +459,23 @@ func TestPropDeleteArchivesWhenSceneReferences(t *testing.T) {
 	}
 	f.request(t, "GET", fmt.Sprintf("/api/props/%d", id), nil, 404)
 }
+func TestPropsAndScenesBuiltinTemplates(t *testing.T) {
+	f := newPropFixture(t)
+	f.c.Cfg.TemplateDir = filepath.Join("..", "..", "..", "templates")
+	propMod := New(f.c)
+	sceneMod := scenes.New(f.c)
+	if err := propMod.AfterMigrate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := sceneMod.AfterMigrate(); err != nil {
+		t.Fatal(err)
+	}
+	propItems := f.request(t, "GET", "/api/props", nil, 200)["items"].([]any)
+	if len(propItems) < 14 {
+		t.Fatalf("expected at least 14 props, got %d", len(propItems))
+	}
+	sceneItems := f.request(t, "GET", "/api/scenes", nil, 200)["items"].([]any)
+	if len(sceneItems) < 14 {
+		t.Fatalf("expected at least 14 scenes, got %d", len(sceneItems))
+	}
+}
