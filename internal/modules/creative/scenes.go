@@ -160,10 +160,6 @@ func (module *Module) setDelete(writer http.ResponseWriter, request *http.Reques
 	if !ok {
 		return
 	}
-	if module.setBusy(set.ID) {
-		core.Fail(writer, 409, "套装正在处理中，请等任务完成再删除")
-		return
-	}
 	tx, err := module.DB.BeginTx(request.Context(), nil)
 	if err != nil {
 		fail(writer, err)
@@ -174,7 +170,16 @@ func (module *Module) setDelete(writer http.ResponseWriter, request *http.Reques
 		fail(writer, err)
 		return
 	}
-	rows, err := tx.QueryContext(request.Context(), "SELECT output_asset_id FROM creative_items WHERE set_id=?", set.ID)
+	var active int
+	if err = tx.QueryRowContext(request.Context(), `SELECT count(*) FROM jobs WHERE status IN ('queued','running') AND ((target_type='creative_set' AND target_id=?) OR (target_type='creative_item' AND target_id IN (SELECT id FROM creative_items WHERE set_id=?)))`, set.ID, set.ID).Scan(&active); err != nil {
+		fail(writer, err)
+		return
+	}
+	if active > 0 {
+		core.Fail(writer, 409, "套装正在处理中，请等任务完成再删除")
+		return
+	}
+	rows, err := tx.QueryContext(request.Context(), "SELECT DISTINCT output_asset_id FROM creative_items WHERE set_id=? AND output_asset_id IS NOT NULL", set.ID)
 	if err != nil {
 		fail(writer, err)
 		return

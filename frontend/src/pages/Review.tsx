@@ -34,7 +34,7 @@ export function Review() {
   }, [shop, toast])
   useEffect(() => { load() }, [load])
   useEffect(() => {
-    api<{ detail: DetailTemplate[] }>('/api/templates').then(d => setTplNames(Object.fromEntries(d.detail.map(t => [t.key, t.name])))).catch(() => {})
+    api<{ items: DetailTemplate[] }>('/api/creative/detail-layouts').then(d => setTplNames(Object.fromEntries(d.items.map(t => [t.key, t.name])))).catch(() => {})
     api<{ require_review: boolean }>('/api/studio/settings').then(r => setRequireReview(r.require_review)).catch(() => {})
   }, [])
   useEffect(() => { setNote('') }, [sel])

@@ -258,7 +258,7 @@ function CreateProduct({ onClose, onDone }: { onClose: () => void; onDone: (id: 
       <button className="btn btn-secondary" onClick={onClose}>取消</button>
       <button className="btn btn-primary" disabled={busy || !name.trim()} onClick={submit}>创建</button>
     </>}>
-      <Field label="款名" req><input className="input" autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="如：珠蝶" /></Field>
+      <Field label="款名" req hint="内部辨认用，可以先填临时名称；上传原图后会自动建议上架标题。"><input className="input" autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="如：白色单珠耳钉" /></Field>
       <Field label="上架到哪些店" hint="每个店会建一个上架版本，文案和成品图各店分开。以后还能再加。">
         <div className="checks">{shops.map(s => (
           <label key={s.id}><input type="checkbox" className="check" checked={shopIds.includes(s.id)}

@@ -118,5 +118,8 @@ func (a *Module) Migrations() []core.Migration {
 		}
 		_, e = tx.Exec("ALTER TABLE listing_render ADD COLUMN mode TEXT NOT NULL DEFAULT 'ai' CHECK(mode IN ('ai','html'))")
 		return e
+	}}, {Version: 4, Up: func(tx *sql.Tx) error {
+		_, e := tx.Exec("UPDATE listing_render SET mode='ai' WHERE mode<>'ai'")
+		return e
 	}}}
 }

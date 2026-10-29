@@ -231,7 +231,7 @@ func (a *Module) hardChecks(ctx context.Context, item Item, product core.Product
 		return hard, err
 	}
 	hard.OCR = read
-	if !composedDetail(item) {
+	if !localTypography(item) {
 		hard.Text = checkTexts(item.Texts, read)
 	}
 	hard.Banned, err = a.detailBanned(product, read, nil)
@@ -360,10 +360,16 @@ func (a *Module) reviewOnce(ctx context.Context, item Item, product core.Product
 	input["known_size"] = stringValue(product.Info["size"])
 	input["generation_requirements"] = item.Prompt
 	input["request"] = params.Note
-	if composedDetail(item) {
+	if localTypography(item) {
 		input["expected"].(core.Object)["texts"] = []ExpectedText{}
-		input["layout"] = detailImagePrompt(item.TemplateSnapshot)
+		if composedDetail(item) {
+			input["layout"] = detailImagePrompt(item.TemplateSnapshot)
+		}
 		prompt += "\nThis is the text-free source photograph. All page typography is rendered separately by HTML and is not expected in this image. Judge product, anatomy, framing, scene and real evidence only. Do not penalize absent headings, captions, tables or blank areas reserved for typography."
+	}
+	if design := item.TemplateSnapshot.HeroDesign; design != nil {
+		input["hero_design"] = design
+		prompt += "\nFor this hero, check that the primary-color pair is clearly dominant, all other colors are smaller auxiliary choices, and neither pair mixes colors. Display-size differences represent layout hierarchy, not different physical bead sizes. A source group with equally sized pairs is product reference context, not the required composition. Never infer that all colors are sold together."
 	}
 	if scenePlateApplied(item) {
 		input["scene_product_box"] = item.SceneSnapshot.Plate.Box
@@ -486,7 +492,7 @@ func (a *Module) decide(ctx context.Context, item *Item, set Set) {
 		item.Route = "manual"
 		item.RouteReasons = append(item.RouteReasons, "AI 示意，需核对商品信息")
 	}
-	if composedDetail(*item) && (item.ProductMode == "redraw" || item.ProductMode == "model") && len(item.Hard.OCR) > 0 {
+	if localTypography(*item) && (item.ProductMode == "redraw" || item.ProductMode == "model") && len(item.Hard.OCR) > 0 {
 		item.Route = "manual"
 		item.RouteReasons = append(item.RouteReasons, "无字图疑似含文字，请核对是否为实物原有标记")
 	}

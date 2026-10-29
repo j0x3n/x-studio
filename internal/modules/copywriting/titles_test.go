@@ -154,7 +154,7 @@ func TestTitleSuggestInputsAndChecks(t *testing.T) {
 	if third["chars"] != float64(62) || third["over_limit"] != true || third["compliance"].([]any)[0].(Object)["level"] != "error" {
 		t.Fatalf("long title: %v", third)
 	}
-	if core.JS(result["inputs"]) != core.JS(Object{"keywords": 4, "competitors": 2, "search_terms": 4, "history": 1}) || result["change_allowed"] != true || result["next_change_at"] != "" {
+	if core.JS(result["inputs"]) != core.JS(Object{"photos": 0, "keywords": 4, "competitors": 2, "search_terms": 4, "history": 1}) || result["change_allowed"] != true || result["next_change_at"] != "" {
 		t.Fatalf("input counts: %v", result)
 	}
 	body := <-requests
@@ -236,7 +236,7 @@ func TestTitleSuggestRetryAndEmptyInputs(t *testing.T) {
 				}
 				return
 			}
-			if core.JS(result["inputs"]) != core.JS(Object{"keywords": 0, "competitors": 0, "search_terms": 0, "history": 0}) {
+			if core.JS(result["inputs"]) != core.JS(Object{"photos": 0, "keywords": 0, "competitors": 0, "search_terms": 0, "history": 0}) {
 				t.Fatal(result)
 			}
 			for _, item := range result["titles"].([]any) {
@@ -247,6 +247,98 @@ func TestTitleSuggestRetryAndEmptyInputs(t *testing.T) {
 			}
 			if test.name == "valid" {
 				t.Logf("empty-input suggest response: %s", core.JS(result))
+			}
+		})
+	}
+}
+
+func TestTitleSuggestUsesOriginalPhotosWithoutMarketData(t *testing.T) {
+	for _, explicit := range []bool{false, true} {
+		t.Run(fmt.Sprintf("explicit_%t", explicit), func(t *testing.T) {
+			requests := make(chan Object, 1)
+			env := newTitleTestEnv(t, func(w http.ResponseWriter, r *http.Request) {
+				var body Object
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				requests <- body
+				titleReply(w, "白色单珠耳钉", "简约耳饰日常搭配", "通勤单珠耳饰")
+			})
+			id := titleListing(t, env)
+			var pid int64
+			if err := env.c.DB.QueryRow("SELECT product_id FROM listings WHERE id=?", id).Scan(&pid); err != nil {
+				t.Fatal(err)
+			}
+			ids := []int64{}
+			for i := 0; i < 4; i++ {
+				ids = append(ids, env.uploadPhoto(t, pid, fmt.Sprintf("original-%d.png", i)))
+			}
+			info := Object{"image_brief": "只做白色，每只一颗珠，材质和尺寸未知"}
+			want := ids[:3]
+			if explicit {
+				want = ids[3:]
+				info["image_reference_ids"] = want
+			}
+			titleExec(t, env, "UPDATE products SET info=? WHERE id=?", core.JS(info), pid)
+			result := env.req(t, "POST", fmt.Sprintf("/api/listings/%d/titles/suggest", id), Object{}, 200)
+			if result["inputs"].(Object)["photos"] != float64(len(want)) || result["inputs"].(Object)["keywords"] != float64(0) {
+				t.Fatalf("input counts: %v", result)
+			}
+			body := <-requests
+			content := body["messages"].([]any)[1].(Object)["content"].([]any)
+			if len(content) != len(want)+1 {
+				t.Fatalf("image count: %d", len(content)-1)
+			}
+			var input Object
+			if err := json.Unmarshal([]byte(content[0].(Object)["text"].(string)), &input); err != nil {
+				t.Fatal(err)
+			}
+			if input["image_brief"] != info["image_brief"] || core.JS(input["reference_asset_ids"]) != core.JS(want) || input["platform"] != "taobao" || input["language"] != "zh-CN" {
+				t.Fatalf("reference context: %v", input)
+			}
+			for _, part := range content[1:] {
+				if item := part.(Object); item["type"] != "image_url" || !strings.HasPrefix(item["image_url"].(Object)["url"].(string), "data:image/jpeg;base64,") {
+					t.Fatalf("invalid reference image: %v", part)
+				}
+			}
+		})
+	}
+}
+
+func TestTitleSuggestRejectsUnavailableSelectedPhotosBeforeAI(t *testing.T) {
+	for _, kind := range []string{"other_product", "archived", "ai_generated", "stale", "missing_file"} {
+		t.Run(kind, func(t *testing.T) {
+			var calls atomic.Int32
+			env := newTitleTestEnv(t, func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				titleReply(w, "耳钉", "耳饰", "通勤搭配")
+			})
+			id := titleListing(t, env)
+			var pid int64
+			if err := env.c.DB.QueryRow("SELECT product_id FROM listings WHERE id=?", id).Scan(&pid); err != nil {
+				t.Fatal(err)
+			}
+			selectedPID := pid
+			if kind == "other_product" {
+				other := env.req(t, "POST", "/api/products", Object{"name": "其他款"}, 201)["product"].(Object)
+				selectedPID = int64(other["id"].(float64))
+			}
+			photo := env.uploadPhoto(t, selectedPID, "selected.png")
+			env.uploadPhoto(t, pid, "must-not-fallback.png")
+			switch kind {
+			case "archived":
+				titleExec(t, env, "UPDATE assets SET archived=1 WHERE id=?", photo)
+			case "ai_generated":
+				titleExec(t, env, "UPDATE assets SET source='ai_generated',ai_generated=1 WHERE id=?", photo)
+			case "stale":
+				titleExec(t, env, "UPDATE assets SET stale=1 WHERE id=?", photo)
+			case "missing_file":
+				titleExec(t, env, "UPDATE assets SET file='原图/missing.png' WHERE id=?", photo)
+			}
+			titleExec(t, env, "UPDATE products SET info=? WHERE id=?", core.JS(Object{"image_reference_ids": []int64{photo}}), pid)
+			env.req(t, "POST", fmt.Sprintf("/api/listings/%d/titles/suggest", id), Object{}, 400)
+			if calls.Load() != 0 {
+				t.Fatal("unavailable selected photo triggered AI or fell back to another item")
 			}
 		})
 	}
@@ -433,7 +525,7 @@ func TestTitleInputLimitsAndHistoryOrder(t *testing.T) {
 		titleExec(t, env, "INSERT INTO listing_title_history(listing_id,old_title,new_title,created_by,created_at) VALUES(?,?,?,?,?)", id, fmt.Sprintf("旧%d", index), fmt.Sprintf("新%d", index), 1, latest.Add(-time.Duration(index)*time.Hour).Format(time.RFC3339Nano))
 	}
 	result := env.req(t, "POST", fmt.Sprintf("/api/listings/%d/titles/suggest", id), nil, 200)
-	if core.JS(result["inputs"]) != core.JS(Object{"keywords": 1, "competitors": 20, "search_terms": 30, "history": 5}) {
+	if core.JS(result["inputs"]) != core.JS(Object{"photos": 0, "keywords": 1, "competitors": 20, "search_terms": 30, "history": 5}) {
 		t.Fatal(result)
 	}
 	titles := result["titles"].([]any)

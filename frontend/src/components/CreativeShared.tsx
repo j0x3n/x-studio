@@ -72,6 +72,7 @@ export function ReviewDetail({ it }: { it: CreativeItem }) {
       {it.route_reasons.length > 0 && <div className="inline">{it.route_reasons.map(r => <span key={r} className="tag tag-blue">{r}</span>)}</div>}
       {it.error && <div className="cr-warn">{it.error}</div>}
       {!!it.template_snapshot?.detail_layout?.copy_blocks?.length && <div className="fs-12 t3">公共文案快照：{it.template_snapshot.detail_layout.copy_blocks.map(b => `${b.name} v${b.version}`).join('；')}</div>}
+      {it.template_snapshot?.hero_design && <div className="fs-12 t3">首图设计：{it.template_snapshot.hero_design.primary_color || '已确认颜色'}一对为大主体{it.template_snapshot.hero_design.colors.length > 1 ? '，其他颜色小图辅助；下方为颜色选择说明，各色分别选购。' : '，请核对商品占比和颜色。'}</div>}
       {h?.layout && it.product_mode === 'none' ? <div className="fs-12 t3">{it.template_key === 'detail_variants' ? '使用已锁定的各规格实拍与名称排版；同画框不代表实物等大，请人工核对颜色和款式。' : '纯文字屏由程序排版，检查文字完整性与画布范围，未调用 AI 复核。'}</div> : !a && !b ? <div className="fs-12 t3">还没有 AI 复核结果</div> : <table className="table cr-checks">
         <thead><tr><th>检查</th><th>第 1 次</th><th>第 2 次（换顺序）</th></tr></thead>
         <tbody>

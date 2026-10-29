@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Plus, Store, Radio } from 'lucide-react'
+import { Plus, Store, Radio, Trash2 } from 'lucide-react'
 import { api, type Page } from '../../lib/api'
 import { useAuth } from '../../lib/auth'
 import { useToast, errText } from '../../lib/toast'
@@ -13,20 +13,30 @@ import { sceneApi, type Scene } from '../../lib/scenes'
 // 每个店有自己的文案语言、币种、主图比例、详情图宽度、默认场景和「关于我们」。
 export function ShopsTab() {
   const { refresh } = useAuth()
+  const toast = useToast()
   const [shops, setShops] = useState<Shop[] | null>(null)
   const [edit, setEdit] = useState<Shop | 'new' | null>(null)
+  const [deleting, setDeleting] = useState<number | null>(null)
   const load = useCallback(() => { api<Page<Shop>>('/api/shops?page_size=200').then(r => setShops(r.items)).catch(() => setShops([])) }, [])
   useEffect(load, [load])
+  const remove = async (shop: Shop) => {
+    if (deleting !== null || !confirm(`永久删除已归档店铺「${shop.name}」？\n店铺设置和账号分配会一并清除，删除后无法恢复。有上架版本、订单等关联数据时无法删除。`)) return
+    setDeleting(shop.id)
+    try {
+      await api(`/api/shops/${shop.id}`, { method: 'DELETE' })
+      setEdit(null); load(); await refresh(); toast('店铺已删除', 'ok')
+    } catch (e) { toast(errText(e), 'error') } finally { setDeleting(null) }
+  }
   if (!shops) return <Loading />
   return (
     <section className="panel">
       <div className="panel-head">
-        <div className="titles"><div className="panel-title">店铺和渠道</div><div className="panel-sub">同一平台可以开多个店，直播间也算一个渠道。每个店有自己的语言、币种和出图规格；不能删，只能归档。</div></div>
+        <div className="titles"><div className="panel-title">店铺和渠道</div><div className="panel-sub">同一平台可以开多个店，直播间也算一个渠道。每个店有自己的语言、币种和出图规格；归档后可删除无关联数据的店铺。</div></div>
         <span className="grow" />
         <button className="btn btn-primary btn-sm" onClick={() => setEdit('new')}><Plus />新建店铺或渠道</button>
       </div>
       <div className="table-wrap"><table className="table">
-        <thead><tr><th>名称</th><th>平台 / 站点</th><th>语言</th><th>币种</th><th>状态</th></tr></thead>
+        <thead><tr><th>名称</th><th>平台 / 站点</th><th>语言</th><th>币种</th><th>状态</th><th>操作</th></tr></thead>
         <tbody>{shops.map(s => (
           <tr key={s.id} className="clickable" onClick={() => setEdit(s)}>
             <td><div className="cell-person"><span className="icon-tile sm">{s.platform === 'live' ? <Radio /> : <Store />}</span><div><div className="cell-title">{s.name}</div><div className="cell-sub mono">#{s.id}</div></div></div></td>
@@ -34,17 +44,18 @@ export function ShopsTab() {
             <td>{LANGUAGES[s.language] || s.language}</td>
             <td className="mono">{s.currency || '—'}</td>
             <td>{s.archived ? <Pill kind="pill-neutral">已归档</Pill> : <Pill kind="pill-success">使用中</Pill>}</td>
+            <td>{s.archived && <button className="btn btn-danger btn-sm" disabled={deleting !== null} onClick={e => { e.stopPropagation(); void remove(s) }}><Trash2 />{deleting === s.id ? '删除中…' : '删除'}</button>}</td>
           </tr>
         ))}</tbody>
       </table></div>
-      {edit && <ShopDrawer shop={edit === 'new' ? null : edit} onClose={() => setEdit(null)} onDone={() => { setEdit(null); load(); refresh() }} />}
+      {edit && <ShopDrawer shop={edit === 'new' ? null : edit} deleting={deleting !== null} onDelete={remove} onClose={() => setEdit(null)} onDone={() => { setEdit(null); load(); refresh() }} />}
     </section>
   )
 }
 
 const RATIOS = [['3x4', '3:4 竖图'], ['1x1', '1:1 方图']] as const
 
-function ShopDrawer({ shop, onClose, onDone }: { shop: Shop | null; onClose: () => void; onDone: () => void }) {
+function ShopDrawer({ shop, deleting, onDelete, onClose, onDone }: { shop: Shop | null; deleting: boolean; onDelete: (shop: Shop) => Promise<void>; onClose: () => void; onDone: () => void }) {
   const toast = useToast()
   const { can } = useAuth()
   const legacy = shop?.platform === 'shopee_tw'
@@ -96,8 +107,9 @@ function ShopDrawer({ shop, onClose, onDone }: { shop: Shop | null; onClose: () 
   const toggleRatio = (k: string) => cfg && setCfg({ ...cfg, main_ratios: ratios.includes(k) ? ratios.filter(x => x !== k) : [...ratios, k] })
   return (
     <Drawer title={shop ? `编辑 · ${shop.name}` : '新建店铺或渠道'} width={480} onClose={onClose} foot={<>
+      {shop?.archived && <><button className="btn btn-danger" disabled={busy || deleting} onClick={() => void onDelete(shop)}><Trash2 />{deleting ? '删除中…' : '删除店铺'}</button><span className="grow" /></>}
       <button className="btn btn-secondary" onClick={onClose}>取消</button>
-      <button className="btn btn-primary" disabled={busy || !name.trim()} onClick={save}>保存</button>
+      <button className="btn btn-primary" disabled={busy || deleting || !name.trim()} onClick={save}>保存</button>
     </>}>
       <Field label="名称" req hint="同平台开了几个店，用名字区分"><input className="input" value={name} onChange={e => setName(e.target.value)} placeholder={platform === 'live' ? '如：抖音直播间（晚场）' : '如：淘宝 · 珠光秘境旗舰、虾皮马来店'} /></Field>
       <div className="form-row">

@@ -11,10 +11,10 @@ func (*Module) Name() string                     { return "studio" }
 func (*Module) Jobs() map[string]core.JobHandler { return nil }
 
 func (a *Module) Routes(r *core.Router) {
-	r.Handle("GET /api/templates", core.ProductView, a.listTemplates)
-	r.Handle("PUT /api/shops/{id}/template-prefs", core.TemplateManage, a.putTemplatePrefs)
+	r.Handle("GET /api/templates", core.ProductView, retiredHTML)
+	r.Handle("PUT /api/shops/{id}/template-prefs", core.TemplateManage, retiredHTML)
 	r.Handle("GET /api/listings/{id}/render", core.ProductView, a.getListingRender)
-	r.Handle("PUT /api/listings/{id}/render", core.RenderRun, a.putListingRender)
+	r.Handle("PUT /api/listings/{id}/render", core.RenderRun, retiredHTML)
 	r.Handle("POST /api/listings/{id}/render/run", core.RenderRun, a.runListingRender)
 	r.Handle("POST /api/render/batch", core.RenderRun, a.runBatchRender)
 	r.Handle("POST /api/listings/{id}/review", core.RenderReview, a.reviewListing)

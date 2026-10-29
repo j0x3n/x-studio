@@ -244,6 +244,34 @@ func TestTemplateSeedUpgradeProtectsCustomTemplates(t *testing.T) {
 		t.Fatal(stored, err)
 	}
 }
+func TestShopSettingsAfterArchiveAndRestore(t *testing.T) {
+	f := newFixture(t)
+	path := "/api/creative/shops/1/settings"
+	settings := core.Object{"main_ratios": []string{"1x1"}, "detail_width": 650, "about_text": "店铺介绍"}
+	f.request(t, "PUT", path, settings, 200)
+	for _, archived := range []bool{true, false, true} {
+		f.request(t, "PATCH", "/api/shops/1", core.Object{"archived": archived}, 200)
+		got := f.request(t, "GET", path, nil, 200)
+		if got["about_text"] != "店铺介绍" || number(got["detail_width"]) != 650 {
+			t.Fatal("归档或恢复后设置丢失", got)
+		}
+		f.request(t, "PUT", path, settings, 200)
+		var stored bool
+		if err := f.c.DB.QueryRow("SELECT archived FROM shops WHERE id=1").Scan(&stored); err != nil || stored != archived {
+			t.Fatal("保存出图设置改变了店铺归档状态", stored, err)
+		}
+	}
+	f.request(t, "POST", fmt.Sprintf("/api/products/%d/listings", f.productID), core.Object{"shop_id": 1}, 409)
+	f.request(t, "GET", "/api/creative/shops/999999/settings", nil, 404)
+	f.request(t, "PUT", "/api/creative/shops/999999/settings", settings, 404)
+	role := f.request(t, "POST", "/api/roles", core.Object{"key": "shop-settings", "name": "分店出图设置", "scope": "shops", "perms": []string{core.CreativeRun, core.CreativeTemplate}}, 201)["role"].(map[string]any)
+	f.request(t, "POST", "/api/users", core.Object{"username": "other-shop", "password": "password123", "role_id": role["id"]}, 201)
+	f.request(t, "POST", "/api/logout", nil, 200)
+	f.request(t, "POST", "/api/login", core.Object{"username": "other-shop", "password": "password123"}, 200)
+	f.request(t, "GET", path, nil, 404)
+	f.request(t, "PUT", path, settings, 404)
+}
+
 func TestShopSettingsAffectExportAndAboutPrompt(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()

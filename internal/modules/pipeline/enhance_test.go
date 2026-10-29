@@ -476,7 +476,7 @@ func TestSparseRawPhotoCanPassRetouchForAIRender(t *testing.T) {
 		t.Fatal("unassigned raw photo blocked AI flow", err)
 	}
 	f.setRenderMode(t, id, "html")
-	if err = f.a.retouch(context.Background(), p); err == nil {
-		t.Fatal("legacy HTML flow requires canonical images")
+	if err = f.a.retouch(context.Background(), p); err != nil {
+		t.Fatal("old HTML mode must not block the AI flow", err)
 	}
 }

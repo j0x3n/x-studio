@@ -17,7 +17,7 @@ import { ProductImageSources } from './ProductImageSources'
 const OK_TYPES = /image\/(jpeg|png|webp)/
 const DRAG_TYPE = 'text/x-xs-asset'
 
-export function ProductViews({ product, videos, onChange }: { product: Product; videos: Asset[]; onChange: () => void }) {
+export function ProductViews({ product, videos, onChange, onUploaded }: { product: Product; videos: Asset[]; onChange: () => void; onUploaded?: () => void }) {
   const { me, can } = useAuth()
   const nav = useNavigate()
   const toast = useToast()
@@ -54,9 +54,9 @@ export function ProductViews({ product, videos, onChange }: { product: Product; 
     setJobIds(ids => ids.filter(id => !doneKey.split(',').includes(String(id))))
   }, [doneKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const act = async (fn: () => Promise<unknown>, ok?: string) => {
+  const act = async (fn: () => Promise<unknown>, ok?: string, uploaded = false) => {
     setBusy(true)
-    try { await fn(); if (ok) toast(ok, 'ok'); await load(); onChange() } catch (e) { toast(errText(e), 'error') } finally { setBusy(false) }
+    try { await fn(); if (ok) toast(ok, 'ok'); await load(); onChange(); if (uploaded) onUploaded?.() } catch (e) { toast(errText(e), 'error') } finally { setBusy(false) }
   }
   const images = (files: FileList | File[]) => {
     const list = Array.from(files).filter(f => OK_TYPES.test(f.type))
@@ -70,15 +70,15 @@ export function ProductViews({ product, videos, onChange }: { product: Product; 
     setBusy(true)
     try {
       await viewsApi.upload(product.id, list)
+      await load(); onChange(); onUploaded?.()
       const r = await viewsApi.classify(product.id)
       setJobIds(ids => [...ids, r.job_id])
       toast(`已上传 ${list.length} 张，AI 正在分槽位`, 'ok')
-      await load(); onChange()
     } catch (e) { toast(errText(e), 'error'); load() } finally { setBusy(false) }
   }
   const uploadTo = (slot: ViewSlot, files: FileList | File[]) => {
     const list = images(files)
-    if (list.length) act(() => viewsApi.upload(product.id, list, slot.code), `已放进「${slot.name}」`)
+    if (list.length) act(() => viewsApi.upload(product.id, list, slot.code), `已放进「${slot.name}」`, true)
   }
   const classify = (ids?: number[]) => act(async () => { const r = await viewsApi.classify(product.id, ids); setJobIds(x => [...x, r.job_id]) }, 'AI 正在分槽位')
   const enhance = () => act(async () => {
@@ -216,7 +216,7 @@ export function ProductViews({ product, videos, onChange }: { product: Product; 
         <div className="views-slot-foot"><span className="fs-12 t3">{a.code ? '当前补图' : '历史补图'}</span><span className="grow" />{upload && <>{!a.code && <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => adopt(a)}>换回此版</button>}<button className="btn btn-ghost btn-icon btn-sm" aria-label="弃用补图" title="弃用补图" disabled={busy} onClick={() => discard(a)}><X /></button></>}</div>
       </div>)}</div>
     </section>}
-    <OtherAssets product={product} photos={d.others} videos={videos} onChange={() => { load(); onChange() }} />
+    <OtherAssets product={product} photos={d.others} videos={videos} onChange={() => { load(); onChange() }} onUploaded={onUploaded} />
     {history && <VersionDrawer slot={d.views.find(v => v.key === history.key) || history} productName={product.name} editable={upload} busy={busy} onClose={() => setHistory(null)} onAdopt={adopt} onDiscard={a => discard(a, a.id === (d.views.find(v => v.key === history.key)?.current?.id) ? '丢掉当前图？这个槽位会空出来，可以再从版本里换一张回来。' : '丢掉这个版本？文件保留但不再显示。')} />}
   </>
 }
@@ -298,7 +298,7 @@ function VersionDrawer({ slot, productName, editable, busy, onClose, onAdopt, on
 }
 
 // 不属于当前分组槽位的旧照片（微距、尺寸、包装、上身……）和视频，保留原来的传图方式
-function OtherAssets({ product, photos, videos, onChange }: { product: Product; photos: ViewAsset[]; videos: Asset[]; onChange: () => void }) {
+function OtherAssets({ product, photos, videos, onChange, onUploaded }: { product: Product; photos: ViewAsset[]; videos: Asset[]; onChange: () => void; onUploaded?: () => void }) {
   const lightbox = useLightbox()
   const nav = useNavigate()
   const { me, can } = useAuth()
@@ -313,7 +313,7 @@ function OtherAssets({ product, photos, videos, onChange }: { product: Product; 
     if (!list.length) return toast('只认 jpg、png、webp 图片和 mp4、mov、webm 视频', 'error')
     if (list.some(f => f.type.startsWith('video/') && f.size > 500 * 1024 * 1024)) return toast('视频不能超过 500 MB', 'error')
     setBusy(true)
-    try { await viewsApi.upload(product.id, list); toast(`已上传 ${list.length} 个`, 'ok'); onChange() }
+    try { await viewsApi.upload(product.id, list); toast(`已上传 ${list.length} 个`, 'ok'); onChange(); if (list.some(f => f.type.startsWith('image/'))) onUploaded?.() }
     catch (e) { toast(errText(e), 'error') } finally { setBusy(false) }
   }
   const box = (a: Asset) => a.media === 'video'

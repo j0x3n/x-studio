@@ -1,10 +1,10 @@
 {
   "key": "detail_hero_window",
-  "name": "首屏·窗边氛围",
+  "name": "首屏·留白构图",
   "kind": "detail",
   "slot": "d1",
   "categories": [],
-  "purpose": "窗台上的炭灰毛衣，阴天冷光",
+  "purpose": "留白式图文构图，背景和光线沿用所选场景",
   "prompt": "Opening screen with a spacious photographic layout. Scene, surface, light and wardrobe: {场景} The exact product is prominent and sharp. Place the supplied product name in a large Song serif typeface in the upper empty area, with the supplied description below in a light sans-serif font. Keep the selected scene rather than inventing a window, sweater or different lighting.",
   "style_refs": [],
   "texts": [
@@ -44,7 +44,7 @@
   ],
   "count": 1,
   "wear": null,
-  "version": 3,
+  "version": 4,
   "enabled": true,
   "hero_style": "window"
 }

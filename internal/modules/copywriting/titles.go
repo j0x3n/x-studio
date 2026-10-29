@@ -64,6 +64,11 @@ func (a *Module) suggestTitles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input["note"] = request.Note
+	content, photoCount, err := a.titleContent(p, input)
+	if err != nil {
+		core.Fail(w, 400, err.Error())
+		return
+	}
 	prompt, err := a.prompt("标题-优化.md")
 	if err != nil {
 		core.Fail(w, 500, err.Error())
@@ -78,9 +83,13 @@ func (a *Module) suggestTitles(w http.ResponseWriter, r *http.Request) {
 		} `json:"titles"`
 	}
 	valid := false
+	model := a.Cfg.TextModel
+	if photoCount > 0 {
+		model = a.Cfg.VisionModel
+	}
 	for attempt := 0; attempt < 2; attempt++ {
 		var raw json.RawMessage
-		if err := a.AIJSON(ctx, a.Cfg.TextModel, core.FillPrompt(prompt, p.Category), core.JS(input), &raw); err != nil {
+		if err := a.AIJSON(ctx, model, core.FillPrompt(prompt, p.Category), content, &raw); err != nil {
 			core.Fail(w, 502, a.SafeAIError(err.Error()))
 			return
 		}
@@ -128,7 +137,7 @@ func (a *Module) suggestTitles(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, 500, "读取标题修改间隔失败")
 		return
 	}
-	counts := core.Object{"keywords": len(keywords), "competitors": len(competitors), "search_terms": len(input["search_terms"].([]titleSearchTerm)), "history": len(input["history"].([]core.Object))}
+	counts := core.Object{"photos": photoCount, "keywords": len(keywords), "competitors": len(competitors), "search_terms": len(input["search_terms"].([]titleSearchTerm)), "history": len(input["history"].([]core.Object))}
 	a.Audit(r, "title.suggest", "listing", id, core.Object{"inputs": counts})
 	current, _ := p.Listing["title"].(string)
 	core.WriteJSON(w, 200, core.Object{
@@ -230,7 +239,7 @@ func (a *Module) titleInputs(p core.Product) (core.Object, []titleKeyword, []str
 	if listing["title"] == nil {
 		listing["title"] = ""
 	}
-	return core.Object{"listing": listing, "info": p.Info, "keywords": keywords, "competitors": competitorInput, "search_terms": terms, "history": historyInput}, keywords, competitors, nil
+	return core.Object{"listing": listing, "info": p.Info, "platform": p.Platform, "language": p.Language, "keywords": keywords, "competitors": competitorInput, "search_terms": terms, "history": historyInput}, keywords, competitors, nil
 }
 
 func (a *Module) titleSearchTerms(id int64, start, end string) ([]titleSearchTerm, error) {

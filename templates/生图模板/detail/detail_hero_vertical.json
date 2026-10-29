@@ -1,6 +1,6 @@
 {
   "key": "detail_hero_vertical",
-  "name": "首屏·竖排大字",
+  "name": "首屏·竖排标题",
   "kind": "detail",
   "slot": "d1",
   "categories": [],
@@ -51,7 +51,7 @@
   ],
   "count": 1,
   "wear": null,
-  "version": 3,
+  "version": 4,
   "enabled": true,
   "hero_style": "vertical"
 }

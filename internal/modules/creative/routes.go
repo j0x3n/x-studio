@@ -18,6 +18,7 @@ func (a *Module) Routes(r *core.Router) {
 		pattern, permission string
 		handler             http.HandlerFunc
 	}{
+		{"GET /api/creative/detail-layouts", core.ProductView, a.detailLayoutsList},
 		{"GET /api/creative/plans", core.ProductView, a.plansList},
 		{"POST /api/creative/plans", core.CreativeTemplate, a.planWrite},
 		{"GET /api/creative/plans/{id}", core.ProductView, a.planGet},

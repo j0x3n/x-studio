@@ -24,6 +24,7 @@ type Wear struct {
 	Framing  string `json:"framing"`
 }
 type Template struct {
+	HeroDesign   *HeroDesign   `json:"hero_design,omitempty"`
 	Photography  *Photography  `json:"photography,omitempty"`
 	DisplayOrder int           `json:"display_order,omitempty"`
 	DetailLayout *DetailLayout `json:"detail_layout,omitempty"`
@@ -57,6 +58,7 @@ type Size struct {
 	MM    float64 `json:"mm"`
 }
 type Params struct {
+	HeroColor     string    `json:"hero_color,omitempty"`
 	UseScenePlate *bool     `json:"use_scene_plate,omitempty"`
 	Skipped       []Missing `json:"skipped,omitempty"`
 	SceneID       int64     `json:"scene_id"`

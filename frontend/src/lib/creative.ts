@@ -24,7 +24,7 @@ export type Hard = {
   cutout?: { mode: 'rembg' | 'fallback' | string; coverage: number; code: string }
 }
 export type CreativeItem = {
-  template_snapshot?: { name?: string; display_order?: number; photography?: { version: number; shot: string; placement?: string }; inferred?: boolean; detail_layout?: { key: string; name: string; variants?: { name: string; asset_id: number; photo_code: string; sha256: string }[]; copy_blocks?: { id: number; kind: string; name: string; version: number }[] } }
+  template_snapshot?: { name?: string; hero_design?: { primary_color: string; colors: string[] }; display_order?: number; photography?: { version: number; shot: string; placement?: string }; inferred?: boolean; detail_layout?: { key: string; name: string; variants?: { name: string; asset_id: number; photo_code: string; sha256: string }[]; copy_blocks?: { id: number; kind: string; name: string; version: number }[] } }
   id: number; set_id: number | null; slot: string; seq: number
   template_key: string; template_version: number; attempt: number; superseded: boolean; variant: '' | 'A' | 'B'
   product_mode: ProductMode; source_asset_ids: number[]; model_id: number | null; wear_type: '' | 'necklace' | 'earring' | 'bracelet' | 'ring' | 'hair_accessory'
@@ -49,7 +49,7 @@ export type CreativeSet = {
   jobs?: { id: number; kind: string; status: string; progress: number; message: string }[]
   missing?: string[] // 导出还缺什么（后端 409 时给出）
 }
-export type SetParams = { hero_style?: 'vertical' | 'album' | 'window'; hero_b?: boolean; sizes?: { label: string; mm: number }[]; note?: string; use_scene_plate?: boolean; skip_missing?: boolean; skipped?: PreflightMissing[] }
+export type SetParams = { hero_color?: string; scene_id?: number; hero_style?: 'vertical' | 'album' | 'window'; hero_b?: boolean; sizes?: { label: string; mm: number }[]; note?: string; use_scene_plate?: boolean; skip_missing?: boolean; skipped?: PreflightMissing[] }
 // 新建套装 / 重画 / 试跑前的预检：缺实拍或没配模特时后端 409 给出
 export type PreflightMissing = { slot: string; label: string; template_key: string; reason: string }
 export const preflightMissing = (data: unknown): PreflightMissing[] => {
@@ -104,7 +104,7 @@ export const SET_STATUS: Record<SetStatus, { label: string; pill: string }> = {
   draft: { label: '草稿', pill: 'pill-neutral' }, generating: { label: '生成中', pill: 'pill-info' }, reviewing: { label: '复核中', pill: 'pill-purple' },
   paused_limit: { label: '到上限暂停', pill: 'pill-warning' }, ready: { label: '可导出', pill: 'pill-success' }, exported: { label: '已导出', pill: 'pill-teal' }
 }
-export const HERO_STYLE = { vertical: '竖排大字', album: '米白画册', window: '窗边氛围' } as const
+export const HERO_STYLE = { vertical: '竖排标题', album: '画册构图', window: '留白构图' } as const
 export const REASON: Record<string, string> = { not_as_pictured: '与图片不符', smaller: '比想象小', color: '颜色不符', flaw: '瑕疵', other: '其他' }
 export const MODEL_SLOT = { female_main: '女主模特（F1）', male: '男模特（M1）', hand: '手部模特' } as const
 
@@ -160,6 +160,7 @@ export const creativeApi = {
   item: (id: number) => mockOn() ? wait(MOCK_REVIEW.find(it => it.id === id) || MOCK_REVIEW[0]) : api<Raw>(`/api/creative/items/${id}`).then(normItem),
   sets: (listingId: number) => mockOn() ? wait({ items: MOCK_SETS(listingId), total: 1 }) : api<Page<Raw>>(`/api/listings/${listingId}/creative`).then(page(normSet)),
   set: (id: number) => mockOn() ? wait(MOCK_SETS(1)[0]) : api<Raw>(`/api/creative/sets/${id}`).then(normSet),
+  deleteSet: (id: number) => mockOn() ? wait({ ok: true }) : api<{ ok: boolean }>(`/api/creative/sets/${id}`, { method: 'DELETE' }),
   create: (listingId: number, body: { parts: string[]; params: SetParams }) => mockOn() ? wait({ set: MOCK_SETS(listingId)[0], jobs: [] }) : api<{ set: Raw; jobs: unknown[] }>(`/api/listings/${listingId}/creative`, { body }).then(r => ({ ...r, set: normSet(r.set) })),
   cont: (id: number) => mockOn() ? wait({}) : api(`/api/creative/sets/${id}/continue`, { method: 'POST' }),
   glance: (id: number) => mockOn() ? wait({}) : api(`/api/creative/sets/${id}/glance`, { method: 'POST' }),
@@ -172,8 +173,8 @@ export const creativeApi = {
   templates: (p: { kind?: string; category?: string }) => mockOn() ? wait({ items: MOCK_TEMPLATES, total: MOCK_TEMPLATES.length }) : api<Page<Raw>>('/api/creative/templates' + qs(p)).then(page(normTemplate)),
   saveTemplate: (key: string, body: Partial<CreativeTemplate>) => mockOn() ? wait({}) : api(`/api/creative/templates/${key}`, { method: 'PATCH', body }),
   trial: (key: string, listingId: number, seq = 1) => mockOn() ? wait<{ item?: CreativeItem; job_id?: number }>({ item: MOCK_REVIEW[0] }) : api<{ item?: Raw; job_id?: number }>(`/api/creative/templates/${key}/trial`, { body: { listing_id: listingId, seq } }).then(r => ({ ...r, item: r.item && normItem(r.item) })),
-  shop: (id: number) => mockOn() ? wait<ShopCreative>({ models: { female_main: null, male: null, hand: null }, template_set: {} }) : api<Raw>(`/api/creative/shops/${id}/settings`).then(r => ({ ...r, models: r.models || {}, template_set: r.template_set || {}, main_ratios: r.main_ratios || [], detail_width: r.detail_width || 0, about_text: r.about_text || '' }) as ShopCreative),
-  saveShop: (id: number, body: ShopCreative) => mockOn() ? wait({}) : api(`/api/creative/shops/${id}/settings`, { method: 'PUT', body }),
+  shop: (id: number) => mockOn() ? wait<ShopCreative>({ models: { female_main: null, male: null, hand: null }, template_set: {} }) : api<Raw>(`/api/creative/shops/${id}/settings`).then(r => ({ models: r.models || {}, template_set: r.template_set || {}, main_ratios: r.main_ratios || [], detail_width: r.detail_width || 0, about_text: r.about_text || '' }) as ShopCreative),
+  saveShop: (id: number, body: ShopCreative) => mockOn() ? wait({}) : api(`/api/creative/shops/${id}/settings`, { method: 'PUT', body: { models: body.models, template_set: body.template_set, main_ratios: body.main_ratios, detail_width: body.detail_width, about_text: body.about_text } }),
   stats: () => mockOn() ? wait(MOCK_STATS) : api<Stats>('/api/creative/stats'),
   suggestion: (id: number, status: 'done' | 'ignored') => mockOn() ? wait({}) : api(`/api/creative/suggestions/${id}`, { body: { status } }),
   calibration: (category: string, body: { tightened?: false; open?: false }) => mockOn() ? wait({}) : api(`/api/creative/calibration/${encodeURIComponent(category)}`, { method: 'PATCH', body })

@@ -61,7 +61,7 @@ func (a *Core) ValidatePlanFields(ctx context.Context, u User, fields map[string
 			if key == "" {
 				continue
 			}
-			templates, _ := a.DetailTemplates()
+			templates, _ := a.DetailLayouts()
 			found := false
 			for _, template := range templates {
 				if template.Key == key {

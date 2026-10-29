@@ -9,7 +9,7 @@ const ACTION: Record<string, string> = {
   'login.success': '登录', 'login.failed': '登录失败',
   'user.create': '新建账号', 'user.update': '修改账号', 'user.shops': '改分店', 'quota.update': '改 AI 额度',
   'role.create': '新建角色', 'role.update': '修改角色权限', 'role.delete': '删除角色',
-  'shop.create': '新建店铺', 'shop.update': '修改店铺', 'settings.update': '改系统设置',
+  'shop.create': '新建店铺', 'shop.update': '修改店铺', 'shop.delete': '删除店铺', 'settings.update': '改系统设置',
   'product.create': '新建商品', 'product.update': '修改商品', 'product.delete': '删除商品',
   'listing.create': '新建上架版本', 'listing.update': '修改上架版本', 'listing.delete': '删除上架版本',
   'asset.delete': '删除素材', 'asset.source_override': '改判素材来源',

@@ -100,11 +100,11 @@ compose 为受限的容器内核设置 `CHROME_NO_SANDBOX=1`，Chrome 因而关�
 go build ./...
 go vet ./...
 go test ./...
-# 仅跑实际 Chrome + 假 AI 的完整流程：
-go test ./internal/modules/pipeline -run TestRenderFullPipelineDimensionsAndZip -count=1 -v
+# 仅跑实际 Chrome + 假 AI 的详情排版、改字和导出：
+go test ./internal/modules/creative -run 'TestDetailLayoutPhotoLocalRetextAndExport|TestDetailLayoutFiveStylesAndLongText' -count=1 -v
 docker build -t xstudio .
 ```
 
 没有 Chrome 时只跳过真实渲染测试；检测到 Chrome 却启动或渲染失败会让测试失败。渲染测试会自动采用 compose 相同的 `CHROME_NO_SANDBOX=1` 模式，以便在受限桌面和 CI 中运行，仍然真实启动 Chrome。正常本机服务默认保留 Chrome 沙箱；受限环境启动服务需要时也可设置该变量。
 
-测试覆盖登录、退出、限流、权限、禁用会话、CSRF、上传格式/大小/路径、EXIF 8 种方向与手动旋转裁剪组合、GPS 去除、保守调色、粉珠色相、高光、白底像素、rembg 降级、AI 重试和分拣冲突、缺图清理、槽位前缀、队列并发与重启中断。实际 Chrome 测试由假 AI 驱动全流程，检查两种主图尺寸、白底尺寸、详情缺图跳屏/切片尺寸、ZIP 结构和下载。
+测试覆盖登录、退出、限流、权限、禁用会话、CSRF、上传格式/大小/路径、EXIF 8 种方向与手动旋转裁剪组合、GPS 去除、保守调色、粉珠色相、高光、白底像素、rembg 降级、AI 重试和分拣冲突、缺图清理、槽位前缀、队列并发与重启中断。实际 Chrome 测试使用本地假 AI，检查 AI 无字图的文字排版、纯文字屏、本地改字、ZIP 结构和导出。旧整页 HTML 模板及其生成、预览入口已移除，一键出图统一进入 AI 流程。

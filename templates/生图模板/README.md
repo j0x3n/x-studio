@@ -16,7 +16,7 @@ creative 模块启动时从这里读模板种子（表里没有的 key 插入；
 | main4 尺寸 | 2 个以上尺寸 `main_size_compare`，否则 `main_size_ruler` | — |
 | main5 规格 | `main_spec` | — |
 | sku | `main_sku` | 礼盒装用实拍包装照 |
-| d1 首屏 | 按 `params.hero_style`：`detail_hero_vertical` / `detail_hero_album` / `detail_hero_window` | — |
+| d1 首屏 | 按 `params.hero_style`：`detail_hero_vertical`（竖排标题） / `detail_hero_album`（画册构图） / `detail_hero_window`（留白构图） | — |
 | d2 | 珍珠 `detail_real_pearl`，水晶 `detail_real_crystal` | — |
 | d6 颜色／款式 | `detail_variants`（逐规格资料齐全时加入） | `detail_series` 仍是停用的同系列推荐 |
 | d3–d5、d7–d9 | `detail_macro`、`detail_wear`、`detail_size`、`detail_pack`、`detail_care`、`detail_about` | — |
@@ -24,6 +24,12 @@ creative 模块启动时从这里读模板种子（表里没有的 key 插入；
 **商品模式默认怎么选（2026-10-21 用户定）**：首图、规格、SKU、详情页首屏和同系列用 `redraw`（GPT 照实拍直接出）；细节、真假对比、尺寸、包装这些证据屏用 `pixel_lock` + `rect`（实拍整张贴回）；上身和模特首图用 `model`。`pixel_lock` 抠图模式保留，模板里可以改回去。
 
 ## 文件格式
+
+### 耳饰静物首图设计（2026-10-28）
+
+`main_hero_stone` v5 的新耳饰套装采用主推色一对放大、其余颜色小图辅助的构图；`params.hero_color` 只接受商品已填颜色，未传时优先白色，否则取第一种。主推组约占画面宽 60–75%，辅助组各不超过其展示宽的三分之一；同对同色、所有颜色须有实拍依据，大小差别只表示构图主次。单色商品只展示主推一对，SKU 图仍一色一对。
+
+`template_snapshot.hero_design` 冻结颜色、目标说明及实际使用原图 ID / 有效画面哈希；A/B、自动重试和人工重画不更换这些依据。指定图失效或画面变化时报告失败，不混入其他商品。多色图先由 AI 生成无字照片，再本地叠加「N 色可选／按所选规格购买」，文字保存在 `texts`；改字只重新排版，预览和导出使用已校验成品。文字和商品共用方图、3:4 的中央安全区，支持两种主图尺寸。现有套装和自定义模板保留原快照，需新建套装使用新设计。
 
 一个文件一个模板，风格参考图放 `参考图/`：
 

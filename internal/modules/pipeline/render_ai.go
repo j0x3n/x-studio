@@ -2,8 +2,6 @@ package pipeline
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -12,32 +10,7 @@ import (
 )
 
 func (a *Module) render(ctx context.Context, p Product) ([]string, error) {
-	mode, err := a.listingRenderMode(p.ListingID)
-	if err != nil {
-		return nil, err
-	}
-	if mode != "html" {
-		return a.renderAI(ctx, p)
-	}
-	if err = a.renderHTML(ctx, p); err != nil {
-		return nil, err
-	}
-	return nil, nil
-}
-
-func (a *Module) listingRenderMode(listingID int64) (string, error) {
-	var mode string
-	err := a.DB.QueryRow("SELECT coalesce(mode, 'ai') FROM listing_render WHERE listing_id=?", listingID).Scan(&mode)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "ai", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	if mode != "html" {
-		return "ai", nil
-	}
-	return "html", nil
+	return a.renderAI(ctx, p)
 }
 
 func (a *Module) renderAI(ctx context.Context, p Product) ([]string, error) {
@@ -69,7 +42,7 @@ func (a *Module) renderAI(ctx context.Context, p Product) ([]string, error) {
 	}
 	if _, err = a.DB.Exec(`
 		UPDATE listing_render
-		SET rendered_job_id=?, rendered_template=?, render_note=?, review_status=?, updated_at=?
+		SET mode='ai', rendered_job_id=?, rendered_template=?, render_note=?, review_status=?, updated_at=?
 		WHERE listing_id=?
 	`, jobID, "ai", note, "none", ts, p.ListingID); err != nil {
 		return nil, err

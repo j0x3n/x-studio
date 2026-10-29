@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { Sparkles, Download, Eye, Play, Plus, Trash2, RefreshCw, Star, History, Smartphone } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { useToast, errText } from '../lib/toast'
-import { ApiError, api } from '../lib/api'
-import type { Asset, Product, RenderState } from '../lib/types'
+import { ApiError } from '../lib/api'
+import type { Asset, Product } from '../lib/types'
+import { CreativeScenePicker } from './CreativeScenePicker'
 import { ListingPreview } from './ListingPreview'
 import { Pill, Loading, Empty, Drawer, Field } from './ui'
 import { ItemCard, CompareView, ReviewDetail, TextRows, JudgeBar } from './CreativeShared'
@@ -20,34 +21,7 @@ export function CreativeTab({ product, videos = [] }: { product: Product; videos
   return (
     <div className="stack">
       {listings.length > 1 && <div className="segmented">{listings.map(l => <button key={l.id} className={l.id === lid ? 'active' : ''} onClick={() => setLid(l.id)}>{shopName(l.shop_id)}</button>)}</div>}
-      <RenderMode key={'m' + lid} listingId={lid} />
       <ListingCreative key={lid} listingId={lid} product={product} videos={videos} />
-    </div>
-  )
-}
-
-// 一键出图最后一步（render）用 AI 出图还是旧 HTML 模板；后端 listing_render.mode，默认 ai
-function RenderMode({ listingId }: { listingId: number }) {
-  const { can } = useAuth()
-  const toast = useToast()
-  const [mode, setMode] = useState<'ai' | 'html' | null>(null)
-  useEffect(() => {
-    if (mockOn()) { setMode('ai'); return }
-    api<RenderState>(`/api/listings/${listingId}/render`).then(r => setMode(r.settings.mode || 'ai')).catch(() => setMode(null))
-  }, [listingId])
-  if (!mode) return null
-  const change = async (m: 'ai' | 'html') => {
-    if (m === mode) return
-    try { await api(`/api/listings/${listingId}/render`, { method: 'PUT', body: { mode: m } }); setMode(m); toast(m === 'ai' ? '一键出图改为 AI 出图' : '一键出图改用旧 HTML 模板', 'ok') } catch (e) { toast(errText(e), 'error') }
-  }
-  return (
-    <div className="cr-mode fs-12">
-      <span className="t3">一键出图最后一步</span>
-      <div className="segmented">
-        <button className={mode === 'ai' ? 'active' : ''} disabled={!can('render.run')} onClick={() => change('ai')}>AI 出图</button>
-        <button className={mode === 'html' ? 'active' : ''} disabled={!can('render.run')} onClick={() => change('html')}>HTML 模板（旧）</button>
-      </div>
-      <span className="t4">{mode === 'ai' ? '跑一键出图会自动新建一套，缺素材的位置跳过' : '跑一键出图按模板库的 HTML 模板截图，不出 AI 图'}</span>
     </div>
   )
 }
@@ -59,6 +33,7 @@ function ListingCreative({ listingId, product, videos }: { listingId: number; pr
   const [sets, setSets] = useState<CreativeSet[] | null>(null)
   const [setId, setSetId] = useState(0)
   const [creating, setCreating] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [open, setOpen] = useState<number | null>(null)
   const [missing, setMissing] = useState<string[]>([])
   const load = useCallback(() => creativeApi.sets(listingId).then(r => {
@@ -69,7 +44,8 @@ function ListingCreative({ listingId, product, videos }: { listingId: number; pr
   const set = sets?.find(s => s.id === setId)
   useEffect(() => { setMissing([]) }, [setId])
   // 生成中每 3 秒刷新
-  const busy = set && (set.status === 'generating' || (set.jobs || []).some(j => j.status === 'queued' || j.status === 'running'))
+  const activeJobs = (set?.jobs || []).some(j => j.status === 'queued' || j.status === 'running')
+  const busy = set && (set.status === 'generating' || activeJobs)
   useEffect(() => {
     if (!busy || mockOn()) return
     const t = setInterval(load, 3000)
@@ -99,6 +75,19 @@ function ListingCreative({ listingId, product, videos }: { listingId: number; pr
   const act = async (f: () => Promise<unknown>, msg: string) => {
     try { await f(); toast(msg, 'ok'); load() } catch (e) { toast(errText(e), 'error') }
   }
+  const remove = async () => {
+    if (activeJobs || deleting || !confirm(`删除第 ${set.version} 套 AI 出图？整套记录（含重画历史）将被删除，生成图片会标为旧版本。此操作不可撤销。`)) return
+    setDeleting(true)
+    try {
+      await creativeApi.deleteSet(set.id)
+      setOpen(null); setPreview(false); setMissing([])
+      setSets(current => current?.filter(s => s.id !== set.id) || [])
+      setSetId(current => current === set.id ? sets.find(s => s.id !== set.id)?.id || 0 : current)
+      toast(`已删除第 ${set.version} 套 AI 出图`, 'ok')
+      await load()
+    } catch (e) { toast(errText(e), 'error') }
+    finally { setDeleting(false) }
+  }
   const doExport = async () => {
     try {
       await creativeApi.exportSet(set.id)
@@ -117,19 +106,20 @@ function ListingCreative({ listingId, product, videos }: { listingId: number; pr
     <>
       {preview && <ListingPreview set={set} product={product} shop={me?.shops.find(sh => sh.id === product.listings.find(l => l.id === listingId)?.shop_id)} videos={videos} onClose={() => setPreview(false)} />}
       <section className="panel">
-        <div className="panel-head">
+        <div className="panel-head cr-set-head">
           <div className="titles">
             <div className="panel-title inline">AI 出图
-              {sets.length > 1 ? <select className="input input-sm" style={{ width: 90 }} value={set.id} onChange={e => setSetId(Number(e.target.value))}>{sets.map(s => <option key={s.id} value={s.id}>第 {s.version} 套</option>)}</select> : <span className="t3 fs-12">第 {set.version} 套</span>}
+              {sets.length > 1 ? <select className="input input-sm" style={{ width: 90 }} value={set.id} disabled={deleting} onChange={e => { setOpen(null); setPreview(false); setSetId(Number(e.target.value)) }}>{sets.map(s => <option key={s.id} value={s.id}>第 {s.version} 套</option>)}</select> : <span className="t3 fs-12">第 {set.version} 套</span>}
               <Pill kind={st.pill}>{st.label}</Pill>
             </div>
-            <div className="panel-sub">可用 {ok} / {cur.length} 张 · 待人工 {pending} 张{failed ? ` · 没出来 ${failed} 张` : ''} · 已生成 {set.images_used} / {set.images_allowance} 次{set.params.hero_style ? ` · 首屏${HERO_STYLE[set.params.hero_style]}` : ''}</div>
+            <div className="panel-sub">可用 {ok} / {cur.length} 张 · 待人工 {pending} 张{failed ? ` · 没出来 ${failed} 张` : ''} · 已生成 {set.images_used} / {set.images_allowance} 次{set.params.hero_color ? ` · 首图主推${set.params.hero_color}` : ''}{set.params.hero_style ? ` · 首屏${HERO_STYLE[set.params.hero_style]}` : ''}</div>
           </div>
-          {run && <button className="btn btn-ghost btn-sm" onClick={() => setCreating(true)}><Plus />再出一套</button>}
-          <button className="btn btn-secondary btn-sm" onClick={() => setPreview(true)} title="按店铺平台排出手机商品页，看整体效果"><Smartphone />预览商品页</button>
-          {review && !set.glanced_at && <button className="btn btn-secondary btn-sm" onClick={() => act(() => creativeApi.glance(set.id), '已记录整套过目')}><Eye />整套过目</button>}
-          {run && set.status === 'paused_limit' && <button className="btn btn-secondary btn-sm" onClick={() => { if (confirm(`这一套已经生成 ${set.images_used} 次，继续会再给一轮额度。确定继续？`)) act(() => creativeApi.cont(set.id), '已继续生成') }}><Play />确认继续</button>}
-          {run && can('export.run') && <button className="btn btn-primary btn-sm" disabled={!!busy} onClick={doExport}><Download />{set.exported_at ? '重新导出' : '导出'}</button>}
+          {run && <button className="btn btn-ghost btn-sm" disabled={deleting} onClick={() => setCreating(true)}><Plus />再出一套</button>}
+          <button className="btn btn-secondary btn-sm" disabled={deleting} onClick={() => setPreview(true)} title="按店铺平台排出手机商品页，看整体效果"><Smartphone />预览商品页</button>
+          {review && !set.glanced_at && <button className="btn btn-secondary btn-sm" disabled={deleting} onClick={() => act(() => creativeApi.glance(set.id), '已记录整套过目')}><Eye />整套过目</button>}
+          {run && set.status === 'paused_limit' && <button className="btn btn-secondary btn-sm" disabled={deleting} onClick={() => { if (confirm(`这一套已经生成 ${set.images_used} 次，继续会再给一轮额度。确定继续？`)) act(() => creativeApi.cont(set.id), '已继续生成') }}><Play />确认继续</button>}
+          {run && <button className="btn btn-ghost btn-sm danger-text" disabled={activeJobs || deleting} onClick={remove} title={activeJobs ? '套图正在处理中，任务结束后可删除' : `删除第 ${set.version} 套 AI 出图`}><Trash2 />{deleting ? '删除中…' : '删除这套'}</button>}
+          {run && can('export.run') && <button className="btn btn-primary btn-sm" disabled={!!busy || deleting} onClick={doExport}><Download />{set.exported_at ? '重新导出' : '导出'}</button>}
           {set.export_file && <a className="btn btn-secondary btn-sm" href={`/api/creative/sets/${set.id}/export`}><Download />下载 zip</a>}
         </div>
         <div className="panel-pad stack" style={{ gap: 12 }}>
@@ -202,10 +192,13 @@ function ItemDrawer({ it, history, onClose, onChanged }: { it: CreativeItem; his
 function CreateDrawer({ listingId, product, onClose, onCreated }: { listingId: number; product: Product; onClose: () => void; onCreated: (s: CreativeSet) => void }) {
   const toast = useToast()
   const [parts, setParts] = useState({ main: true, detail: true })
-  const [p, setP] = useState<SetParams>({ hero_style: 'vertical', hero_b: true, sizes: [], note: '', use_scene_plate: true, skip_missing: true })
+  const [p, setP] = useState<SetParams>({ hero_style: 'vertical', hero_b: true, sizes: [], note: '', use_scene_plate: true, skip_missing: true, scene_id: 0 })
   const [busy, setBusy] = useState(false)
   const [missing, setMissing] = useState<PreflightMissing[]>([]) // 预检缺的位置；改了选项就清掉重新检查
-  useEffect(() => setMissing([]), [parts, p.hero_b, p.sizes, p.skip_missing])
+  const colors = Array.isArray(product.info.colors) ? [...new Set(product.info.colors.filter((c): c is string => typeof c === 'string').map(c => c.trim()).filter(Boolean))] : []
+  const earring = /耳钉|耳环|耳饰|\b(?:earrings?|studs?)\b/i.test(String(product.info.style || ''))
+  const autoColor = colors.find(c => c === '白' || c === '白色') || colors[0] || ''
+  useEffect(() => setMissing([]), [parts, p.hero_b, p.sizes, p.skip_missing, p.scene_id, p.hero_style, p.hero_color])
   // 预填尺寸：info.size（如「8–9」「8-9mm」）
   useEffect(() => {
     const s = String(product.info?.size || '').trim()
@@ -252,12 +245,21 @@ function CreateDrawer({ listingId, product, onClose, onCreated }: { listingId: n
           </div>
         </Field>
         {parts.main && <label className="row fs-13"><input type="checkbox" className="check" checked={!!p.hero_b} onChange={e => setP({ ...p, hero_b: e.target.checked })} />首图多出一张 B 版（换角度，留着做点击率对比）</label>}
+        {parts.main && earring && <Field label="静物首图设计" hint="一对放大为主体，其余颜色作为小图辅助；颜色说明本地排版，不暗示多对合售。适用于「首图·静物」模板。">
+          <label className="fs-12 t3" htmlFor="hero-color">首图主推颜色</label>
+          <select id="hero-color" className="input" value={p.hero_color || ''} onChange={e => setP({ ...p, hero_color: e.target.value })}>
+            <option value="">{autoColor ? `自动（${autoColor}）` : '按原图中已确认颜色'}</option>
+            {colors.map(color => <option key={color} value={color}>{color}</option>)}
+          </select>
+          {colors.length > 1 && <span className="fs-12 t3">本款已填 {colors.length} 色；所有颜色都需要在参考原图中有依据。主推一对占画面宽约 60–75%。</span>}
+        </Field>}
+        <CreativeScenePicker listingId={listingId} product={product} value={p.scene_id || 0} onChange={scene_id => setP({ ...p, scene_id })} />
         {parts.detail && (
-          <Field label="首屏风格">
+          <Field label="详情首屏排版">
             <div className="segmented">{Object.entries(HERO_STYLE).map(([k, v]) => <button key={k} type="button" className={p.hero_style === k ? 'active' : ''} onClick={() => setP({ ...p, hero_style: k as SetParams['hero_style'] })}>{v}</button>)}</div>
           </Field>
         )}
-        {parts.detail && <div className="fs-12 t3">详情页生成无字图，再按商品出图方案的详情版式排字。预览和导出使用同一份成品，改字只重新排版。</div>}
+        {parts.detail && <div className="fs-12 t3">这里选择首屏的图文构图；背景、光线和穿搭使用上方拍摄场景。文字按商品出图方案的详情版式排版。</div>}
         <Field label="尺寸" hint="没有尺子实拍也可填写规格做参数展示；多个尺寸可按模板出对比图。未填写且无实拍时，尺寸位置自动略过。">
           <div className="stack" style={{ gap: 6 }}>
             {sizes.map((s, i) => (

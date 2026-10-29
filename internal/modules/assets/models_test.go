@@ -523,6 +523,16 @@ func TestModelUploadImmutableIdentityAndCover(t *testing.T) {
 	f.req(t, "PATCH", "/api/shops/1", obj{"archived": true}, 200)
 	f.req(t, "POST", "/api/models", obj{"shop_id": 1, "name": "bad"}, 404)
 	wbBinary(t, f, "GET", fmt.Sprintf("/api/models/%d/references/%d/file", mid, ref), nil, 200)
+	f.req(t, "PATCH", fmt.Sprintf("/api/models/%d", mid), obj{"shop_id": nil}, 200)
+	m := f.req(t, "GET", fmt.Sprintf("/api/models/%d", mid), nil, 200)["model"].(obj)
+	if m["shop_id"] != nil || len(m["references"].([]any)) != 1 || id(m["references"].([]any)[0]) != ref {
+		t.Fatal("归档店铺的模特改为全局后，归属或参考图不正确", m)
+	}
+	var linked int
+	if err := f.c.DB.QueryRow("SELECT count(*) FROM shop_models WHERE id=? AND shop_id IS NULL", mid).Scan(&linked); err != nil || linked != 1 {
+		t.Fatal("全局归属未保存", err)
+	}
+	wbBinary(t, f, "GET", fmt.Sprintf("/api/models/%d/references/%d/file", mid, ref), nil, 200)
 }
 
 func TestModelReferenceDeletion(t *testing.T) {

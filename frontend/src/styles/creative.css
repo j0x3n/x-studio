@@ -1,5 +1,8 @@
 /* AI 出图：商品详情「AI 出图」标签页、复核队列、生图模板。按 clean 预设，扁平、紧凑 */
 
+.cr-set-head { flex-wrap: wrap; }
+.cr-set-head .titles { flex-basis: 240px; }
+
 .cr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 10px; }
 .cr-grid.sm { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 .cr-card { display: flex; flex-direction: column; gap: 4px; padding: 0 0 6px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); overflow: hidden; text-align: left; font: inherit; color: inherit; cursor: pointer; min-width: 0; }

@@ -45,7 +45,7 @@ func (a *Module) enrichItem(ctx context.Context, item core.Object) error {
 		if parseErr != nil {
 			return parseErr
 		}
-		if composedDetail(current) && current.Hard.Layout != nil {
+		if localTypography(current) && current.Hard.Layout != nil {
 			item["image_url"] = item["output_url"]
 			item["output_url"] = fmt.Sprintf("/files/listings/%d/%s", current.ListingID, current.Hard.Layout.File)
 		}
@@ -456,7 +456,7 @@ func (a *Module) itemRetext(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, 400, "文字 key 不存在或文字不正确")
 		return
 	}
-	if _, err := textEditMask(item, in.Key, 1, 1); err != nil && !composedDetail(item) {
+	if _, err := textEditMask(item, in.Key, 1, 1); err != nil && !localTypography(item) {
 		fail(w, err)
 		return
 	}

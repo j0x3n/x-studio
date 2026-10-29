@@ -15,7 +15,7 @@ export function ModelLibrary() {
   const { me, can } = useAuth()
   const toast = useToast()
   const [sp, setSp] = useSearchParams()
-  const shops = (me?.shops || []).filter(s => !s.archived)
+  const shops = me?.shops || []
   // 0 = 全部（全局 + 我能看的所有店铺）
   const [shop, setShop] = useState(() => Number(sp.get('shop_id')) || 0)
   const [q, setQ] = useState('')
@@ -65,7 +65,7 @@ export function ModelLibrary() {
     </Topbar>
     <div className="scroll"><main className="content model-library">
       <div className="toolbar model-toolbar">
-        <select aria-label="模特范围" className="input" value={shop} onChange={e => switchShop(Number(e.target.value))}><option value={0}>全部（全局 + 各店铺）</option>{shops.map(s => <option key={s.id} value={s.id}>{s.name} 能用的（含全局）</option>)}</select>
+        <select aria-label="模特范围" className="input" value={shop} onChange={e => switchShop(Number(e.target.value))}><option value={0}>全部（全局 + 各店铺）</option>{shops.map(s => <option key={s.id} value={s.id}>{s.name}{s.archived ? '（已归档）' : ' 能用的（含全局）'}</option>)}</select>
         <label className="field"><Search /><input placeholder="搜索模特名称、风格" value={q} onChange={e => { setQ(e.target.value); setPage(1) }} /></label>
         <div className="segmented"><button className={!archived ? 'active' : ''} onClick={() => { setArchived(false); setPage(1) }}>使用中</button><button className={archived ? 'active' : ''} onClick={() => { setArchived(true); setPage(1) }}>已归档</button></div>
         <span className="grow" /><span className="help mono">{data ? `${data.total} 位模特` : ''}</span>
@@ -87,9 +87,11 @@ function ModelForm({ model, shopId, onClose, onSaved }: { model?: ShopModel; sho
   const toast = useToast()
   const { me } = useAuth()
   const shops = (me?.shops || []).filter(s => !s.archived)
+  const currentShop = me?.shops.find(s => s.id === model?.shop_id)
+  const unavailableShop = !!model?.shop_id && !shops.some(s => s.id === model.shop_id)
   const allShops = me?.role.scope === 'all'
   // 范围：0 = 全局；新建默认用当前筛的店铺，全店角色在「全部」下默认全局
-  const [scope, setScope] = useState(model ? model.shop_id || 0 : shopId || (allShops ? 0 : shops[0]?.id || 0))
+  const [scope, setScope] = useState(model ? model.shop_id || 0 : shops.find(s => s.id === shopId)?.id || (allShops ? 0 : shops[0]?.id || 0))
   const scopeLocked = !allShops && (model?.shop_id === null)
   const [name, setName] = useState(model?.name || '')
   const [description, setDescription] = useState(model?.description || '')
@@ -103,6 +105,7 @@ function ModelForm({ model, shopId, onClose, onSaved }: { model?: ShopModel; sho
     <Field label="谁能用" hint={scopeLocked ? '全局模特只有全店角色能收回到某个店铺' : allShops ? '全局：所有店铺都能看能用' : '设为全局要全店角色来做'}>
       <select className="input" value={scope} disabled={scopeLocked} onChange={e => setScope(Number(e.target.value))}>
         {(allShops || scope === 0) && <option value={0}>全局（所有店铺）</option>}
+        {unavailableShop && <option value={model.shop_id!} disabled>只给 {currentShop?.name || `店铺 ${model.shop_id}`}（{currentShop?.archived ? '已归档' : '不可用'}）</option>}
         {shops.map(s => <option key={s.id} value={s.id}>只给 {s.name}</option>)}
       </select>
     </Field>

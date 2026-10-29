@@ -13,16 +13,16 @@ export type TitleIdea = {
   overlap_bps: number; overlap_with: string
   compliance: Compliance[]; focus: string; note: string
 }
-type Suggest = {
+export type TitleSuggestion = {
   current: { title: string; chars: number }
   titles: TitleIdea[]
   change_allowed: boolean; next_change_at: string
-  inputs: { keywords: number; competitors: number; search_terms: number; history: number }
+  inputs: { photos: number; keywords: number; competitors: number; search_terms: number; history: number }
 }
 type HistoryRow = { id: number; old_title: string; new_title: string; reason: string; created_by_name: string; created_at: string }
 type HistoryResp = { items: HistoryRow[]; change_allowed: boolean; next_change_at: string }
 
-const FOCUS: Record<string, string> = { 覆盖: '覆盖高价值词', 款式: '偏款式风格', 送礼: '偏送礼场景' }
+const FOCUS: Record<string, string> = { 基础: '商品基础', 覆盖: '关键词覆盖', 款式: '款式风格', 搭配: '日常搭配', 送礼: '送礼场景' }
 const LIMIT = 60 // titleLength：汉字算 2
 
 function lockedText(next: string) {
@@ -31,7 +31,7 @@ function lockedText(next: string) {
 
 export function TitleSuggestDrawer({ listingId, editable, onClose, onApplied }: { listingId: number; editable: boolean; onClose: () => void; onApplied: (copyId?: number) => void }) {
   const toast = useToast()
-  const [data, setData] = useState<Suggest | null>(null)
+  const [data, setData] = useState<TitleSuggestion | null>(null)
   const [hist, setHist] = useState<HistoryResp | null>(null)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
@@ -46,7 +46,7 @@ export function TitleSuggestDrawer({ listingId, editable, onClose, onApplied }: 
 
   const run = async () => {
     setBusy(true); setPick(-1)
-    try { setData(await api<Suggest>(`/api/listings/${listingId}/titles/suggest`, { body: note.trim() ? { note: note.trim() } : {} })) } catch (e) { toast(errText(e), 'error') } finally { setBusy(false) }
+    try { setData(await api<TitleSuggestion>(`/api/listings/${listingId}/titles/suggest`, { body: note.trim() ? { note: note.trim() } : {} })) } catch (e) { toast(errText(e), 'error') } finally { setBusy(false) }
   }
   const apply = async () => {
     const t = data?.titles[pick]
@@ -87,7 +87,7 @@ export function TitleSuggestDrawer({ listingId, editable, onClose, onApplied }: 
             <span className="grow">{data.current.title || <span className="t4">（没有标题）</span>}</span>
             <span className="mono t3 fs-12">{data.current.chars}/{LIMIT}</span>
           </div>
-          <div className="t4 fs-12">用了 {data.inputs.keywords} 个关键词、{data.inputs.competitors} 个竞品标题、{data.inputs.search_terms} 个成交搜索词、{data.inputs.history} 次改标题记录{data.inputs.keywords === 0 ? '。还没有关键词数据，建议先在「数据」页导入或采集' : ''}</div>
+          <div className="t4 fs-12">参考 {data.inputs.photos || 0} 张原图、{data.inputs.keywords} 个关键词、{data.inputs.competitors} 个竞品标题{data.inputs.keywords === 0 ? '。暂无关键词数据，按商品资料给出基础建议' : ''}</div>
           <div className="ts-list">
             {data.titles.map((t, i) => {
               const errs = t.compliance.filter(c => c.level === 'error')
@@ -115,7 +115,7 @@ export function TitleSuggestDrawer({ listingId, editable, onClose, onApplied }: 
             })}
           </div>
         </>}
-        {!data && !busy && <Empty title="按数据写标题" desc="会带上本店这个品类近 30 天的高价值词、竞品标题和这款的成交搜索词，出 3 个标题；同一款 7 天内只能改一次。" />}
+        {!data && !busy && <Empty title="按商品写 3 个标题" desc="结合原图和已填资料；有关键词、竞品和成交数据时一并参考，没有也能生成。选中后再应用。" />}
         {busy && !data && <div className="t3 fs-12 inline"><Loader2 className="spin" size={14} />AI 在写，一般 10–30 秒…</div>}
 
         <div className="ts-history">

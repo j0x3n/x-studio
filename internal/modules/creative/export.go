@@ -54,8 +54,8 @@ func exportMissing(set Set, items []Item, settings core.Object) []string {
 			missing = append(missing, label+" 硬检查未通过")
 		}
 		checks := map[string]TextCheck{}
-		if composedDetail(item) && (item.Hard.Layout == nil || !item.Hard.Layout.Pass || core.JS(item.Hard.Layout.Texts) != core.JS(item.Texts)) {
-			missing = append(missing, label+" 详情文字排版未完成")
+		if localTypography(item) && (item.Hard.Layout == nil || !item.Hard.Layout.Pass || core.JS(item.Hard.Layout.Texts) != core.JS(item.Texts)) {
+			missing = append(missing, label+" 文字排版未完成")
 		}
 		for _, check := range item.Hard.Text {
 			checks[check.Key] = check
@@ -145,7 +145,7 @@ func (a *Module) exportImage(item Item, size ExportSize) (*image.NRGBA, int, int
 	if output.Rect.Dx() != genWidth || output.Rect.Dy() != genHeight {
 		return nil, 0, 0, problem(409, "成品尺寸已变化")
 	}
-	if composedDetail(item) {
+	if localTypography(item) {
 		pixel, err := a.savedPixelCheck(item, output)
 		if err != nil {
 			return nil, 0, 0, err
@@ -157,7 +157,7 @@ func (a *Module) exportImage(item Item, size ExportSize) (*image.NRGBA, int, int
 		if err != nil {
 			return nil, 0, 0, err
 		}
-		if size.H != 0 {
+		if composedDetail(item) && size.H != 0 {
 			return nil, 0, 0, problem(409, "HTML 详情导出须按原比例设置高度为 0，避免裁掉文字")
 		}
 	}

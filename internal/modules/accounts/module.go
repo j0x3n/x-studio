@@ -23,6 +23,7 @@ func (a *Module) Routes(r *core.Router) {
 	r.Handle("GET /api/shops", core.LoggedIn, a.shops)
 	r.Handle("POST /api/shops", core.AdminShops, a.createShop)
 	r.Handle("PATCH /api/shops/{id}", core.AdminShops, a.patchShop)
+	r.Handle("DELETE /api/shops/{id}", core.AdminShops, a.deleteShop)
 	r.Handle("GET /api/products/{id}/shares", core.ShareManage, a.shares)
 	r.Handle("POST /api/products/{id}/shares", core.ShareManage, a.createShare)
 	r.Handle("DELETE /api/shares/{id}", core.ShareManage, a.deleteShare)

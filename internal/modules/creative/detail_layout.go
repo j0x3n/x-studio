@@ -206,7 +206,12 @@ func (a *Module) composeDetail(ctx context.Context, item Item, base *image.NRGBA
 	if err != nil {
 		return nil, nil, err
 	}
-	markup, err := detailHTML(item, base, panels...)
+	var markup string
+	if composedHero(item) {
+		markup, err = heroHTML(item, base)
+	} else {
+		markup, err = detailHTML(item, base, panels...)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -274,6 +279,9 @@ func (a *Module) composeDetail(ctx context.Context, item Item, base *image.NRGBA
 		checks = append(checks, TextCheck{Key: text.Key, Expect: expected.Text, Found: text.Text, Pass: true, Critical: expected.Critical || critical(expected.Text), Box: text.Box})
 	}
 	layout := item.TemplateSnapshot.DetailLayout
+	if composedHero(item) {
+		layout = &DetailLayout{Key: "hero_colors", Name: "首图颜色说明"}
+	}
 	baseData, err := pngBytes(base)
 	if err != nil {
 		return nil, nil, err

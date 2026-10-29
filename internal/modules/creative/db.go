@@ -61,6 +61,11 @@ ALTER TABLE creative_shop_settings ADD COLUMN about_text TEXT NOT NULL DEFAULT '
 	}}, {Version: 5, Up: migratePlans}, {Version: 6, Up: func(tx *sql.Tx) error {
 		_, err := tx.Exec("ALTER TABLE creative_plans ADD COLUMN copy_blocks TEXT NOT NULL DEFAULT '{}'")
 		return err
+	}}, {Version: 7, Up: func(tx *sql.Tx) error {
+		_, err := tx.Exec(`CREATE TRIGGER creative_shop_delete BEFORE DELETE ON shops BEGIN
+DELETE FROM creative_shop_settings WHERE shop_id=OLD.id;
+END;`)
+		return err
 	}}}
 }
 

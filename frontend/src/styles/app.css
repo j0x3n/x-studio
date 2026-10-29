@@ -35,8 +35,8 @@ button.tab { padding: 0; }
 .form-err { color: var(--danger-text); font-size: var(--fs-12); min-height: 16px; }
 
 /* 提示条 */
-.toasts { position: fixed; right: 16px; bottom: 16px; z-index: 60; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
-.toast { max-width: 360px; padding: 8px 12px; border-radius: var(--r-md); background: var(--text); color: var(--text-inverse); font-size: var(--fs-13); box-shadow: var(--shadow-pop); }
+.toasts { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 32px); z-index: 60; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
+.toast { max-width: min(480px, calc(100vw - 32px)); padding: 8px 12px; border-radius: var(--r-md); background: var(--text); color: var(--text-inverse); font-size: var(--fs-13); box-shadow: var(--shadow-pop); overflow-wrap: anywhere; }
 .toast.error { background: var(--danger-text); }
 .toast.ok { background: var(--primary); }
 
@@ -875,4 +875,15 @@ button.thumb { display: block; width: 100%; cursor: zoom-in; }
 .copy-block-table { overflow-x: auto; }
 .copy-block-table table { min-width: 620px; }
 .copy-block-excerpt { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 商品原图上传后的标题候选 */
+.product-titles[hidden] { display: none; }
+.product-titles .panel-head { flex-wrap: wrap; }
+.product-titles .panel-head > .input { width: 150px; max-width: 100%; }
+.product-title-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.product-title-grid .ts-title { overflow-wrap: anywhere; }
+.product-titles .panel-head > .inline { flex-shrink: 0; }
+@media (max-width: 1000px) {
+  .product-title-grid { grid-template-columns: 1fr; }
+}
 .copy-block-preview { white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

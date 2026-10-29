@@ -20,7 +20,7 @@ export function usePlanOptions() {
       creativeApi.templates({}).then(r => r.items).catch(() => []),
       api<Page<ShopModel>>('/api/models?page_size=200').then(r => r.items || []).catch(() => []),
       sceneApi.list().catch(() => []),
-      api<{ detail: DetailTemplate[] }>('/api/templates').then(r => r.detail || []).catch(() => []),
+      api<{ items: DetailTemplate[] }>('/api/creative/detail-layouts').then(r => r.items || []).catch(() => []),
       allCopyBlocks().catch(() => [])
     ]).then(([templates, models, scenes, layouts, blocks]) => ({ templates, models, scenes, layouts, blocks }))
     cache.then(setV)

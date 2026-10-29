@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"xstudio/internal/core"
@@ -77,7 +76,7 @@ func (a *Module) renderStateJSON(listingID, shopID int64) (core.Object, error) {
 	if e != nil {
 		return nil, e
 	}
-	effectiveKey, detailFile := a.resolveListingDetailFile(listingID, shopID)
+	_, effectiveKey := a.DetailLayouts()
 	var reviewedBy any
 	if lr.ReviewedBy.Valid {
 		reviewedBy = lr.ReviewedBy.Int64
@@ -93,7 +92,7 @@ func (a *Module) renderStateJSON(listingID, shopID int64) (core.Object, error) {
 		"rendered_job_id":           renderedJobID,
 		"rendered_template":         lr.RenderedTemplate,
 		"render_note":               lr.RenderNote,
-		"mode":                      lr.Mode,
+		"mode":                      "ai",
 		"updated_at":                lr.UpdatedAt,
 	}
 	review := core.Object{
@@ -102,13 +101,12 @@ func (a *Module) renderStateJSON(listingID, shopID int64) (core.Object, error) {
 		"by":     reviewedBy,
 		"at":     lr.ReviewedAt,
 	}
-	previewURL := fmt.Sprintf("/render/详情页模板/%s?p=%d", detailFile, listingID)
 	return core.Object{
 		"listing_id":        listingID,
 		"settings":          settings,
 		"review":            review,
 		"outputs":           a.outputs(listingID),
-		"preview_url":       previewURL,
+		"preview_url":       "",
 		"detail_template":   lr.DetailTemplate,
 		"main_template":     lr.MainTemplate,
 		"review_status":     lr.ReviewStatus,
@@ -118,7 +116,7 @@ func (a *Module) renderStateJSON(listingID, shopID int64) (core.Object, error) {
 		"rendered_job_id":   renderedJobID,
 		"rendered_template": lr.RenderedTemplate,
 		"render_note":       lr.RenderNote,
-		"mode":              lr.Mode,
+		"mode":              "ai",
 	}, nil
 }
 
@@ -137,136 +135,6 @@ func (a *Module) getListingRender(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, 500, "读取出图设置失败")
 		return
 	}
-	core.WriteJSON(w, 200, out)
-}
-
-func parseAILabelValue(raw json.RawMessage) (bool, error) {
-	var b bool
-	if json.Unmarshal(raw, &b) == nil {
-		return b, nil
-	}
-	var n int
-	if json.Unmarshal(raw, &n) == nil && (n == 0 || n == 1) {
-		return n == 1, nil
-	}
-	return false, fmt.Errorf("值只能是 0/1 或布尔值")
-}
-
-func (a *Module) validateShopDetailTemplate(shopID int64, tpl string) bool {
-	tpl = strings.TrimSpace(tpl)
-	if tpl == "" {
-		return true
-	}
-	list, manifestDef := a.readManifest()
-	_, disabled := a.shopTemplatePrefs(shopID, manifestDef)
-	found := false
-	for _, item := range list {
-		if item.Key == tpl {
-			found = true
-			break
-		}
-	}
-	return found && !slices.Contains(disabled, tpl)
-}
-
-func (a *Module) putListingRender(w http.ResponseWriter, r *http.Request) {
-	a.Mu.Lock()
-	defer a.Mu.Unlock()
-	id := core.ID(r, "id")
-	if !a.RequireListing(w, r, id, false) {
-		return
-	}
-	var shopID int64
-	if a.DB.QueryRow("SELECT shop_id FROM listings WHERE id=?", id).Scan(&shopID) != nil {
-		core.Fail(w, 404, "上架版本不存在")
-		return
-	}
-	lr, e := a.ensureListingRender(id)
-	if e != nil {
-		core.Fail(w, 500, "读取出图设置失败")
-		return
-	}
-	var in map[string]json.RawMessage
-	if !core.Decode(w, r, &in) {
-		return
-	}
-	for k, v := range in {
-		switch k {
-		case "detail_template":
-			var tpl string
-			if json.Unmarshal(v, &tpl) != nil {
-				core.Fail(w, 400, "detail_template 必须是文本")
-				return
-			}
-			tpl = strings.TrimSpace(tpl)
-			if !a.validateShopDetailTemplate(shopID, tpl) {
-				core.Fail(w, 400, "模板不存在或对该店铺已停用")
-				return
-			}
-			if tpl != "" {
-				p, e := a.PipelineProduct(id)
-				if e != nil {
-					core.Fail(w, 500, "读取商品品类失败")
-					return
-				}
-				list, _ := a.readManifest()
-				for _, t := range list {
-					if t.Key == tpl && !t.Applies(p.Category.Key) {
-						core.Fail(w, 400, t.Name+"不适用于"+p.Category.Name)
-						return
-					}
-				}
-			}
-			lr.DetailTemplate = tpl
-		case "main_template":
-			var tpl string
-			if json.Unmarshal(v, &tpl) != nil || (tpl != "" && tpl != "default") {
-				core.Fail(w, 400, "不支持的主图模板")
-				return
-			}
-			if tpl == "" {
-				tpl = "default"
-			}
-			lr.MainTemplate = tpl
-		case "mode":
-			var mode string
-			if json.Unmarshal(v, &mode) != nil {
-				core.Fail(w, 400, "出图方式只能是 ai 或 html")
-				return
-			}
-			mode = strings.TrimSpace(mode)
-			if mode != "ai" && mode != "html" {
-				core.Fail(w, 400, "出图方式只能是 ai 或 html")
-				return
-			}
-			lr.Mode = mode
-		default:
-			core.Fail(w, 400, "不支持的出图设置字段："+k)
-			return
-		}
-	}
-	ts := core.Now()
-	tx, e := a.DB.Begin()
-	if e != nil {
-		core.Fail(w, 500, "保存出图设置失败")
-		return
-	}
-	defer tx.Rollback()
-	if _, e = tx.Exec(
-		"UPDATE listing_render SET detail_template=?,main_template=?,mode=?,updated_at=? WHERE listing_id=?",
-		lr.DetailTemplate, lr.MainTemplate, lr.Mode, ts, id,
-	); e == nil {
-		e = core.AuditTx(tx, r, "studio.render_settings", "listing", id, core.Object{
-			"detail_template": lr.DetailTemplate,
-			"main_template":   lr.MainTemplate,
-			"mode":            lr.Mode,
-		})
-	}
-	if e != nil || tx.Commit() != nil {
-		core.Fail(w, 500, "保存出图设置失败")
-		return
-	}
-	out, _ := a.renderStateJSON(id, shopID)
 	core.WriteJSON(w, 200, out)
 }
 
@@ -346,6 +214,10 @@ func (a *Module) runBatchRender(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.DetailTemplate = strings.TrimSpace(in.DetailTemplate)
+	if in.DetailTemplate != "" {
+		core.Fail(w, 410, "旧 HTML 模板已移除，请使用 AI 出图和出图方案")
+		return
+	}
 	u := core.CurrentUser(r)
 	results := make([]core.Object, 0, len(in.ListingIDs))
 	woke := false
@@ -364,27 +236,10 @@ func (a *Module) runBatchRender(w http.ResponseWriter, r *http.Request) {
 			results = append(results, core.Object{"listing_id": lid, "skipped_reason": "此上架版本正在排队或处理中"})
 			continue
 		}
-		lr, e := a.ensureListingRender(lid)
+		_, e = a.ensureListingRender(lid)
 		if e != nil {
 			results = append(results, core.Object{"listing_id": lid, "skipped_reason": "读取出图设置失败"})
 			continue
-		}
-		if in.DetailTemplate != "" && !a.validateShopDetailTemplate(p.ShopID, in.DetailTemplate) {
-			results = append(results, core.Object{"listing_id": lid, "skipped_reason": "模板不存在或对该店铺已停用"})
-			continue
-		}
-		if in.DetailTemplate != "" {
-			list, _ := a.readManifest()
-			invalid := ""
-			for _, t := range list {
-				if t.Key == in.DetailTemplate && !t.Applies(p.Category.Key) {
-					invalid = t.Name + "不适用于" + p.Category.Name
-				}
-			}
-			if invalid != "" {
-				results = append(results, core.Object{"listing_id": lid, "skipped_reason": invalid})
-				continue
-			}
 		}
 		tx, e := a.DB.Begin()
 		if e != nil {
@@ -392,13 +247,6 @@ func (a *Module) runBatchRender(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		ts := core.Now()
-		if in.DetailTemplate != "" {
-			if _, e := tx.Exec("UPDATE listing_render SET detail_template=?,mode='html',updated_at=? WHERE listing_id=?", in.DetailTemplate, ts, lid); e != nil {
-				_ = tx.Rollback()
-				results = append(results, core.Object{"listing_id": lid, "skipped_reason": "保存出图设置失败"})
-				continue
-			}
-		}
 		res, e := tx.Exec(
 			"INSERT INTO jobs(kind,target_type,target_id,user_id,params,status,created_at,steps) VALUES('pipeline','listing',?,?,?,'queued',?,'render')",
 			lid, u.ID, core.JS(core.Object{}), ts,
@@ -410,12 +258,6 @@ func (a *Module) runBatchRender(w http.ResponseWriter, r *http.Request) {
 		}
 		jid, _ := res.LastInsertId()
 		_, e = tx.Exec("UPDATE listings SET pipeline_status='processing',pipeline_error='',updated_at=? WHERE id=?", ts, lid)
-		if e == nil && in.DetailTemplate != "" {
-			e = core.AuditTx(tx, r, "studio.render_settings", "listing", lid, core.Object{
-				"detail_template": in.DetailTemplate,
-				"main_template":   lr.MainTemplate,
-			})
-		}
 		if e == nil {
 			e = core.AuditTx(tx, r, "studio.render", "listing", lid, core.Object{"job_id": jid})
 		}
@@ -554,7 +396,6 @@ func (a *Module) reviewQueue(w http.ResponseWriter, r *http.Request) {
 		if !a.CanListing(u, it.listingID) {
 			continue
 		}
-		_, detailFile := a.resolveListingDetailFile(it.listingID, it.shopID)
 		var rjid any
 		if it.renderedJobID.Valid {
 			rjid = it.renderedJobID.Int64
@@ -573,7 +414,7 @@ func (a *Module) reviewQueue(w http.ResponseWriter, r *http.Request) {
 			"rendered_template": it.renderedTpl,
 			"updated_at":        it.updatedAt,
 			"outputs":           a.outputs(it.listingID),
-			"preview_url":       fmt.Sprintf("/render/详情页模板/%s?p=%d", detailFile, it.listingID),
+			"preview_url":       "",
 		})
 	}
 	core.PageItems(w, r, items)
@@ -586,6 +427,18 @@ func (a *Module) requireReviewSetting() bool {
 	}
 	raw = strings.TrimSpace(raw)
 	return raw != "false" && raw != "0"
+}
+
+func parseAILabelValue(raw json.RawMessage) (bool, error) {
+	var b bool
+	if json.Unmarshal(raw, &b) == nil {
+		return b, nil
+	}
+	var n int
+	if json.Unmarshal(raw, &n) == nil && (n == 0 || n == 1) {
+		return n == 1, nil
+	}
+	return false, fmt.Errorf("值只能是 0/1 或布尔值")
 }
 
 func (a *Module) getSettings(w http.ResponseWriter, r *http.Request) {

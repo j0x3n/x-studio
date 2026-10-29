@@ -9,15 +9,13 @@ import (
 
 type Module struct {
 	*core.Core
-	browser *Browser
 }
 
 func New(c *core.Core) *Module {
-	a := &Module{Core: c, browser: NewBrowser(c.Cfg.ChromePath)}
+	a := &Module{Core: c}
 	c.PrepareListing = func(p core.Product) (core.Product, error) { return CleanListing(c, p) }
 	c.AssetCoverage = a.coverage
 	c.ProductCoverage = a.productCoverage
-	c.OnClose(a.browser.Close)
 	return a
 }
 func (*Module) Name() string                 { return "pipeline" }
@@ -33,7 +31,6 @@ func (a *Module) Routes(r *core.Router) {
 	r.Handle("GET /api/codes", core.LoggedIn, a.getCodes)
 	r.Raw("GET /files/products/{id}/{path...}", a.files)
 	r.Raw("GET /files/listings/{id}/{path...}", a.listingFiles)
-	r.Raw("GET /render/{path...}", a.renderRoute)
 }
 
 type Object = core.Object

@@ -248,8 +248,8 @@ function VersionsView({ ref_ }: { ref_: ListingRef }) {
           )}
           <div className="inspector-section">
             <div className="head"><span className="sub-title">标题建议</span></div>
-            <button className="btn btn-secondary btn-block" onClick={() => setTitling(true)}><Wand2 />按数据出 3 个标题</button>
-            <span className="fs-12 t4">用高价值词和竞品标题写，选中直接改上架标题；7 天内只能改一次。</span>
+            <button className="btn btn-secondary btn-block" onClick={() => setTitling(true)}><Wand2 />生成 3 个标题</button>
+            <span className="fs-12 t4">结合原图和商品资料，有关键词数据时一并参考；选中后应用。</span>
           </div>
           {editable && <AIPanel disabled={!!running} hasVersion={!!detail}
             onRewrite={(scope, instructions) => detail && startJob(`/api/copies/${detail.id}/rewrite`, { scope, instructions })}

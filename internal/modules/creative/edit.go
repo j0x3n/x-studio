@@ -73,7 +73,7 @@ func (a *Module) inspect(ctx context.Context, item *Item, output *image.NRGBA, u
 	item.Hard, err = a.hardChecks(ctx, *item, product, output, pixel)
 	item.Hard.Cutout = cutout
 	item.Hard.ScenePlate = plateUse
-	if composedDetail(*item) {
+	if localTypography(*item) {
 		item.Hard.Layout, item.Hard.Text = layout, textChecks
 		if _, layoutErr := a.composedImage(*item); layoutErr != nil {
 			return layoutErr
@@ -175,7 +175,7 @@ func textEditMask(item Item, key string, width, height int) (*image.Alpha, error
 	return mask, nil
 }
 func (a *Module) retextItem(ctx context.Context, old Item, job core.Job) error {
-	if composedDetail(old) {
+	if localTypography(old) {
 		return a.retextDetailLayout(ctx, old, job)
 	}
 	if old.SetID != nil {

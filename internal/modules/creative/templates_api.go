@@ -143,6 +143,11 @@ func (a *Module) templateTrial(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	preparePhotography(product, items)
+	params := Params{}
+	if err = a.prepareHeroDesign(product, items, &params); err != nil {
+		fail(w, err)
+		return
+	}
 	if err = a.prepareDetailLayouts(r.Context(), product, items, Params{}); err != nil {
 		fail(w, err)
 		return
@@ -197,9 +202,10 @@ func (a *Module) templateTrial(w http.ResponseWriter, r *http.Request) {
 	core.WriteJSON(w, 202, core.Object{"item": obj, "item_id": id, "job_id": job})
 }
 func (a *Module) shopScope(w http.ResponseWriter, r *http.Request) bool {
-	var archived bool
+	var count int
 	id := core.ID(r, "id")
-	if !a.CanShop(core.CurrentUser(r), id) || a.DB.QueryRowContext(r.Context(), "SELECT archived FROM shops WHERE id=?", id).Scan(&archived) != nil || archived {
+	// 归档只停止店铺业务，管理员仍需读取、维护配置和恢复店铺。
+	if !a.CanShop(core.CurrentUser(r), id) || a.DB.QueryRowContext(r.Context(), "SELECT count(*) FROM shops WHERE id=?", id).Scan(&count) != nil || count == 0 {
 		core.Fail(w, 404, "店铺不存在")
 		return false
 	}

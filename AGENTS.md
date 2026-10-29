@@ -8,7 +8,7 @@
 |---|---|
 | `cmd/server/main.go` | 入口，模块列表在这里注册 |
 | `internal/core/` | 公共框架：配置、路由和权限（`perm.go`）、迁移、审计（`audit.go`）、后台任务、AI 调用、品类 |
-| `internal/modules/<模块>/` | 每个模块自己的路由、表、迁移、测试：`accounts` 账号和角色、`products` 商品和上架版本、`assets` 图片库、处理台、模特库（可全局共用）和试穿试戴（`models.go/model_files.go/model_jobs.go/model_workbench.go`）、商品底图槽位和高清化替换（`views*.go`）、`copywriting` 文案、`studio` 旧 HTML 模板和出图审核、`pipeline` 一键出图、`assistant` AI 助手、`tasks` 任务和通知、`inventory` 库存（`stock.go` 是给采购和订单用的库存 Go 接口）、`kb` 知识库、`purchase` 采购（供应商、采购单、分批到货质检、不合格退货）、`orders` 手工销售订单（占用、发货、售后）、`creative` AI 出图和出图方案（`plans*.go`）、`scenes` 场景库（静物台面、穿搭、光线、参考图、机位、布局框、定场图，绑定到 listing / 店铺，`scenes.Resolve` 给 creative 用）、`props` 道具库（道具设定卡、锁定参考图）、`market` 数据与运营（诊断和建议待做）、`assembly` 组装加工、`finance` 财务和对账 |
+| `internal/modules/<模块>/` | 每个模块自己的路由、表、迁移、测试：`accounts` 账号和角色、`products` 商品和上架版本、`assets` 图片库、处理台、模特库（可全局共用）和试穿试戴（`models.go/model_files.go/model_jobs.go/model_workbench.go`）、商品底图槽位和高清化替换（`views*.go`）、`copywriting` 文案、`studio` 历史出图审核与批量 AI 出图入口、`pipeline` 一键出图、`assistant` AI 助手、`tasks` 任务和通知、`inventory` 库存（`stock.go` 是给采购和订单用的库存 Go 接口）、`kb` 知识库、`purchase` 采购（供应商、采购单、分批到货质检、不合格退货）、`orders` 手工销售订单（占用、发货、售后）、`creative` AI 出图和出图方案（`plans*.go`）、`scenes` 场景库（静物台面、穿搭、光线、参考图、机位、布局框、定场图，绑定到 listing / 店铺，`scenes.Resolve` 给 creative 用）、`props` 道具库（道具设定卡、锁定参考图）、`market` 数据与运营（诊断和建议待做）、`assembly` 组装加工、`finance` 财务和对账 |
 | `frontend/src/pages/` | 页面；`components/` 通用组件（`Shell` 侧栏、`ui` 基础组件、`TaskViews` 任务抽屉、`NoticeBell` 铃铛）；`lib/` 接口、类型、各模块的中文和工具函数 |
 | `frontend/src/styles/` | 样式，按 admin-design-system 规范；模块样式写在 `app.css` 末尾的分段里 |
 | `prompts/`、`templates/` | 提示词、详情页模板（不是 Go 代码） |
@@ -29,3 +29,5 @@
 - 前端：侧栏 `Shell.tsx`（「素材」「制作」两组按上新流程排，图片处理、试穿试戴从商品页和模特库进）；商品底图槽位 `components/ProductViews.tsx`，出图方案 `PlanEditor.tsx`（表单）/ `CreativePlans.tsx`（模板库分页）/ `ProductPlan.tsx`（商品页），场景布局框 `SceneLayout.tsx`，道具库 `pages/Props.tsx`，这几块样式在 `styles/materials.css`；照片编号在界面上一律用 `useCodeName()` 显示中文名；通用组件 `Lightbox.tsx`（站内看大图，不要用 `target=_blank` 打开图片）、`ContextMenu.tsx`（右键菜单）、`AssetFolders.tsx`、`ListingPreview.tsx`（商品页模拟预览）；各模块类型和接口在 `lib/<模块>.ts`（如 `creative.ts`、`market.ts`、`scenes.ts`、`props.ts`、`views.ts`（底图和出图方案）、`shops.ts`、`tryon.ts`）。
 - `lib/market.ts`、`lib/creative.ts` 带假数据，`localStorage xs-mock=1` 打开。
 - 公共文案段由 `copywriting/blocks.go` 维护，共用校验在 `core/copy_blocks.go`；前端 `CopyBlocks.tsx`（`/copy?mode=blocks`）。方案 / 商品覆盖的 `copy_blocks` 按用途合并，`0` 使用商品原文；新详情开工把原文和版本冻结到 `detail_layout.copy_blocks`，不能在排队任务里回读库，也不能绕过鉴别实拍要求。
+
+- 旧整页 HTML 模板已移除；一键出图统一 AI。新详情的文字版式从 `GET /api/creative/detail-layouts` 读取，拍摄场景通过新套装 `params.scene_id` 选择，不与三种首屏排版混用。

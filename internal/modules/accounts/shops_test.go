@@ -104,13 +104,21 @@ type shopFixture struct {
 }
 
 func newShopFixture(t *testing.T) *shopFixture {
+	return newShopFixtureWith(t, nil)
+}
+
+func newShopFixtureWith(t *testing.T, extra func(*core.Core) []core.Module) *shopFixture {
 	t.Helper()
 	root := t.TempDir()
 	c, e := core.New(core.Config{DataDir: filepath.Join(root, "data"), PromptDir: filepath.Join(root, "prompts"), TemplateDir: filepath.Join(root, "templates"), AdminUser: "admin", AdminPassword: "password123", SessionSecret: strings.Repeat("s", 32), Workers: 1}, nil, nil)
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = c.Start(New(c), products.New(c)); e != nil {
+	modules := []core.Module{New(c), products.New(c)}
+	if extra != nil {
+		modules = append(modules, extra(c)...)
+	}
+	if e = c.Start(modules...); e != nil {
 		c.Close()
 		t.Fatal(e)
 	}

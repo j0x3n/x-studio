@@ -130,7 +130,7 @@ func (a *Module) validateCategory(c *core.Category) error {
 	return nil
 }
 func (a *Module) templateExists(key string) bool {
-	list, _ := a.DetailTemplates()
+	list, _ := a.DetailLayouts()
 	for _, t := range list {
 		if t.Key == key {
 			return true

@@ -9,6 +9,15 @@ func (*Module) Migrations() []core.Migration {
 	return []core.Migration{{Version: 1, Up: func(tx *sql.Tx) error {
 		_, err := tx.Exec(schema)
 		return err
+	}}, {Version: 2, Up: func(tx *sql.Tx) error {
+		// 这些历史记录的 shop_id 没有外键，删除店铺时仍必须保留关联。
+		_, err := tx.Exec(`CREATE TRIGGER finance_shop_delete BEFORE DELETE ON shops
+WHEN EXISTS(SELECT 1 FROM fin_entries WHERE shop_id=OLD.id)
+OR EXISTS(SELECT 1 FROM fin_expenses WHERE shop_id=OLD.id)
+OR EXISTS(SELECT 1 FROM fin_reconcile_batches WHERE shop_id=OLD.id)
+OR EXISTS(SELECT 1 FROM fin_reconcile_rows WHERE shop_id=OLD.id)
+BEGIN SELECT RAISE(ABORT,'shop has finance records'); END;`)
+		return err
 	}}}
 }
 

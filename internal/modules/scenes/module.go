@@ -43,6 +43,11 @@ CREATE INDEX scene_bindings_scene ON scene_bindings(scene_id);`)
 CREATE INDEX scene_plates_scene ON scene_plates(scene_id,status);
 CREATE UNIQUE INDEX scene_plate_one_locked ON scene_plates(scene_id) WHERE status='locked';`)
 		return err
+	}}, {Version: 3, Up: func(tx *sql.Tx) error {
+		_, err := tx.Exec(`CREATE TRIGGER scenes_shop_delete BEFORE DELETE ON shops BEGIN
+DELETE FROM scene_bindings WHERE target_type='shop' AND target_id=OLD.id;
+END;`)
+		return err
 	}}}
 }
 

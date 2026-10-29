@@ -386,6 +386,9 @@ func (a *Module) selectedPhotos(product core.Product, t Template) ([]core.Photo,
 
 // 多色 SKU 可明确绑定原图编号，防止把其他颜色或合照当成该规格的商品。
 func (a *Module) selectedItemPhotos(product core.Product, item Item) ([]core.Photo, error) {
+	if design := item.TemplateSnapshot.HeroDesign; design != nil {
+		return a.heroPhotos(product, *design)
+	}
 	if item.Slot == "sku" {
 		if sku, ok := product.Listing["sku"].([]any); ok && item.Seq > 0 && item.Seq <= len(sku) {
 			if spec, ok := sku[item.Seq-1].(map[string]any); ok {
@@ -524,6 +527,9 @@ func shortenText(text string, max int) string {
 // 文案快照不依赖提示词文件或生图服务，新建套装时即可冻结。
 func (a *Module) prepareItemTexts(item *Item, product core.Product, params Params) (string, error) {
 	t := item.TemplateSnapshot
+	if t.HeroDesign != nil {
+		return "", nil
+	}
 	if t.DetailLayout != nil && t.DetailLayout.TextsFrozen {
 		return "", nil
 	}
@@ -625,7 +631,7 @@ func (a *Module) generationPrompt(item *Item, product core.Product, params Param
 	}
 	textLines := []string{}
 	for _, text := range item.Texts {
-		if !composedDetail(*item) {
+		if !localTypography(*item) {
 			textLines = append(textLines, fmt.Sprintf("【%s】“%s”", text.Key, text.Text))
 		}
 	}
@@ -682,7 +688,11 @@ func (a *Module) generationPrompt(item *Item, product core.Product, params Param
 		prompt = strings.ReplaceAll(prompt, "{"+key+"}", value)
 	}
 	prompt += "\n" + params.Note
-	if brief := media.ImageBrief(product); brief != "" {
+	brief := media.ImageBrief(product)
+	if design := t.HeroDesign; design != nil {
+		brief = design.Brief
+	}
+	if brief != "" {
 		prompt += "\nTarget product selection and known structure (applies to every reference): " + brief + ". When several colors or products appear, use only the specified target. Never mix variants."
 	} else {
 		prompt += "\nIf several color variants appear together, preserve the visible group and its original colors; do not merge variants or arbitrarily recolor them."
@@ -721,11 +731,11 @@ func (a *Module) generationPrompt(item *Item, product core.Product, params Param
 			prompt += "\nSelected scene (background, wardrobe and light take priority over decorative template defaults): " + setting + ". Preserve the product's real color and natural skin tone. Shot framing takes priority over a generic scene camera distance. Explicit user changes in this request take priority over scene defaults."
 		}
 	}
-	if composedDetail(*item) {
+	if localTypography(*item) {
 		prompt += "\nFinal output is a photograph ONLY. All titles, labels, specifications, branding and page typography are added separately by HTML. Ignore any earlier instruction to render lettering. Do not draw text, numbers, placeholder characters, title bands, comparison tables, badges or decorative page borders. Preserve only real markings already present in locked source photographs; never invent measurement or authenticity evidence."
 	}
 	for _, text := range item.Texts {
-		if composedDetail(*item) {
+		if localTypography(*item) {
 			break
 		}
 		if text.Critical || critical(text.Text) {
@@ -1019,7 +1029,7 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 	hard, hardErr := a.hardChecks(ctx, *item, product, output, pixel)
 	hard.Cutout = cutout
 	hard.ScenePlate = plateUse
-	if composedDetail(*item) {
+	if localTypography(*item) {
 		layout, checks, err := a.composeDetail(ctx, *item, output)
 		if err != nil {
 			return err

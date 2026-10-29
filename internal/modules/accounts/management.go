@@ -1,9 +1,14 @@
 package accounts
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"time"
+
+	"modernc.org/sqlite"
 	"xstudio/internal/core"
 )
 
@@ -131,6 +136,71 @@ func (a *Module) patchShop(w http.ResponseWriter, r *http.Request) {
 	a.Audit(r, "shop.update", "shop", id, in)
 	core.WriteJSON(w, 200, core.Object{"shop": in})
 }
+func (a *Module) deleteShop(w http.ResponseWriter, r *http.Request) {
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	tx, err := a.DB.BeginTx(r.Context(), nil)
+	if err != nil {
+		core.Fail(w, 500, "删除店铺失败")
+		return
+	}
+	defer tx.Rollback()
+	id := core.ID(r, "id")
+	user := core.CurrentUser(r)
+	var name string
+	var archived bool
+	err = tx.QueryRowContext(r.Context(), `SELECT name,archived FROM shops WHERE id=? AND (? OR (?='shops' AND EXISTS(SELECT 1 FROM user_shops WHERE user_id=? AND shop_id=shops.id)))`, id, user.Role.Key == "admin", user.Role.Scope, user.ID).Scan(&name, &archived)
+	if errors.Is(err, sql.ErrNoRows) {
+		core.Fail(w, 404, "店铺不存在")
+		return
+	}
+	if err != nil {
+		core.Fail(w, 500, "读取店铺失败")
+		return
+	}
+	if !archived {
+		core.Fail(w, 409, "请先归档店铺，再删除")
+		return
+	}
+	var models int
+	if err = tx.QueryRowContext(r.Context(), "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='shop_models'").Scan(&models); err != nil {
+		core.Fail(w, 500, "读取店铺关联数据失败")
+		return
+	}
+	if models > 0 {
+		if err = tx.QueryRowContext(r.Context(), "SELECT count(*) FROM shop_models WHERE shop_id=?", id).Scan(&models); err != nil {
+			core.Fail(w, 500, "读取店铺关联数据失败")
+			return
+		}
+		if models > 0 {
+			core.Fail(w, 409, fmt.Sprintf("该店铺还有 %d 个店铺模特，请到「模特库」把模特改到其他店铺或设为全局后再删除", models))
+			return
+		}
+	}
+	// 仅清理本模块的账号分配；其他模块的设置由各自迁移中的触发器清理，业务记录由约束保护。
+	if _, err = tx.ExecContext(r.Context(), "DELETE FROM user_shops WHERE shop_id=?", id); err != nil {
+		core.Fail(w, 500, "删除店铺失败")
+		return
+	}
+	if _, err = tx.ExecContext(r.Context(), "DELETE FROM shops WHERE id=?", id); err != nil {
+		var constraint *sqlite.Error
+		if errors.As(err, &constraint) && constraint.Code()&0xff == 19 {
+			core.Fail(w, 409, "店铺仍有关联的上架版本、订单、财务、素材或运营数据，请先处理关联数据后再删除")
+		} else {
+			core.Fail(w, 500, "删除店铺失败")
+		}
+		return
+	}
+	if err = core.AuditTx(tx, r, "shop.delete", "shop", id, core.Object{"name": name}); err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		core.Fail(w, 500, "删除店铺失败")
+		return
+	}
+	core.WriteJSON(w, 200, core.Object{"ok": true})
+}
+
 func (a *Module) shares(w http.ResponseWriter, r *http.Request) {
 	id := core.ID(r, "id")
 	if !a.RequireProduct(w, r, id, false) {

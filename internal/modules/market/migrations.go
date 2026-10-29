@@ -126,5 +126,10 @@ CREATE TABLE listing_title_history(
 CREATE INDEX listing_title_history_listing ON listing_title_history(listing_id, created_at);
 `)
 		return err
+	}}, {Version: 2, Up: func(tx *sql.Tx) error {
+		_, err := tx.Exec(`CREATE TRIGGER market_shop_delete BEFORE DELETE ON shops BEGIN
+DELETE FROM market_shop_settings WHERE shop_id=OLD.id;
+END;`)
+		return err
 	}}}
 }

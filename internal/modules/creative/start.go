@@ -106,6 +106,9 @@ func (a *Module) startSet(ctx context.Context, listingID, userID int64, parts []
 		planned[index].SceneSnapshot = scene
 	}
 	preparePhotography(product, planned)
+	if err = a.prepareHeroDesign(product, planned, &params); err != nil {
+		return StartResult{}, err
+	}
 	if err = a.prepareDetailLayouts(ctx, product, planned, params); err != nil {
 		return StartResult{}, err
 	}

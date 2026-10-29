@@ -81,6 +81,10 @@ func TestAIRenderCreatesSetWithoutChromeOrZip(t *testing.T) {
 	f.login(t, "admin")
 	productID := f.product(t)
 	listingID := f.listingOf(t, productID)
+	// 旧库中残留的 HTML 模式也必须进入 AI 流程。
+	if _, err := f.a.DB.Exec("UPDATE listing_render SET mode='html' WHERE listing_id=?", listingID); err != nil {
+		t.Fatal(err)
+	}
 	up := f.upload(t, productID, "a1.png", photoBytes(t, 80, 80), 201)
 	photoID := int64(up["photos"].([]any)[0].(Object)["id"].(float64))
 	f.req(t, "PATCH", fmt.Sprintf("/api/assets/%d", photoID), Object{"code": "A1"}, 200)
@@ -117,8 +121,9 @@ func TestAIRenderCreatesSetWithoutChromeOrZip(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(f.a.ListingDir(listingID), "导出.zip")); !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
-	if f.a.browser.ctx != nil {
-		t.Fatal("chrome started")
+	var mode string
+	if err := f.a.DB.QueryRow("SELECT mode FROM listing_render WHERE listing_id=?", listingID).Scan(&mode); err != nil || mode != "ai" {
+		t.Fatal("legacy mode was not replaced", mode, err)
 	}
 	var detail string
 	if err := f.a.DB.QueryRow("SELECT detail FROM audit_log WHERE action='creative.create' AND target_id=?", setID).Scan(&detail); err != nil || !strings.Contains(detail, `"source":"pipeline"`) {

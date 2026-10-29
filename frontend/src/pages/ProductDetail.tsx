@@ -17,6 +17,7 @@ import { useLightbox } from '../components/Lightbox'
 import { CreativeTab } from '../components/CreativeTab'
 import { ProductViews } from '../components/ProductViews'
 import { ProductPlan } from '../components/ProductPlan'
+import { ProductTitles } from '../components/ProductTitles'
 import { viewsApi } from '../lib/views'
 
 type Detail = { product: Product; assets: Asset[] }
@@ -32,6 +33,7 @@ export function ProductDetail() {
   const toast = useToast()
   const [d, setD] = useState<Detail | null>(null)
   const [tab, setTab] = useState<TabKey>('assets')
+  const [titleUpload, setTitleUpload] = useState(0)
   const [tasks, setTasks] = useState<Task[] | null>(null)
   const canTasks = can('task.view')
   // 挂在这款商品上的任务（后端只按 product 对象查；店铺版本上的任务 target 也指向这款商品时一并显示）
@@ -93,7 +95,8 @@ export function ProductDetail() {
           ...(can('inventory.view') ? [{ key: 'stock' as const, label: '库存' }] : []),
           ...(canTasks ? [{ key: 'tasks' as const, label: '任务', count: tasks?.filter(t => t.status !== 'done' && t.status !== 'canceled').length }] : [])
         ]} />
-        {tab === 'assets' && <ProductViews product={p} videos={photos.filter(a => a.media === 'video')} onChange={load} />}
+        <ProductTitles key={p.id} product={p} visible={tab === 'assets'} uploadToken={titleUpload} onChange={load} />
+        {tab === 'assets' && <ProductViews product={p} videos={photos.filter(a => a.media === 'video')} onChange={load} onUploaded={async () => { await load(); setTitleUpload(n => n + 1) }} />}
         {tab === 'plan' && <ProductPlan product={p} />}
         {tab === 'listings' && (
           <div className="stack">

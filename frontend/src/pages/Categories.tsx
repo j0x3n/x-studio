@@ -56,7 +56,7 @@ function CategoryDrawer({ cat, all, onClose, onDone }: { cat: Category | null; a
   const [slots, setSlots] = useState(JSON.stringify(cat?.slots || {}, null, 2))
   const [templates, setTemplates] = useState<DetailTemplate[]>([])
   const [busy, setBusy] = useState(false)
-  useEffect(() => { api<{ detail: DetailTemplate[] }>('/api/templates').then(r => setTemplates(r.detail || [])).catch(() => {}) }, [])
+  useEffect(() => { api<{ items: DetailTemplate[] }>('/api/creative/detail-layouts').then(r => setTemplates(r.items || [])).catch(() => {}) }, [])
 
   const save = async () => {
     let codesV: unknown, slotsV: unknown
@@ -111,7 +111,7 @@ function CategoryDrawer({ cat, all, onClose, onDone }: { cat: Category | null; a
           <Field label="英文标识"><input className="input mono" value={cat.key} disabled /></Field>
         </div>
         <div className="form-row">
-          <Field label="默认详情页模板" hint="店铺没设默认、或店铺默认不适用于这个品类时用它">
+          <Field label="默认详情文字版式" hint="用于 AI 无字图排字，商品和出图方案没指定时使用">
             <select className="input" value={tpl} onChange={e => setTpl(e.target.value)}>
               <option value="">不指定</option>
               {templates.map(t => <option key={t.key} value={t.key}>{t.name}</option>)}
