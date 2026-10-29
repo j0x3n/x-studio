@@ -10,7 +10,7 @@ import type { Home } from '../lib/types'
 import { AssistantPanel } from './AssistantPanel'
 import { LightboxProvider } from './Lightbox'
 
-// 紧凑侧栏 176px，950px 以下收成 56px 图标栏。没有权限的入口不显示。
+// 侧栏 232px（1200px 以下 216px），950px 以下收成 56px 图标栏。没有权限的入口不显示。
 // 「素材」「制作」按上新时的先后排：商品库 → 模特库 → 道具库 → 场景库 → 模板库 → 文案库 → 出图队列，左边带步骤号。
 // 图片处理、试穿试戴从商品页和模特库进，侧栏不单列；进去时高亮对应的库。
 type Item = { to: string; label: string; icon: LucideIcon; perm?: string; anyPerm?: string[]; allPerm?: string[]; internal?: boolean; badge?: 'todo' | 'review' | 'tasks'; also?: string[]; step?: number }
@@ -58,21 +58,21 @@ function ShellInner() {
   const { open } = useAssistant()
   const { latest } = useNotify()
   const loc = useLocation()
-  // 分组可以同时展开多个，记在本机浏览器；进入某个页面时自动展开它所在的组
+  // 分组手风琴：一次只展开一组，记在本机浏览器；进入某个页面时自动切到它所在的组
   const [expanded, setExpanded] = useState<Set<string>>(() => {
-    // 第一次默认展开「素材」「制作」；之后按用户自己的展开收起记住
-    try { return new Set(JSON.parse(localStorage.getItem('nav-expanded') || '["素材","制作"]')) } catch { return new Set(['素材', '制作']) }
+    // 第一次默认展开「素材」；之后按用户自己的展开收起记住
+    try { return new Set((JSON.parse(localStorage.getItem('nav-expanded') || '["素材"]') as string[]).slice(0, 1)) } catch { return new Set(['素材']) }
   })
   const toggleGroup = (label: string) => setExpanded(old => {
     const next = new Set(old)
     if (next.has(label)) next.delete(label)
-    else next.add(label)
+    else { next.clear(); next.add(label) }
     try { localStorage.setItem('nav-expanded', JSON.stringify([...next])) } catch { /* 无痕模式 */ }
     return next
   })
   useEffect(() => {
     const group = GROUPS.find(g => g.label && g.items.some(it => [it.to, ...(it.also || [])].some(to => loc.pathname === to || loc.pathname.startsWith(to + '/'))))
-    if (group?.label) setExpanded(old => old.has(group.label!) ? old : new Set([...old, group.label!]))
+    if (group?.label) setExpanded(old => old.size === 1 && old.has(group.label!) ? old : new Set([group.label!]))
   }, [loc.pathname])
   const [home, setHome] = useState<Home | null>(null)
   const [usage, setUsage] = useState<Usage | null>(null)
@@ -107,7 +107,7 @@ function ShellInner() {
     const n = badge(it.badge)
     return (
       <NavLink key={it.to} to={it.to} end={it.to === '/'} title={it.step ? `第 ${it.step} 步 · ${it.label}` : it.label} className={({ isActive }) => 'nav-item' + (isActive || it.also?.some(to => loc.pathname === to || loc.pathname.startsWith(to + '/')) ? ' active' : '')}>
-        <it.icon /><span className="hide-rail">{it.label}</span>{it.step && <span className="nav-step mono hide-rail">{it.step}</span>}
+        <it.icon /><span className="hide-rail">{it.label}</span>
         {n > 0 && <span className={'end badge hide-rail' + (it.badge === 'tasks' ? ' neutral' : '')}>{n}</span>}
       </NavLink>
     )
