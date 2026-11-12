@@ -14,6 +14,23 @@ bash deploy/local-update.sh --skip-web # 只改了后端
 - 日志：`docker compose logs -f app`；更新过程日志 `.cache/docker-local/update.log`。
 - 回到某份备份：`docker compose stop app`，用 `docker run --rm -v x-studio_app-data:/d --entrypoint sh --user 0 x-studio:local -c 'cp /d/backups/<文件> /d/app.db && rm -f /d/app.db-wal /d/app.db-shm && chown 10001:10001 /d/app.db'`，再 `docker compose up -d`。
 
+## 本机 Codex
+
+本机 `.env` 配置（令牌不要提交或放进网页设置）：
+
+```dotenv
+LOCAL_CODEX_URL=http://host.docker.internal:8767
+LOCAL_CODEX_TOKEN=<随机生成的至少32字符令牌>
+LOCAL_CODEX_MODEL=gpt-6-sol
+CODEX_BRIDGE_LISTEN=127.0.0.1:8766
+```
+
+Windows 需安装并登录 Codex CLI。已配置令牌时，`deploy/local-update.sh` 在 Studio 容器启动后配置本机桥接，并从容器内验证 `LOCAL_CODEX_URL` 的认证健康检查。WSL Docker 在首次更新后会监测本仓库的 Studio 容器，支持直接用 `docker compose up -d` 启动和 `docker compose stop app` 停止；桥接和转发随容器启停，意外退出时自动拉起。日志在 `.cache/local-codex/`，进程退出记录见 `runtime.log`。日志不记录请求正文、参考图或令牌。
+
+当前本机 Docker 在 WSL `Ubuntu-26.04` 中。脚本自动识别 WSL Docker 包装器，启动 `deploy/codex-wsl-relay.py`，将 Docker 主机接口 `172.17.0.1:8767` 的流量通过标准输入输出转到 Windows 回环端口，不修改防火墙。WSL 启动参数仅对含空格的路径加引号；Docker 包装器使用 `--exec` 原样传参，避免容器命令被外层 shell 再次展开。WSL 使用已有 Python 3 标准库；可通过 `.env` 的 `LOCAL_CODEX_WSL_DISTRO`、`LOCAL_CODEX_RELAY_LISTEN` 调整发行版和监听接口。Docker Desktop 可直接使用 `host.docker.internal` 和可达的 Windows 监听地址，按环境配置 URL。
+
+桥接使用独立临时工作目录调用原生 `codex exec`，禁用 shell、浏览器、其他插件等工具；生图仅启用原生图片工具。请求带令牌、串行执行并限制为十分钟，失败不切换到 API。图片仍需满足项目尺寸要求；遮罩作为最后一张参考传入，并在本地恢复保护区域。CLI 不输出图片事件，桥接从 `thread.started` 取得本次会话 ID，任务完成后只读取 `generated_images/<会话ID>` 内唯一的新 PNG；校验目录、文件类型和生成时间，文字中的文件路径不会被当作成品。
+
 ## 服务器（照 x-console 的方式）
 
 推送到 `main`（或在 GitHub Actions 页面手动运行 Deploy）时：`go vet` + 编译检查和构建镜像同时跑，镜像推到 `ghcr.io/j0x3n/x-studio:sha-<提交号>`；都成功后 SSH 到服务器，上传 `docker-compose.yml`、`Caddyfile`、`remote-deploy.sh`，跑 `remote-deploy.sh <镜像>`：部署前把数据库 `VACUUM INTO` 备份到卷里的 `backups/`，换镜像，90 秒内 `/login` 不通就自动回退到旧镜像和备份。

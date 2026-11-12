@@ -6,6 +6,8 @@ name: x-studio
 services:
   app:
     image: x-studio:local
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:8080"
     environment:
@@ -17,6 +19,9 @@ services:
       AI_MODEL_VISION: "${AI_MODEL_VISION:-gpt-6-sol}"
       AI_MODEL_TEXT: "${AI_MODEL_TEXT:-gpt-6-sol}"
       AI_REASONING_EFFORT: "${AI_REASONING_EFFORT-medium}"
+      LOCAL_CODEX_URL: "${LOCAL_CODEX_URL:-}"
+      LOCAL_CODEX_TOKEN: "${LOCAL_CODEX_TOKEN:-}"
+      LOCAL_CODEX_MODEL: "${LOCAL_CODEX_MODEL:-gpt-6-sol}"
       IMAGE_MODEL: "${IMAGE_MODEL:-gpt-image-2.5-burst}"
       IMAGE_TIMEOUT: "${IMAGE_TIMEOUT:-240}"
       AUTO_UPSCALE: "${AUTO_UPSCALE:-1}"

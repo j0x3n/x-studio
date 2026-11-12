@@ -10,6 +10,21 @@ ROOT_HOST=$(pwd -W 2>/dev/null || pwd)  # Windows 上给 docker -v 用 C:/... �
 export MSYS_NO_PATHCONV=1
 OUT=.cache/docker-local
 mkdir -p "$OUT"
+USES_WSL_DOCKER=0
+# Git Bash may still resolve an old Docker Desktop shim after moving Docker to WSL.
+if command -v cygpath >/dev/null 2>&1 && [ -n "${USERPROFILE:-}" ]; then
+  WIN_DOCKER_SHIM="$(cygpath -m "$USERPROFILE")/.local/bin/docker.cmd"
+  if [ -f "$WIN_DOCKER_SHIM" ] && rg -q 'docker-wsl-shim' "$WIN_DOCKER_SHIM"; then
+    mkdir -p "$OUT/bin"
+    cat >"$OUT/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+exec wsl.exe -d "${LOCAL_CODEX_WSL_DISTRO:-Ubuntu-26.04}" --exec /usr/local/bin/docker-wsl-shim "$@"
+EOF
+    chmod +x "$OUT/bin/docker"
+    export PATH="$ROOT/$OUT/bin:$PATH"
+    USES_WSL_DOCKER=1
+  fi
+fi
 LOG="$ROOT/$OUT/update.log"
 : >"$LOG"
 step() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*" | tee -a "$LOG"; }
@@ -65,9 +80,25 @@ fi
 step "启动"
 run timeout 300 docker compose up -d --remove-orphans
 
+CODEX_ENABLED=0
+if [ -f .env ] && rg -q '^LOCAL_CODEX_TOKEN=.+$' .env; then
+  CODEX_ENABLED=1
+  CODEX_ARGS=()
+  if [ "$USES_WSL_DOCKER" = 1 ]; then CODEX_ARGS+=(-Wsl); fi
+  step "更新本机 Codex 桥接"
+  run timeout 390 pwsh -NoProfile -ExecutionPolicy Bypass -File "$ROOT_HOST/deploy/local-codex.ps1" "${CODEX_ARGS[@]}"
+fi
+
 step "等待就绪"
 for _ in $(seq 1 45); do
   if docker compose exec -T app wget -qO /dev/null http://127.0.0.1:8080/login 2>/dev/null; then
+    if [ "$CODEX_ENABLED" = 1 ]; then
+      step "检查容器内本机 Codex 连接"
+      run timeout 20 docker compose exec -T app sh <<'CODEX_HEALTH'
+test -n "$LOCAL_CODEX_URL" && test -n "$LOCAL_CODEX_TOKEN" &&
+  wget -qO- -T 8 --header "Authorization: Bearer $LOCAL_CODEX_TOKEN" "${LOCAL_CODEX_URL%/}/health" | grep -q '"available":true'
+CODEX_HEALTH
+    fi
     step "完成：http://127.0.0.1:${APP_PORT:-8080}"
     exit 0
   fi
