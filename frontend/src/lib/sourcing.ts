@@ -47,6 +47,7 @@ export type SourcingSettings = {
   id: number
   title: string
   launch_date: string
+  last_launch_date: string
   budget_cap_cny: number
   pkg_budget_cny: number
   reserve_note: string
@@ -200,7 +201,7 @@ export type BudgetSummary = {
   days_since_sourcing: number | null
   last_listing_at: string
   days_since_listing: number | null
-  last_listing_source: '' | 'published' | 'product'
+  last_listing_source: '' | 'published' | 'manual' | 'product'
   last_supplier_quote_at: string
   days_since_supplier_quote: number | null
   recent_supplier_quotes: RecentSupplierQuote[]
@@ -501,10 +502,24 @@ export const deleteMedia = (id: number) =>
 
 export const listQuotes = (itemId: number) => api<QuoteLog[]>(`/api/sourcing/items/${itemId}/quotes`)
 
+export function localTodayISO(): string {
+  const d = new Date()
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
 export const getSettings = () => api<SourcingSettingsResp>('/api/sourcing/settings')
 
 export const patchSettings = (body: Partial<SourcingSettings>) =>
   api<{ settings: SourcingSettings; summary: BudgetSummary }>('/api/sourcing/settings', { method: 'PATCH', body })
+
+export const checkinLaunch = (date?: string) =>
+  api<{ last_launch_date: string; settings: SourcingSettings; summary: BudgetSummary }>('/api/sourcing/launch-checkin', {
+    method: 'POST',
+    body: date ? { date } : {},
+  })
 
 export const importBundle = (file: File) => {
   const form = new FormData()

@@ -7,6 +7,7 @@ import {
   getSettings,
   importBundle,
   importSelection,
+  localTodayISO,
   patchSettings,
   type BundleImportReport,
   type SelectionImportResult,
@@ -23,6 +24,7 @@ export function SourcingSettings() {
   const [quoteUrl, setQuoteUrl] = useState('')
 
   const [title, setTitle] = useState('')
+  const [lastLaunchDate, setLastLaunchDate] = useState('')
   const [targets, setTargets] = useState<Record<string, string>>({})
   const [blacklistText, setBlacklistText] = useState('')
 
@@ -46,6 +48,7 @@ export function SourcingSettings() {
       setQuoteHost(resp.quote_host)
       setQuoteUrl(resp.quote_url)
       setTitle(s.title)
+      setLastLaunchDate(s.last_launch_date || '')
       const pctMap: Record<string, string> = {}
       const keys = new Set([...CATEGORIES, ...Object.keys(s.category_targets || {})])
       for (const k of keys) {
@@ -99,6 +102,7 @@ export function SourcingSettings() {
         .filter(Boolean)
       await patchSettings({
         title: title.trim(),
+        last_launch_date: lastLaunchDate.trim(),
         category_targets,
         leak_blacklist,
       })
@@ -195,6 +199,29 @@ export function SourcingSettings() {
                 <h2 className="sc-card-title">基础信息</h2>
                 <Field label="工作台标题">
                   <input className="input" value={title} onChange={e => setTitle(e.target.value)} />
+                </Field>
+                <Field
+                  label="最近上新日期（手动记录）"
+                  hint="用于总览「距上次上新」提醒，与商品库已上架时间取较晚者；留空则仅看商品库"
+                >
+                  <div className="sc-row">
+                    <input
+                      className="input"
+                      type="date"
+                      max={localTodayISO()}
+                      style={{ width: 170, flex: '0 0 auto' }}
+                      value={lastLaunchDate}
+                      onChange={e => setLastLaunchDate(e.target.value)}
+                    />
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setLastLaunchDate(localTodayISO())}>
+                      设为今天
+                    </button>
+                    {lastLaunchDate && (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLastLaunchDate('')}>
+                        清空
+                      </button>
+                    )}
+                  </div>
                 </Field>
               </section>
 

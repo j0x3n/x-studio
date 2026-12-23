@@ -2,6 +2,7 @@ package sourcing
 
 import (
 	"database/sql"
+	"time"
 
 	"xstudio/internal/core"
 )
@@ -17,7 +18,10 @@ var defaultLeakBlacklist = []string{
 }
 
 func (m *Module) Migrations() []core.Migration {
-	return []core.Migration{{Version: 1, Up: migrateV1}}
+	return []core.Migration{
+		{Version: 1, Up: migrateV1},
+		{Version: 2, Up: migrateV2},
+	}
 }
 
 func migrateV1(tx *sql.Tx) error {
@@ -238,4 +242,110 @@ INSERT OR IGNORE INTO sourcing_settings(
 	'预算含包材打样约 ¥200，按大小/品质档位以区间值核算', ?, ?, ?)`,
 		defaultCategoryTargetsJSON, core.JS(defaultLeakBlacklist), core.Now())
 	return err
+}
+
+func migrateV2(tx *sql.Tx) error {
+	// 1. sourcing_settings 新增 last_launch_date 列（幂等检查）
+	hasCol := false
+	colRows, err := tx.Query(`PRAGMA table_info(sourcing_settings)`)
+	if err != nil {
+		return err
+	}
+	for colRows.Next() {
+		var cid, notnull, pk int
+		var name, ctype string
+		var dflt sql.NullString
+		if err := colRows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			_ = colRows.Close()
+			return err
+		}
+		if name == "last_launch_date" {
+			hasCol = true
+		}
+	}
+	if err := colRows.Close(); err != nil {
+		return err
+	}
+	if err := colRows.Err(); err != nil {
+		return err
+	}
+	if !hasCol {
+		if _, err := tx.Exec(`ALTER TABLE sourcing_settings ADD COLUMN last_launch_date TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
+
+	// 2. 回填因历史迁移包误写而偏晚的 sourcing_items.created_at
+	type itemRow struct {
+		id        int64
+		createdAt string
+	}
+	var items []itemRow
+	iRows, err := tx.Query(`SELECT id, created_at FROM sourcing_items`)
+	if err != nil {
+		return err
+	}
+	for iRows.Next() {
+		var ir itemRow
+		if err := iRows.Scan(&ir.id, &ir.createdAt); err != nil {
+			_ = iRows.Close()
+			return err
+		}
+		items = append(items, ir)
+	}
+	if err := iRows.Close(); err != nil {
+		return err
+	}
+	if err := iRows.Err(); err != nil {
+		return err
+	}
+
+	loc := chinaLocation()
+	type childTime struct {
+		raw string
+		t   time.Time
+	}
+	earliest := map[int64]childTime{}
+	cRows, err := tx.Query(`
+SELECT item_id, created_at FROM sourcing_item_media WHERE legacy_id IS NOT NULL
+UNION ALL
+SELECT item_id, created_at FROM sourcing_item_links WHERE legacy_id IS NOT NULL`)
+	if err != nil {
+		return err
+	}
+	for cRows.Next() {
+		var itemID int64
+		var raw string
+		if err := cRows.Scan(&itemID, &raw); err != nil {
+			_ = cRows.Close()
+			return err
+		}
+		t, ok := parseFlexTime(raw, loc)
+		if !ok {
+			continue
+		}
+		if cur, exists := earliest[itemID]; !exists || t.Before(cur.t) {
+			earliest[itemID] = childTime{raw: raw, t: t}
+		}
+	}
+	if err := cRows.Close(); err != nil {
+		return err
+	}
+	if err := cRows.Err(); err != nil {
+		return err
+	}
+
+	for _, it := range items {
+		ct, ok := earliest[it.id]
+		if !ok {
+			continue
+		}
+		curT, curOK := parseFlexTime(it.createdAt, loc)
+		if !curOK || ct.t.Before(curT) {
+			if _, err := tx.Exec(`UPDATE sourcing_items SET created_at=? WHERE id=?`, ct.raw, it.id); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

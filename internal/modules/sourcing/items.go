@@ -317,7 +317,7 @@ func (m *Module) getSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sum := ComputeSummary(items, st)
-	m.fillActivitySummary(&sum, items)
+	m.fillActivitySummary(&sum, items, st)
 	core.WriteJSON(w, 200, sum)
 }
 
@@ -811,6 +811,6 @@ func (m *Module) currentSummary() BudgetSummary {
 		return BudgetSummary{}
 	}
 	sum := ComputeSummary(items, st)
-	m.fillActivitySummary(&sum, items)
+	m.fillActivitySummary(&sum, items, st)
 	return sum
 }

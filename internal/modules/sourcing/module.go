@@ -55,6 +55,7 @@ func (m *Module) Routes(r *core.Router) {
 
 	view("GET /api/sourcing/settings", m.getSettings)
 	admin("PATCH /api/sourcing/settings", m.patchSettings)
+	edit("POST /api/sourcing/launch-checkin", m.launchCheckin)
 
 	admin("POST /api/sourcing/import/bundle", m.importBundle)
 	admin("POST /api/sourcing/import/selection", m.importSelection)

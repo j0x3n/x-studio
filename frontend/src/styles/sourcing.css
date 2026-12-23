@@ -167,6 +167,34 @@ a.sc-kpi:hover { border-color: var(--primary); }
 .sc-kpi-val.success { color: var(--success-text); }
 .sc-kpi.warn .sc-kpi-label, .sc-kpi.warn .sc-sub { color: var(--warning-text); }
 .sc-kpi.danger .sc-kpi-label, .sc-kpi.danger .sc-sub { color: var(--danger-text); }
+.sc-kpi-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: auto;
+  flex-wrap: wrap;
+}
+.sc-kpi-link { color: inherit; text-decoration: none; align-self: flex-start; }
+.sc-kpi-link:hover { text-decoration: underline; }
+.sc-kpi-btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--fs-11);
+  border-radius: var(--r-sm);
+  flex-shrink: 0;
+}
+.sc-kpi-btn svg { width: 12px; height: 12px; }
+.sc-checkin-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--divider);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+}
 .sc-quote-feed { display: flex; flex-direction: column; gap: 6px; }
 .sc-quote-row {
   display: flex;

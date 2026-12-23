@@ -387,7 +387,7 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
 	}
 	st, _ := loadSettings(f.c.DB)
 	sum := ComputeSummary(items, st)
-	f.m.fillActivitySummaryAt(&sum, items, now)
+	f.m.fillActivitySummaryAt(&sum, items, st, now)
 
 	if sum.WeekStart != "2026-12-21" || sum.WeekItemsAdded != 2 || sum.WeekTaken != 1 || sum.WeekSupplierQuoted != 6 {
 		t.Fatalf("unexpected week stats: start=%s added=%d taken=%d sq=%d", sum.WeekStart, sum.WeekItemsAdded, sum.WeekTaken, sum.WeekSupplierQuoted)
@@ -405,6 +405,15 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
 		t.Fatalf("unexpected recent quotes: %+v", sum.RecentSupplierQuotes)
 	}
 
+	// 1b. 无 published，仅手动打卡 2026-12-20（早于今天但晚于旧 product 2026-12-03）-> 应采用 manual
+	stManOnly := st
+	stManOnly.LastLaunchDate = "2026-12-20"
+	sumManOnly := ComputeSummary(items, stManOnly)
+	f.m.fillActivitySummaryAt(&sumManOnly, items, stManOnly, now)
+	if sumManOnly.LastListingSource != "manual" || sumManOnly.DaysSinceListing == nil || *sumManOnly.DaysSinceListing != 3 {
+		t.Fatalf("expected manual 3d over product fallback, got src=%s days=%v", sumManOnly.LastListingSource, sumManOnly.DaysSinceListing)
+	}
+
 	// 2. 增加已上架 listing（2026-12-21 -> 距今 2 天），应优先采用 published
 	var pid int64
 	_ = f.c.DB.QueryRow(`SELECT id FROM products LIMIT 1`).Scan(&pid)
@@ -414,8 +423,119 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
 		t.Fatal(err)
 	}
 	sum2 := ComputeSummary(items, st)
-	f.m.fillActivitySummaryAt(&sum2, items, now)
+	f.m.fillActivitySummaryAt(&sum2, items, st, now)
 	if sum2.LastListingSource != "published" || sum2.DaysSinceListing == nil || *sum2.DaysSinceListing != 2 {
 		t.Fatalf("expected published 2d, got src=%s days=%v", sum2.LastListingSource, sum2.DaysSinceListing)
+	}
+
+	// 3. 手动打卡 2026-12-22 晚于 published 2026-12-21 -> 应采用 manual (1 天)
+	stLater := st
+	stLater.LastLaunchDate = "2026-12-22"
+	sum3 := ComputeSummary(items, stLater)
+	f.m.fillActivitySummaryAt(&sum3, items, stLater, now)
+	if sum3.LastListingSource != "manual" || sum3.DaysSinceListing == nil || *sum3.DaysSinceListing != 1 {
+		t.Fatalf("expected manual 1d later than published, got src=%s days=%v", sum3.LastListingSource, sum3.DaysSinceListing)
+	}
+
+	// 4. 手动打卡 2026-12-21 与 published 2026-12-21 同日 -> 同天优先 published (2 天)
+	stSame := st
+	stSame.LastLaunchDate = "2026-12-21"
+	sum4 := ComputeSummary(items, stSame)
+	f.m.fillActivitySummaryAt(&sum4, items, stSame, now)
+	if sum4.LastListingSource != "published" || sum4.DaysSinceListing == nil || *sum4.DaysSinceListing != 2 {
+		t.Fatalf("expected published 2d on same day tie, got src=%s days=%v", sum4.LastListingSource, sum4.DaysSinceListing)
+	}
+}
+
+func TestLaunchCheckinAndMigrateV2Backfill(t *testing.T) {
+	f := boot(t)
+	today := time.Now().In(chinaLocation()).Format("2006-01-02")
+	yesterday := time.Now().In(chinaLocation()).AddDate(0, 0, -1).Format("2006-01-02")
+	tomorrow := time.Now().In(chinaLocation()).AddDate(0, 0, 1).Format("2006-01-02")
+
+	// 普通查看角色（仅 sourcing.view）不可打卡
+	if _, err := f.c.DB.Exec(`INSERT INTO roles(key,name,builtin,scope,perms,created_at) VALUES('sc_viewer','选品只读',0,'all',?,?)`, core.JS([]string{core.SourcingView}), core.Now()); err != nil {
+		t.Fatal(err)
+	}
+	f.addUser(t, "viewer_c", "sc_viewer")
+	f.login(t, "viewer_c")
+	f.req(t, "POST", "/api/sourcing/launch-checkin", nil, 403)
+
+	// 编辑角色可空 body 打卡（默认今天）
+	if _, err := f.c.DB.Exec(`INSERT INTO roles(key,name,builtin,scope,perms,created_at) VALUES('sc_editor','选品编辑',0,'all',?,?)`, core.JS([]string{core.SourcingView, core.SourcingEdit}), core.Now()); err != nil {
+		t.Fatal(err)
+	}
+	f.addUser(t, "editor_c", "sc_editor")
+	f.login(t, "editor_c")
+	resp := f.req(t, "POST", "/api/sourcing/launch-checkin", nil, 200)
+	sumMap := resp["summary"].(map[string]any)
+	if resp["last_launch_date"] != today || sumMap["last_listing_source"] != "manual" || sumMap["days_since_listing"] != float64(0) {
+		t.Fatalf("unexpected checkin resp: %+v", resp)
+	}
+
+	// 指定过去日期成功
+	resp = f.req(t, "POST", "/api/sourcing/launch-checkin", obj{"date": yesterday}, 200)
+	sumMap = resp["summary"].(map[string]any)
+	if resp["last_launch_date"] != yesterday || sumMap["days_since_listing"] != float64(1) {
+		t.Fatalf("unexpected yesterday resp: %+v", resp)
+	}
+
+	// 未来日期 / 非法格式应返回 400
+	f.req(t, "POST", "/api/sourcing/launch-checkin", obj{"date": tomorrow}, 400)
+	f.req(t, "POST", "/api/sourcing/launch-checkin", obj{"date": "2026/12/20"}, 400)
+
+	// admin 可通过 PATCH /api/sourcing/settings 清空 last_launch_date
+	f.login(t, "admin")
+	f.req(t, "PATCH", "/api/sourcing/settings", obj{"last_launch_date": ""}, 200)
+	st, err := loadSettings(f.c.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.LastLaunchDate != "" {
+		t.Fatalf("expected cleared last_launch_date, got %q", st.LastLaunchDate)
+	}
+
+	// 测试 migrateV2 回填：仅回填 legacy_id 非空且早于当前 created_at 的项，非 legacy 媒体不影响正常项
+	resLegacy, err := f.c.DB.Exec(`INSERT INTO sourcing_items(slot, pool, category, cn_name, created_at, updated_at) VALUES('E99','main','耳饰','旧迁移款','2026-12-22T14:27:46+08:00','2026-12-22T14:27:46+08:00')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyItemID, _ := resLegacy.LastInsertId()
+	if _, err := f.c.DB.Exec(`INSERT INTO sourcing_item_media(item_id, legacy_id, kind, label, file, share_name, created_at) VALUES(?, 1, 'prototype', '主图', 'a.webp', 'sn_legacy_1', '2026-12-19T21:53:04+08:00')`, legacyItemID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.c.DB.Exec(`INSERT INTO sourcing_item_links(item_id, legacy_id, label, url, kind, created_at) VALUES(?, 1, '原帖', 'https://example.com', 'source', '2026-12-20T09:00:00+08:00')`, legacyItemID); err != nil {
+		t.Fatal(err)
+	}
+
+	resNormal, err := f.c.DB.Exec(`INSERT INTO sourcing_items(slot, pool, category, cn_name, created_at, updated_at) VALUES('E100','main','耳饰','正常新加款','2026-12-22T10:00:00+08:00','2026-12-22T10:00:00+08:00')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	normalItemID, _ := resNormal.LastInsertId()
+	if _, err := f.c.DB.Exec(`INSERT INTO sourcing_item_media(item_id, legacy_id, kind, label, file, share_name, created_at) VALUES(?, NULL, 'prototype', '主图', 'b.webp', 'sn_normal_1', '2026-12-10T09:00:00+08:00')`, normalItemID); err != nil {
+		t.Fatal(err)
+	}
+
+	tx, err := f.c.DB.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateV2(tx); err != nil {
+		_ = tx.Rollback()
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+
+	var gotLegacy, gotNormal string
+	_ = f.c.DB.QueryRow(`SELECT created_at FROM sourcing_items WHERE id=?`, legacyItemID).Scan(&gotLegacy)
+	_ = f.c.DB.QueryRow(`SELECT created_at FROM sourcing_items WHERE id=?`, normalItemID).Scan(&gotNormal)
+	if gotLegacy != "2026-12-19T21:53:04+08:00" {
+		t.Fatalf("expected legacy created_at backfilled to 2026-12-19T21:53:04+08:00, got %s", gotLegacy)
+	}
+	if gotNormal != "2026-12-22T10:00:00+08:00" {
+		t.Fatalf("expected normal created_at untouched, got %s", gotNormal)
 	}
 }

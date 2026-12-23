@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Copy, ListChecks, RefreshCw, SlidersHorizontal } from 'lucide-react'
+import { CalendarCheck, Copy, ListChecks, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { useAuth } from '../../lib/auth'
 import { useToast, errText } from '../../lib/toast'
 import {
+  checkinLaunch,
   fmtDateTime,
   fmtOptRange,
   getSettings,
   getSummary,
+  localTodayISO,
   type BudgetSummary,
   type SourcingSettingsResp,
 } from '../../lib/sourcing'
@@ -30,6 +32,9 @@ export function SourcingOverview() {
   const [settingsResp, setSettingsResp] = useState<SourcingSettingsResp | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [checkinOpen, setCheckinOpen] = useState(false)
+  const [checkinDate, setCheckinDate] = useState(() => localTodayISO())
+  const [checkingIn, setCheckingIn] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -71,6 +76,27 @@ export function SourcingOverview() {
       toast('已复制商家报价链接', 'ok')
     } catch {
       toast('复制失败，请到选品设置手动复制', 'error')
+    }
+  }
+
+  const today = localTodayISO()
+  const openCheckin = () => {
+    setCheckinDate(localTodayISO())
+    setCheckinOpen(v => !v)
+  }
+  const submitCheckin = async () => {
+    if (!checkinDate) return
+    setCheckingIn(true)
+    try {
+      const res = await checkinLaunch(checkinDate)
+      setSummary(res.summary)
+      setSettingsResp(prev => (prev ? { ...prev, settings: res.settings } : prev))
+      setCheckinOpen(false)
+      toast(`已记录最近上新日期 ${res.last_launch_date}`, 'ok')
+    } catch (e) {
+      toast(errText(e), 'error')
+    } finally {
+      setCheckingIn(false)
     }
   }
 
@@ -145,22 +171,34 @@ export function SourcingOverview() {
                 </div>
 
                 <div className="sc-kpi-grid">
-                  <Link to="/products" className={'sc-kpi' + (listingTone ? ` ${listingTone}` : '')}>
+                  <div className={'sc-kpi' + (listingTone ? ` ${listingTone}` : '')}>
                     <div className="sc-kpi-head">
                       <span className="sc-kpi-label">距上次上新</span>
                       {listingBadge && <Pill kind={listingBadge.kind} dot={false}>{listingBadge.label}</Pill>}
                     </div>
-                    <span className={'sc-kpi-val' + (listingTone === 'danger' ? ' danger' : listingTone === 'warn' ? ' warn' : listingTone === 'ok' ? ' success' : '')}>
+                    <Link
+                      to="/products"
+                      className={'sc-kpi-val sc-kpi-link' + (listingTone === 'danger' ? ' danger' : listingTone === 'warn' ? ' warn' : listingTone === 'ok' ? ' success' : '')}
+                    >
                       {formatDaysAgo(listingDays)}
-                    </span>
-                    <span className="sc-sub">
-                      {summary.last_listing_at
-                        ? summary.last_listing_source === 'published'
-                          ? `上次上架 ${shortDate(summary.last_listing_at)}`
-                          : `最近建款 ${shortDate(summary.last_listing_at)} · 尚无已上架`
-                        : '商品库暂无记录'}
-                    </span>
-                  </Link>
+                    </Link>
+                    <div className="sc-kpi-foot">
+                      <span className="sc-sub">
+                        {summary.last_listing_at
+                          ? summary.last_listing_source === 'published'
+                            ? `上次上架 ${shortDate(summary.last_listing_at)}`
+                            : summary.last_listing_source === 'manual'
+                              ? `手动记录 ${shortDate(summary.last_listing_at)}`
+                              : `最近建款 ${shortDate(summary.last_listing_at)} · 尚无上架`
+                          : '暂无上新记录'}
+                      </span>
+                      {can('sourcing.edit') && (
+                        <button type="button" className="btn btn-secondary sc-kpi-btn" onClick={openCheckin}>
+                          <CalendarCheck />记一次上新
+                        </button>
+                      )}
+                    </div>
+                  </div>
 
                   <Link to="/sourcing/items?pool=active&sort=updated_desc" className={'sc-kpi' + (sourcingTone ? ` ${sourcingTone}` : '')}>
                     <div className="sc-kpi-head">
@@ -201,6 +239,26 @@ export function SourcingOverview() {
                     </span>
                   </Link>
                 </div>
+
+                {checkinOpen && (
+                  <div className="sc-checkin-bar">
+                    <span className="sc-sub" style={{ color: 'var(--text-2)', fontWeight: 500 }}>记录最近一次上新日期</span>
+                    <input
+                      type="date"
+                      className="input"
+                      max={today}
+                      value={checkinDate}
+                      onChange={e => setCheckinDate(e.target.value)}
+                      style={{ width: 152, flex: '0 0 auto' }}
+                    />
+                    <button type="button" className="btn btn-primary btn-sm" disabled={checkingIn || !checkinDate} onClick={submitCheckin}>
+                      {checkingIn ? '保存中…' : '确认记录'}
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCheckinOpen(false)}>
+                      取消
+                    </button>
+                  </div>
+                )}
               </section>
 
               <section className="sc-card">

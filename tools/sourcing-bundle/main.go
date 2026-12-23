@@ -181,6 +181,7 @@ func buildBundle(dbPath, uploadsDir, yamlPath, outPath string, workers int) (sou
 	if err != nil {
 		return sourcing.BundleManifest{}, err
 	}
+	inferLegacyCreatedAt(items, mediaRows, links, notes, settings.UpdatedAt)
 
 	if workers < 1 {
 		workers = 1
@@ -499,4 +500,82 @@ func readOldMediaRows(db *sql.DB) ([]rawMediaRow, error) {
 		out = append(out, rm)
 	}
 	return out, rows.Err()
+}
+
+func parseBundleTime(raw string) (time.Time, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return time.Time{}, false
+	}
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		loc = time.Local
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02 15:04:05"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.In(loc), true
+		}
+	}
+	if t, err := time.ParseInLocation("2006-01-02", s, loc); err == nil {
+		return t, true
+	}
+	return time.Time{}, false
+}
+
+func earlierTime(a, b string) string {
+	ta, okA := parseBundleTime(a)
+	tb, okB := parseBundleTime(b)
+	switch {
+	case okA && okB:
+		if ta.Before(tb) {
+			return strings.TrimSpace(a)
+		}
+		return strings.TrimSpace(b)
+	case okA:
+		return strings.TrimSpace(a)
+	case okB:
+		return strings.TrimSpace(b)
+	default:
+		return ""
+	}
+}
+
+// inferLegacyCreatedAt 从旧库 media/links/notes 最早创建时间推断款式真实入库时间，避免被 updated_at 覆写。
+func inferLegacyCreatedAt(items []sourcing.Item, mediaRows []rawMediaRow, links []sourcing.BundleLink, notes []sourcing.BundleNote, settingsUpdatedAt string) {
+	earliestBySlot := map[string]string{}
+	record := func(slot, raw string) {
+		if slot == "" || strings.TrimSpace(raw) == "" {
+			return
+		}
+		if prev, ok := earliestBySlot[slot]; !ok {
+			if _, valid := parseBundleTime(raw); valid {
+				earliestBySlot[slot] = strings.TrimSpace(raw)
+			}
+		} else {
+			if picked := earlierTime(prev, raw); picked != "" {
+				earliestBySlot[slot] = picked
+			}
+		}
+	}
+	for _, m := range mediaRows {
+		record(m.slot, m.createdAt)
+	}
+	for _, l := range links {
+		record(l.Slot, l.CreatedAt)
+	}
+	for _, n := range notes {
+		record(n.Slot, n.CreatedAt)
+	}
+	for i := range items {
+		slot := items[i].Slot
+		var picked string
+		if child, ok := earliestBySlot[slot]; ok {
+			picked = earlierTime(child, items[i].UpdatedAt)
+		} else {
+			picked = earlierTime(settingsUpdatedAt, items[i].UpdatedAt)
+		}
+		if picked != "" {
+			items[i].CreatedAt = picked
+		}
+	}
 }

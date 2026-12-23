@@ -8,6 +8,7 @@ type Settings struct {
 	ID              int                `json:"id"`
 	Title           string             `json:"title"`
 	LaunchDate      string             `json:"launch_date"`
+	LastLaunchDate  string             `json:"last_launch_date"`
 	BudgetCapCNY    float64            `json:"budget_cap_cny"`
 	PkgBudgetCNY    float64            `json:"pkg_budget_cny"`
 	ReserveNote     string             `json:"reserve_note"`

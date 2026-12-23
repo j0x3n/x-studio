@@ -311,11 +311,16 @@ func computeActivity(sum *BudgetSummary, items []Item, now time.Time, loc *time.
 	}
 }
 
-func (m *Module) fillActivitySummary(sum *BudgetSummary, items []Item) {
-	m.fillActivitySummaryAt(sum, items, time.Now())
+func dateOnly(t time.Time, loc *time.Location) time.Time {
+	y, m, d := t.In(loc).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, loc)
 }
 
-func (m *Module) fillActivitySummaryAt(sum *BudgetSummary, items []Item, now time.Time) {
+func (m *Module) fillActivitySummary(sum *BudgetSummary, items []Item, st Settings) {
+	m.fillActivitySummaryAt(sum, items, st, time.Now())
+}
+
+func (m *Module) fillActivitySummaryAt(sum *BudgetSummary, items []Item, st Settings, now time.Time) {
 	loc := chinaLocation()
 	computeActivity(sum, items, now, loc)
 
@@ -356,26 +361,41 @@ func (m *Module) fillActivitySummaryAt(sum *BudgetSummary, items []Item, now tim
 		sum.DaysSinceSourcing = &d
 	}
 
-	// 只读查询商品库上新节奏（优先 listings WHERE status='published'，无则回退 products 最新 created_at）
+	// 只读查询商品库上新节奏（优先 listings WHERE status='published' 与手动打卡取较晚者，同天优先 published；均无则回退 products 最新 created_at）
 	var pubRaw string
+	var pubTime time.Time
+	var hasPub bool
 	if err := m.DB.QueryRow(`SELECT COALESCE(MAX(updated_at), '') FROM listings WHERE status='published'`).Scan(&pubRaw); err == nil && pubRaw != "" {
-		if t, ok := parseFlexTime(pubRaw, loc); ok {
-			sum.LastListingAt = t.Format(time.RFC3339)
-			sum.LastListingSource = "published"
-			d := daysBetween(t, now, loc)
-			sum.DaysSinceListing = &d
-		}
+		pubTime, hasPub = parseFlexTime(pubRaw, loc)
 	}
-	if sum.LastListingAt == "" {
+	manTime, hasMan := parseFlexTime(st.LastLaunchDate, loc)
+
+	var chosen time.Time
+	var src string
+	switch {
+	case hasPub && hasMan:
+		if dateOnly(manTime, loc).After(dateOnly(pubTime, loc)) {
+			chosen, src = manTime, "manual"
+		} else {
+			chosen, src = pubTime, "published"
+		}
+	case hasPub:
+		chosen, src = pubTime, "published"
+	case hasMan:
+		chosen, src = manTime, "manual"
+	default:
 		var prodRaw string
 		if err := m.DB.QueryRow(`SELECT COALESCE(MAX(created_at), '') FROM products`).Scan(&prodRaw); err == nil && prodRaw != "" {
 			if t, ok := parseFlexTime(prodRaw, loc); ok {
-				sum.LastListingAt = t.Format(time.RFC3339)
-				sum.LastListingSource = "product"
-				d := daysBetween(t, now, loc)
-				sum.DaysSinceListing = &d
+				chosen, src = t, "product"
 			}
 		}
+	}
+	if src != "" {
+		sum.LastListingAt = chosen.Format(time.RFC3339)
+		sum.LastListingSource = src
+		d := daysBetween(chosen, now, loc)
+		sum.DaysSinceListing = &d
 	}
 	if rows, err := m.DB.Query(`SELECT created_at FROM products`); err == nil {
 		for rows.Next() {
