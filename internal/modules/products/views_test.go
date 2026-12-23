@@ -39,7 +39,14 @@ func TestViewsSeedAndPatch(t *testing.T) {
 	view["required"] = []string{"strand"}
 	f.req(t, "PATCH", path, core.Object{"views": []core.Object{view}}, 400)
 	items := f.req(t, "GET", "/api/categories", nil, 200)["items"].([]any)
-	if len(items[0].(map[string]any)["views"].([]any)) != 1 {
+	found := false
+	for _, item := range items {
+		c := item.(map[string]any)
+		if c["key"] == "pearl" && len(c["views"].([]any)) == 1 {
+			found = true
+		}
+	}
+	if !found {
 		t.Fatal(items)
 	}
 }

@@ -50,6 +50,9 @@ func (module *Module) writeReference(propID int64, data []byte) (Ref, error) {
 	if err != nil {
 		return Ref{}, err
 	}
+	return module.writeReferenceFile(propID, data, ext, width, height)
+}
+func (module *Module) writeReferenceFile(propID int64, data []byte, ext string, width, height int) (Ref, error) {
 	root, err := module.fileRoot()
 	if err != nil {
 		return Ref{}, err
@@ -103,6 +106,10 @@ func (module *Module) upload(writer http.ResponseWriter, request *http.Request) 
 		core.Fail(writer, 409, "道具已归档")
 		return
 	}
+	if prop.Model != nil {
+		core.Fail(writer, 409, "模型参考图由当前模型生成，请编辑模型")
+		return
+	}
 	request.Body = http.MaxBytesReader(writer, request.Body, maxReferenceBytes+(1<<20))
 	if err := request.ParseMultipartForm(1 << 20); err != nil {
 		core.Fail(writer, 413, "参考图不能超过 20 MB，或上传格式不正确")
@@ -153,6 +160,10 @@ func (module *Module) upload(writer http.ResponseWriter, request *http.Request) 
 		return
 	}
 	defer tx.Rollback()
+	if err = checkLegacyPropRefs(request.Context(), tx, prop.ID); err != nil {
+		fail(writer, err)
+		return
+	}
 	result, err := tx.ExecContext(request.Context(), "INSERT INTO prop_refs(prop_id,view,source,status,file,width,height,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)", prop.ID, view, "upload", "candidate", ref.File, ref.Width, ref.Height, core.CurrentUser(request).ID, core.Now())
 	if err == nil {
 		ref.ID, err = result.LastInsertId()

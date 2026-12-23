@@ -17,8 +17,9 @@ import (
 )
 
 type Layout struct {
-	Size     string          `json:"size"`
-	Elements []LayoutElement `json:"elements"`
+	Size       string          `json:"size"`
+	Elements   []LayoutElement `json:"elements"`
+	ModelScene *ModelScene     `json:"model_scene,omitempty"`
 }
 type LayoutElement struct {
 	ID       string     `json:"id"`
@@ -161,7 +162,7 @@ func normalizeLayout(layout *Layout) error {
 			return err
 		}
 	}
-	return nil
+	return normalizeModelScene(layout)
 }
 func validBox(box [4]float64) error {
 	for _, value := range box {
@@ -203,7 +204,7 @@ func layoutsDiffer(current Layout, snapshot string) bool {
 	if json.Unmarshal([]byte(snapshot), &saved) != nil {
 		return true
 	}
-	return canonicalLayout(current) != canonicalLayout(saved)
+	return modelLayoutKey(current) != modelLayoutKey(saved)
 }
 func layoutRegions(layout Layout) []region {
 	out := make([]region, 0, len(layout.Elements))

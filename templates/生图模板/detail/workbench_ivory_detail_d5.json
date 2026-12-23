@@ -1,0 +1,27 @@
+{
+  "key": "workbench_ivory_detail_d5",
+  "name": "商品参数",
+  "kind": "detail",
+  "slot": "d5",
+  "categories": [
+    "pearl"
+  ],
+  "purpose": "无道具的暖白哑光台面，参数文字为主",
+  "prompt": "Make the supplied parameter rows the clear visual focus of this vertical page. Give them a stable, orderly type hierarchy, well-spaced and easy to scan. Place one small matching pair in its actual reference color directly on the uninterrupted matte warm-white tabletop, high and to the right or along one side, as a secondary visual anchor. Keep both pearls and their original visible hardware recognizable as earrings at 360px phone width. Do not center a large jewelry photograph or reproduce the opening page's diagonal arrangement. Use no dish, tray, plinth, raised pad or other prop. Show only the supplied category, diameter range and color labels. No ruler, scale, measured proof, weight, fabricated individual size choices or additional figures.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "redraw",
+  "gen_size": "1024x1536",
+  "export": [
+    {
+      "name": "750",
+      "w": 750,
+      "h": 0
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 4,
+  "enabled": true
+}

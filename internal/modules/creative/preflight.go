@@ -41,11 +41,41 @@ func (a *Module) configuredModel(ctx context.Context, product core.Product, t Te
 	return models[t.Wear.Slot], nil
 }
 
-func (a *Module) preflight(ctx context.Context, product core.Product, items []Item) ([]Missing, error) {
+func (a *Module) preflight(ctx context.Context, product core.Product, items []Item, options ...Params) ([]Missing, error) {
+	params := Params{}
+	if len(options) > 0 {
+		params = options[0]
+	}
+	workbench := params.SelectedTemplates != nil
+	usable := map[int64]bool{}
 	missing := []Missing{}
 	for index := range items {
 		item := &items[index]
-		_, photoErr := a.selectedItemPhotos(product, *item)
+		var photos []core.Photo
+		var photoErr error
+		if item.Error != "" {
+			photoErr = problem(409, item.Error)
+		} else if item.TemplateKey == packagingTemplate {
+			_, item.SourceAssetIDs, photoErr = a.packagingImages(ctx, product, *item, false)
+		} else {
+			photos, photoErr = a.generationPhotos(product, *item, params)
+		}
+		if workbench && item.TemplateKey != packagingTemplate {
+			item.SourceAssetIDs = []int64{}
+			for _, ph := range photos {
+				ok, checked := usable[ph.ID]
+				if !checked {
+					_, err := a.sourceImage(ph)
+					ok = err == nil
+					usable[ph.ID] = ok
+				}
+				if !ok {
+					photoErr = problem(409, "商品原图不可用，请重新上传")
+					continue
+				}
+				item.SourceAssetIDs = append(item.SourceAssetIDs, ph.ID)
+			}
+		}
 		reasons := []string{}
 		checks := []error{photoErr}
 		if item.TemplateKey == "detail_variants" {
@@ -107,6 +137,11 @@ func (a *Module) preflightItem(w http.ResponseWriter, r *http.Request, item Item
 		fail(w, err)
 		return false
 	}
+	if item.TemplateKey == packagingTemplate && !core.CurrentUser(r).Has(core.ProductView) {
+		core.Fail(w, 403, "当前账号无法使用包装道具")
+		return false
+	}
+	item.Error = "" // Ignore errors from a previous attempt and check the frozen inputs again.
 	missing, err := a.preflight(r.Context(), product, []Item{item})
 	if err != nil {
 		fail(w, err)

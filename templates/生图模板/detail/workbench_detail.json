@@ -1,0 +1,26 @@
+{
+  "key": "workbench_detail",
+  "name": "商品细节",
+  "kind": "detail",
+  "slot": "d3",
+  "categories": [],
+  "purpose": "展示原图中可见的商品细节",
+  "prompt": "Show the exact product faithfully using the supplied references. Do not invent details, claims or text.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "photo",
+  "product_box": null,
+  "gen_size": "1024x1536",
+  "export": [
+    {
+      "name": "default",
+      "w": 750,
+      "h": 0
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 1,
+  "enabled": true
+}

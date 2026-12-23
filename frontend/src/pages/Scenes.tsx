@@ -37,7 +37,9 @@ export function Scenes() {
   const openId = Number(sp.get('scene')) || 0
   useEffect(() => {
     if (!openId) return
-    sceneApi.get(openId).then(setEditing).catch(e => toast(errText(e), 'error'))
+    let current = true
+    sceneApi.get(openId).then(s => { if (current) setEditing(s) }).catch(e => { if (current) toast(errText(e), 'error') })
+    return () => { current = false }
   }, [openId, toast])
   const open = (s: Scene | 'new') => { setEditing(s); if (s !== 'new') setSp({ scene: String(s.id) }, { replace: true }) }
   const close = () => { setEditing(null); setSp({}, { replace: true }) }
@@ -99,9 +101,16 @@ function SceneDrawer({ scene, defaultShop, onClose, onSaved, onDeleted }: { scen
   const shops = (me?.shops || []).filter(s => !s.archived)
   const editable = can('creative.template')
   const [v, setV] = useState<SceneInput>(scene ? pick(scene) : { ...EMPTY, shop_id: defaultShop })
-  const [props, setProps] = useState<Prop[]>([])
-  useEffect(() => { propApi.list().then(setProps).catch(() => setProps([])) }, [])
-  const usableProps = props.filter(p => !v.shop_id || !p.shop_id || p.shop_id === v.shop_id)
+  const [props, setProps] = useState<Prop[] | null>(null)
+  const [propsError, setPropsError] = useState('')
+  const [propsRetry, setPropsRetry] = useState(0)
+  useEffect(() => {
+    let current = true
+    setPropsError(''); setProps(null)
+    propApi.list().then(items => { if (current) setProps(items) }).catch(e => { if (current) setPropsError(errText(e)) })
+    return () => { current = false }
+  }, [propsRetry])
+  const usableProps = (props || []).filter(p => !v.shop_id || !p.shop_id || p.shop_id === v.shop_id)
   const [busy, setBusy] = useState(false)
   const set = (patch: Partial<SceneInput>) => setV(old => ({ ...old, ...patch }))
   const save = async () => {
@@ -109,7 +118,7 @@ function SceneDrawer({ scene, defaultShop, onClose, onSaved, onDeleted }: { scen
     try {
       const body = { ...bare(v), name: v.name.trim() }
       const s = scene ? await sceneApi.patch(scene.id, body) : await sceneApi.create(body)
-      toast(scene ? '场景已保存' : '场景已建好，可以接着传参考图', 'ok'); onSaved(s)
+      setV(pick(s)); toast(scene ? '场景已保存' : '场景已创建', 'ok'); onSaved(s)
     } catch (e) { toast(errText(e), 'error') } finally { setBusy(false) }
   }
   const reload = () => scene && sceneApi.get(scene.id).then(onSaved).catch(e => toast(errText(e), 'error'))
@@ -126,16 +135,17 @@ function SceneDrawer({ scene, defaultShop, onClose, onSaved, onDeleted }: { scen
   }
   const dirty = !scene || JSON.stringify(bare(pick(scene))) !== JSON.stringify(bare(v))
   const layout = v.layout || EMPTY.layout!
+  const missingModels = layout.model_scene && !layout.model_scene.instances.length
   const names = layout.elements.map(e => e.label).filter(Boolean)
   const toggleCat = (key: string) => set({ categories: v.categories.includes(key) ? v.categories.filter(k => k !== key) : [...v.categories, key] })
   const ro = !editable
 
-  return <Drawer title={scene ? <span className="inline"><Mountain size={16} />{scene.name}{scene.builtin_key && <span className="t4 fs-12">内置</span>}</span> : '新建场景'} width={780} onClose={onClose} foot={<>
+  return <Drawer title={scene ? <span className="model-drawer-title"><Mountain size={16} /><span className="ellipsis">{scene.name}</span>{scene.builtin_key && <span className="t4 fs-12">内置</span>}</span> : '新建场景'} width={780} onClose={() => { if (!busy) onClose() }} foot={<>
     {scene && editable && !scene.is_default && <button className="btn btn-ghost" disabled={busy} onClick={archive}>{scene.archived ? <ArchiveRestore /> : <Archive />}{scene.archived ? '恢复使用' : '归档'}</button>}
     {scene && editable && scene.archived && <button className="btn btn-danger" disabled={busy} onClick={remove}><Trash2 />永久删除</button>}
     <span className="grow" />
-    <button className="btn btn-secondary" onClick={onClose}>{dirty && editable ? '取消' : '关闭'}</button>
-    {editable && <button className="btn btn-primary" disabled={busy || !v.name.trim() || (!v.still.trim() && !v.wear.trim()) || !dirty} onClick={save}>{busy ? '保存中…' : scene ? '保存' : '建好，下一步传参考图'}</button>}
+    <button className="btn btn-secondary" disabled={busy} onClick={onClose}>{dirty && editable ? '取消' : '关闭'}</button>
+    {editable && <button className="btn btn-primary" disabled={busy || !v.name.trim() || (!v.still.trim() && !v.wear.trim()) || !dirty || missingModels} title={missingModels ? '请添加三维道具' : undefined} onClick={save}>{busy ? '保存中…' : scene ? '保存' : '创建场景'}</button>}
   </>}>
     <div className="stack">
       <div className="form-row">
@@ -153,12 +163,12 @@ function SceneDrawer({ scene, defaultShop, onClose, onSaved, onDeleted }: { scen
         <Field label="光线和色调"><textarea className="textarea" rows={2} maxLength={600} disabled={ro} value={v.light} onChange={e => set({ light: e.target.value })} placeholder="如：左上方柔和窗光，冷灰暗调，低饱和" /></Field>
         <Field label="道具（文字，可空）" hint="道具库里有的道具，在下面布局里放道具框更准"><textarea className="textarea" rows={2} maxLength={600} disabled={ro} value={v.props} onChange={e => set({ props: e.target.value })} placeholder="如：一小枝干花放在画面边缘，不抢主体" /></Field>
       </div>
-      <div className="form-section-title">机位和布局<span className="t3 fs-12" style={{ fontWeight: 400 }}>　定场图按布局摆道具，商品框留空，出图时把商品放进去</span></div>
-      <div className="form-row">
+      <div className="form-section-title">机位和布局</div>
+      {!layout.model_scene && <div className="form-row">
         <Field label="机位"><select className="input" disabled={ro} value={v.camera || ''} onChange={e => set({ camera: e.target.value as Camera })}>{Object.entries(CAMERAS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Field>
         <span />
-      </div>
-      <SceneLayout layout={layout} onChange={l => set({ layout: l })} props={usableProps} disabled={ro} />
+      </div>}
+      <SceneLayout layout={layout} onChange={l => set({ layout: l })} props={usableProps} shopId={v.shop_id || null} propsLoading={!props && !propsError} propsError={propsError} onRetryProps={() => setPropsRetry(n => n + 1)} disabled={ro || busy} previewAllowed={editable} />
       <Field label="摆放说明" hint="输入 @ 引用布局里的框，说清楚谁压着谁、朝哪个方向"><BriefInput value={v.brief || ''} onChange={brief => set({ brief })} names={names} disabled={ro} /></Field>
       {scene && <PlateSection scene={scene} dirty={dirty} editable={editable && !scene.archived} onChange={onSaved} />}
       <Field label="说明（给同事看的，不进提示词）"><input className="input" maxLength={300} disabled={ro} value={v.note} onChange={e => set({ note: e.target.value })} placeholder="如：秋冬系列用；珍珠项链配这个最好看" /></Field>

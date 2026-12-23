@@ -243,7 +243,16 @@ func (a *Module) scanJobs() error {
 }
 
 func (a *Module) applyJob(j jobRow) error {
+	if j.TargetType == "creative_recommendation" {
+		var listingID int64
+		if err := a.DB.QueryRow("SELECT listing_id FROM creative_recommendations WHERE id=?", j.TargetID).Scan(&listingID); err == nil {
+			j.TargetType, j.TargetID = "listing", listingID
+		}
+	}
 	link := a.objectPath(j.TargetType, j.TargetID)
+	if j.TargetType == "prop_model" {
+		link = "/props?model_draft=" + strconv.FormatInt(j.TargetID, 10)
+	}
 	var notes []note
 	if j.UserID > 0 && a.canNotify(j.UserID, j.TargetType, j.TargetID) && j.Status == "failed" {
 		notes = append(notes, note{UserID: j.UserID, Type: "job_failed", Title: "后台任务失败", Body: j.Message, Link: link, TargetType: j.TargetType, TargetID: j.TargetID})
@@ -386,6 +395,14 @@ func (a *Module) canNotify(uid int64, typ string, id int64) bool {
 	}
 	if typ == "user" {
 		return uid == id
+	}
+	if typ == "prop_model" {
+		var owner int64
+		var shop sql.NullInt64
+		if a.DB.QueryRow("SELECT created_by,shop_id FROM prop_model_drafts WHERE id=?", id).Scan(&owner, &shop) != nil {
+			return false
+		}
+		return owner == uid && u.Role.Scope != "shares" && u.Has(core.CreativeTemplate) && (!shop.Valid || a.CanShop(u, shop.Int64))
 	}
 	if !a.targetExists(typ, id) {
 		return u.Role.Key == "admin"

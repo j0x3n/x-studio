@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Sparkles, Download, Plus, Trash2, ExternalLink, Package, Pencil, CopyPlus } from 'lucide-react'
+import { Download, Plus, Trash2, ExternalLink, Package, Pencil, CopyPlus } from 'lucide-react'
 import { api, qs, type Page } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useToast, errText } from '../lib/toast'
@@ -10,14 +10,12 @@ import { ProductStock, RelatedArticles } from '../components/ProductExtras'
 import { Topbar, Pill, Loading, Empty, Tabs } from '../components/ui'
 import { fmtAgo, money, productStatus, pipelineStatus, listingStatus } from '../lib/format'
 import { shopLabel } from '../lib/shops'
-import { ProductSteps } from '../components/ProductSteps'
+import { GuidedWorkbench } from '../components/GuidedWorkbench'
 import { useCategories, missingAttrs, emptyValue, attrText } from '../lib/categories'
 import { AttrFields } from '../components/AttrFields'
 import { useLightbox } from '../components/Lightbox'
-import { CreativeTab } from '../components/CreativeTab'
 import { ProductViews } from '../components/ProductViews'
 import { ProductPlan } from '../components/ProductPlan'
-import { ProductTitles } from '../components/ProductTitles'
 import { viewsApi } from '../lib/views'
 
 type Detail = { product: Product; assets: Asset[] }
@@ -32,8 +30,8 @@ export function ProductDetail() {
   const { me, can } = useAuth()
   const toast = useToast()
   const [d, setD] = useState<Detail | null>(null)
+  const [loadError, setLoadError] = useState('')
   const [tab, setTab] = useState<TabKey>('assets')
-  const [titleUpload, setTitleUpload] = useState(0)
   const [tasks, setTasks] = useState<Task[] | null>(null)
   const canTasks = can('task.view')
   // 挂在这款商品上的任务（后端只按 product 对象查；店铺版本上的任务 target 也指向这款商品时一并显示）
@@ -45,10 +43,10 @@ export function ProductDetail() {
   useEffect(() => { loadTasks() }, [loadTasks])
   // 助手建了任务后刷新计数
   useEffect(() => { window.addEventListener('xs:tasks-changed', loadTasks); return () => window.removeEventListener('xs:tasks-changed', loadTasks) }, [loadTasks])
-  const load = useCallback(() => api<Detail>(`/api/products/${id}`).then(setD).catch(e => { toast(errText(e), 'error'); nav('/products') }), [id, nav, toast])
+  const load = useCallback(() => api<Detail>(`/api/products/${id}`).then(value => { setD(value); setLoadError('') }).catch(e => { setLoadError(errText(e)) }), [id])
   useEffect(() => { load() }, [load])
   useEffect(() => { setTab('assets') }, [id]) // 「基于此商品新建」跳到新款时回到底图
-  if (!d) return <><Topbar crumbs={['商品', '…']} /><Loading /></>
+  if (!d) return <><Topbar crumbs={['商品', '…']} />{loadError ? <div className="status-note">商品加载失败：{loadError} <button className="btn btn-secondary btn-sm" onClick={load}>重试</button></div> : <Loading />}</>
   const p = d.product
   const ps = productStatus[p.status]
   const photos = d.assets.filter(a => a.kind === 'photo')
@@ -72,55 +70,29 @@ export function ProductDetail() {
     try { await api(`/api/products/${p.id}/listings`, { body: { shop_id: shopId } }); load() } catch (e) { toast(errText(e), 'error') }
   }
 
-  return (
-    <>
-      <Topbar crumbs={[<a onClick={() => nav('/products')} className="link">商品库</a>]} title={<span className="inline">{p.name}<Pill kind={ps?.pill || 'pill-neutral'}>{ps?.label}</Pill></span>} sub={<><span className="mono">#{p.id}</span>{p.category && <><span className="sep" />{p.category.name}</>}<span className="sep" />{photos.length} 个照片和视频<span className="sep" />{p.listings.length} 个店铺版本<span className="sep" />更新于 {fmtAgo(p.updated_at)}{p.based_on && <><span className="sep" />基于 <a className="link" onClick={() => nav(`/products/${p.based_on!.id}`)}>{p.based_on.name}</a></>}</>}>
-        {can('product.edit') && (
-          <select className="input" style={{ width: 120 }} value={p.status} onChange={e => setStatus(e.target.value)}>
-            {Object.entries(productStatus).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-          </select>
-        )}
-        {can('product.edit') && <button className="btn btn-secondary" onClick={duplicate} title="同款换色、换尺寸时用：复制品类、属性和出图方案"><CopyPlus />基于此商品新建</button>}
-        {(can('product.delete_any') || (can('product.delete_own') && p.created_by === me?.user.id)) &&
-          <button className="btn btn-secondary" onClick={remove}><Trash2 />删除</button>}
-      </Topbar>
-      <div className="scroll"><main className="content">
-        <ProductSteps product={p} photos={photos} onTab={setTab} />
-        <Tabs value={tab} onChange={setTab} items={[
-          { key: 'assets', label: '底图和照片', count: photos.length },
-          ...(me?.role.scope !== 'shares' ? [{ key: 'plan' as const, label: '出图方案' }] : []),
-          ...(can('creative.run') && me?.role.scope !== 'shares' ? [{ key: 'creative' as const, label: 'AI 出图' }] : []),
-          { key: 'listings', label: '店铺版本', count: p.listings.length },
-          { key: 'info', label: '基础信息' },
-          ...(can('inventory.view') ? [{ key: 'stock' as const, label: '库存' }] : []),
-          ...(canTasks ? [{ key: 'tasks' as const, label: '任务', count: tasks?.filter(t => t.status !== 'done' && t.status !== 'canceled').length }] : [])
-        ]} />
-        <ProductTitles key={p.id} product={p} visible={tab === 'assets'} uploadToken={titleUpload} onChange={load} />
-        {tab === 'assets' && <ProductViews product={p} videos={photos.filter(a => a.media === 'video')} onChange={load} onUploaded={async () => { await load(); setTitleUpload(n => n + 1) }} />}
-        {tab === 'plan' && <ProductPlan product={p} />}
-        {tab === 'listings' && (
-          <div className="stack">
-            {p.listings.length === 0 && <section className="panel"><Empty title="还没有店铺版本" desc="加一个店铺版本，才能写文案和出图。" /></section>}
-            {p.listings.map(l => <ListingCard key={l.id} listing={l} shopName={myShops.find(s => s.id === l.shop_id)?.name || `店铺 ${l.shop_id}`} onChange={load} />)}
-            {can('product.edit') && missingShops.length > 0 && (
-              <div className="toolbar">{missingShops.map(s => (
-                <button key={s.id} className="btn btn-secondary" onClick={() => addListing(s.id)}><Plus />加到{s.name}<span className="t4">{shopLabel(s)}</span></button>
-              ))}</div>
-            )}
-          </div>
-        )}
-        {tab === 'creative' && <CreativeTab product={p} videos={photos.filter(a => a.media === 'video')} />}
-        {tab === 'info' && <InfoTab product={p} onChange={load} />}
-        {tab === 'stock' && <ProductStock product={p} />}
-        {tab === 'tasks' && <TasksTab product={p} tasks={tasks} onChange={loadTasks} />}
-      </main></div>
-    </>
-  )
+  return <>
+    <Topbar crumbs={[<a onClick={() => nav('/products')} className="link">商品库</a>]} title={<span className="inline">{p.name}<Pill kind={ps?.pill || 'pill-neutral'}>{ps?.label}</Pill></span>} sub={<><span className="mono">#{p.id}</span><span className="sep" />{photos.length} 张素材<span className="sep" />更新于 {fmtAgo(p.updated_at)}</>}>
+      {can('product.edit') && <button className="btn btn-secondary" onClick={duplicate}><CopyPlus />基于此商品新建</button>}
+      {(can('product.delete_any') || (can('product.delete_own') && p.created_by === me?.user.id)) && <button className="btn btn-secondary" onClick={remove}><Trash2 />删除</button>}
+    </Topbar>
+    <div className="scroll"><main className="content"><GuidedWorkbench key={p.id} product={p} assets={d.assets} onChange={load} more={<div className="stack">
+      <Tabs value={tab} onChange={setTab} items={[
+        { key: 'assets', label: '高级底图' }, { key: 'plan', label: '方案管理' }, { key: 'listings', label: '店铺版本' }, { key: 'info', label: '基础信息' },
+        ...(can('inventory.view') ? [{ key: 'stock' as const, label: '库存' }] : []), ...(canTasks ? [{ key: 'tasks' as const, label: '任务' }] : [])
+      ]} />
+      {tab === 'assets' && <ProductViews product={p} videos={photos.filter(a => a.media === 'video')} onChange={load} skipAutoClassify onUploaded={() => { api(`/api/products/${p.id}/recognition`, { body: {} }).then(() => window.dispatchEvent(new Event('xs:recognition-changed'))).catch(e => toast(`识别任务提交失败：${errText(e)}`, 'error')) }} />}
+      {tab === 'plan' && <ProductPlan product={p} />}
+      {tab === 'listings' && <div className="stack">{p.listings.map(l => <ListingCard key={l.id} listing={l} shopName={myShops.find(s => s.id === l.shop_id)?.name || `店铺 ${l.shop_id}`} onChange={load} />)}{can('product.edit') && missingShops.map(s => <button key={s.id} className="btn btn-secondary" onClick={() => addListing(s.id)}><Plus />添加{s.name}<span className="t4">{shopLabel(s)}</span></button>)}</div>}
+      {tab === 'info' && <InfoTab product={p} onChange={load} />}
+      {tab === 'stock' && <ProductStock product={p} />}
+      {tab === 'tasks' && <TasksTab product={p} tasks={tasks} onChange={loadTasks} />}
+      {can('product.edit') && <label className="inline">商品状态 <select className="input" value={p.status} onChange={e => setStatus(e.target.value)}>{Object.entries(productStatus).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>}
+    </div>} /></main></div>
+  </>
 }
 
 function ListingCard({ listing, shopName, onChange }: { listing: Listing; shopName: string; onChange: () => void }) {
   const { can } = useAuth()
-  const toast = useToast()
   const lightbox = useLightbox()
   const [d, setD] = useState<ListingDetail | null>(null)
   const load = useCallback(() => api<ListingDetail>(`/api/listings/${listing.id}`).then(setD).catch(() => {}), [listing.id])
@@ -137,9 +109,6 @@ function ListingCard({ listing, shopName, onChange }: { listing: Listing; shopNa
   const prev = useRef(status)
   useEffect(() => { if (prev.current && prev.current !== 'done' && status === 'done') onChange(); prev.current = status }, [status, onChange])
 
-  const run = async () => {
-    try { await api(`/api/listings/${listing.id}/run`, { method: 'POST' }); toast('已开始一键出图', 'ok'); load() } catch (e) { toast(errText(e), 'error') }
-  }
   const l = d?.listing || listing
   const st = pipelineStatus[l.pipeline_status] || pipelineStatus.draft
   const ls = listingStatus[l.status]
@@ -158,7 +127,6 @@ function ListingCard({ listing, shopName, onChange }: { listing: Listing; shopNa
         </div>
         {l.url && <a className="btn btn-ghost btn-sm" href={l.url} target="_blank" rel="noreferrer"><ExternalLink />商品链接</a>}
         {out?.zip && can('export.run') && <a className="btn btn-secondary btn-sm" href={out.zip}><Download />下载成品</a>}
-        {can('render.run') && <button className="btn btn-primary btn-sm" disabled={!!running} onClick={run}><Sparkles />{running ? '出图中…' : out?.zip ? '重新出图' : '一键出图'}</button>}
       </div>
       <div className="panel-pad stack" style={{ gap: 12 }}>
         {running && d?.job && (
@@ -177,7 +145,7 @@ function ListingCard({ listing, shopName, onChange }: { listing: Listing; shopNa
               ))}
             </div>
           </div>
-        ) : !running && <div className="t3 fs-12">还没有成品。传好原图后点「一键出图」，一款大约 1–3 分钟。</div>}
+        ) : !running && <div className="t3 fs-12">暂无历史成品。</div>}
         {d?.listing.meta && Array.isArray((d.listing.meta as { compliance?: unknown[] }).compliance) && ((d.listing.meta as { compliance: { level: string; text: string }[] }).compliance.length > 0) && (
           <div className="stack" style={{ gap: 4 }}>
             <div className="fs-12 t2" style={{ fontWeight: 600 }}>合规检查</div>

@@ -33,7 +33,7 @@ func (a *Module) validateCategory(c *core.Category) error {
 		switch v.Type {
 		case "text", "textarea", "number", "bool":
 		case "select", "multi":
-			if len(v.Options) == 0 {
+			if len(v.Options) == 0 && !v.Free {
 				return fmt.Errorf("%s 必须有 options", v.Label)
 			}
 		default:

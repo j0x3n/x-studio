@@ -55,7 +55,7 @@ export type WbItem = {
 }
 export type Preset ={ id: number; name: string; owner_id: number; shared: boolean; params: { ops?: ProcessOps; set_current?: boolean }; updated_at: string }
 export type Job = {
-  id: number; kind: string; status: 'queued' | 'running' | 'done' | 'failed'; progress: number; message: string; created_at: string; finished_at: string
+  id: number; kind: string; status: 'queued' | 'running' | 'done' | 'failed' | 'canceled'; progress: number; message: string; created_at: string; finished_at: string
   target_type?: string; target_id?: number; result?: Record<string, unknown> | null
 }
 export type UserRow = { id: number; username: string; display_name: string; role_id: number; created_at: string; disabled: boolean; shop_ids?: number[]; quota?: { month_images: number | null; month_text: number | null } | null }

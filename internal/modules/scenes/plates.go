@@ -37,7 +37,10 @@ type Plate struct {
 }
 
 type plateParams struct {
-	Extra string `json:"extra"`
+	Extra          string               `json:"extra"`
+	AIProvider     string               `json:"ai_provider,omitempty"`
+	LayoutRevision string               `json:"layout_revision,omitempty"`
+	ModelSnapshots []SceneModelSnapshot `json:"model_snapshots,omitempty"`
 }
 
 func (module *Module) attachPlates(scene *Scene, user core.User) error {
@@ -89,7 +92,7 @@ func (module *Module) attachPlates(scene *Scene, user core.User) error {
 			}
 		} else {
 			scene.Plate = &plate
-			scene.PlateOutdated = layoutsDiffer(scene.Layout, plate.rawSnapshot)
+			scene.PlateOutdated = layoutsDiffer(scene.Layout, plate.rawSnapshot) || module.modelPlateOutdated(*scene, plate)
 		}
 	}
 	if scene.Plate != nil && scene.Plate.URL != "" {
@@ -156,6 +159,18 @@ func plateSnapshot(ctx context.Context, db *sql.DB, scene Scene) (*SnapshotPlate
 	if json.Unmarshal([]byte(snapshot), &layout) != nil {
 		return out, nil
 	}
+	if layout.ModelScene != nil {
+		if modelLayoutKey(layout) != modelLayoutKey(scene.Layout) {
+			return nil, invalid(409, "场景布局已更新，请重新生成并锁定定场图")
+		}
+		for _, frozen := range layout.ModelScene.Snapshots {
+			current, err := loadSceneModel(ctx, db, frozen.PropID, scene.ShopID)
+			if err != nil || core.JS(current) != core.JS(frozen) {
+				return nil, invalid(409, "场景定场图仍使用旧模型或材质，请重新生成并锁定")
+			}
+		}
+	}
+	out.ModelScene = layout.ModelScene
 	for _, element := range layout.Elements {
 		if element.Type == "product" {
 			copied := element.Box
@@ -177,6 +192,32 @@ func (module *Module) plateCreate(writer http.ResponseWriter, request *http.Requ
 	var in plateParams
 	if !core.Decode(writer, request, &in) {
 		return
+	}
+	if err := module.ValidateProviderRef(in.AIProvider); err != nil {
+		core.Fail(writer, 400, err.Error())
+		return
+	}
+	in.LayoutRevision = ""
+	in.ModelSnapshots = nil
+	if scene.Layout.ModelScene != nil {
+		if err := modelScope(request.Context(), module.DB, core.CurrentUser(request).ID, scene.ShopID); err != nil {
+			fail(writer, err)
+			return
+		}
+		_, snaps, warnings, err := module.renderModelScene(request.Context(), scene)
+		if err != nil {
+			fail(writer, err)
+			return
+		}
+		if len(warnings) > 0 {
+			core.Fail(writer, 409, strings.Join(warnings, "；"))
+			return
+		}
+		in.LayoutRevision = modelLayoutKey(scene.Layout)
+		in.ModelSnapshots = snaps
+		if in.AIProvider == "" {
+			in.AIProvider = module.WorkbenchImageProvider()
+		}
 	}
 	in.Extra = strings.TrimSpace(in.Extra)
 	if utf8.RuneCountInString(in.Extra) > 400 {
@@ -243,6 +284,10 @@ func (module *Module) setPlateStatus(writer http.ResponseWriter, request *http.R
 		fail(writer, err)
 		return
 	}
+	if lock && plate.LayoutSnapshot.ModelScene != nil && (layoutsDiffer(scene.Layout, plate.rawSnapshot) || module.modelPlateOutdated(scene, plate)) {
+		core.Fail(writer, 409, "模型或场景已修改，请重新生成定场图后锁定")
+		return
+	}
 	tx, err := module.DB.BeginTx(request.Context(), nil)
 	if err != nil {
 		fail(writer, err)
@@ -250,6 +295,17 @@ func (module *Module) setPlateStatus(writer http.ResponseWriter, request *http.R
 	}
 	defer tx.Rollback()
 	if lock {
+		if plate.LayoutSnapshot.ModelScene != nil {
+			frozenScene := scene
+			frozenScene.Layout = plate.LayoutSnapshot
+			if err = modelScope(request.Context(), tx, core.CurrentUser(request).ID, scene.ShopID); err == nil {
+				err = module.modelSceneChanged(request.Context(), tx, frozenScene)
+			}
+			if err != nil {
+				fail(writer, err)
+				return
+			}
+		}
 		_, err = tx.ExecContext(request.Context(), "UPDATE scene_plates SET status='candidate' WHERE scene_id=? AND status='locked' AND id<>?", scene.ID, plate.ID)
 		if err == nil {
 			_, err = tx.ExecContext(request.Context(), "UPDATE scene_plates SET status='locked' WHERE id=? AND scene_id=?", plate.ID, scene.ID)
@@ -341,6 +397,18 @@ func (module *Module) runPlate(ctx context.Context, job core.Job) error {
 	}
 	if scene.Archived {
 		return fmt.Errorf("场景已归档")
+	}
+	if err := module.ValidateProviderRef(params.AIProvider); err != nil {
+		return err
+	}
+	if params.AIProvider != "" {
+		ctx = core.WithImageProvider(ctx, params.AIProvider)
+	}
+	if scene.Layout.ModelScene != nil {
+		return module.runModelPlate(ctx, job, scene, params)
+	}
+	if params.LayoutRevision != "" {
+		return fmt.Errorf("场景布局已修改，请重新生成定场图")
 	}
 	user, err := module.User(job.UserID)
 	if err != nil {
@@ -483,6 +551,14 @@ func (module *Module) savePlate(ctx context.Context, job core.Job, scene Scene, 
 		return err
 	}
 	defer tx.Rollback()
+	if scene.Layout.ModelScene != nil {
+		if err = modelScope(ctx, tx, job.UserID, scene.ShopID); err != nil {
+			return err
+		}
+		if err = module.modelSceneChanged(ctx, tx, scene); err != nil {
+			return err
+		}
+	}
 	snapshot := canonicalLayout(scene.Layout)
 	result, err := tx.ExecContext(ctx, `INSERT INTO scene_plates(scene_id,status,file,width,height,size,layout_snapshot,prompt,model,sketch_file,created_by,created_at) VALUES(?,'candidate',?,?,?,?,?,?,?,?,?,?)`, scene.ID, file, width, height, scene.Layout.Size, snapshot, prompt, model, sketch, job.UserID, core.Now())
 	var plateID int64

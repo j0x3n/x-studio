@@ -1,0 +1,31 @@
+{
+  "key": "workbench_hero",
+  "name": "商品主图",
+  "kind": "main",
+  "slot": "main1",
+  "categories": [],
+  "purpose": "完整呈现商品",
+  "prompt": "Show the exact product faithfully using the supplied references. Do not invent details, claims or text.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "redraw",
+  "product_box": null,
+  "gen_size": "1024x1024",
+  "export": [
+    {
+      "name": "1x1",
+      "w": 1024,
+      "h": 1024
+    },
+    {
+      "name": "3x4",
+      "w": 900,
+      "h": 1200
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 1,
+  "enabled": true
+}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"unicode"
 	"xstudio/internal/core"
 	"xstudio/internal/modules/scenes"
 )
@@ -44,6 +45,13 @@ func (a *Module) enrichItem(ctx context.Context, item core.Object) error {
 		current, parseErr := typed[Item](item)
 		if parseErr != nil {
 			return parseErr
+		}
+		changed, wordErr := a.reclassifyLegacyWords(&current)
+		if wordErr != nil {
+			return wordErr
+		}
+		if changed {
+			item["hard"], item["route"], item["route_reasons"] = current.Hard, current.Route, current.RouteReasons
 		}
 		if localTypography(current) && current.Hard.Layout != nil {
 			item["image_url"] = item["output_url"]
@@ -176,6 +184,38 @@ func (a *Module) selectTemplates(ctx context.Context, product core.Product, part
 	if err != nil {
 		return nil, err
 	}
+	if params.SelectedTemplates != nil {
+		if len(params.SelectedTemplates) == 0 || len(params.SelectedTemplates) > 20 {
+			return nil, problem(400, "请选择内容模板")
+		}
+		selected := make([]Template, 0, len(params.SelectedTemplates))
+		seenKeys, seenSlots := map[string]bool{}, map[string]bool{}
+		for _, key := range params.SelectedTemplates {
+			var found *Template
+			for _, candidate := range templates {
+				if candidate.Key == key {
+					copy := candidate
+					found = &copy
+					break
+				}
+			}
+			if found != nil && found.Slot == "d1" && params.HeroStyle != "" && strings.HasPrefix(found.Key, "detail_hero_") {
+				for _, candidate := range templates {
+					if candidate.Slot == "d1" && candidate.HeroStyle == params.HeroStyle {
+						copy := candidate
+						found = &copy
+						break
+					}
+				}
+			}
+			if found == nil || seenKeys[found.Key] || seenSlots[found.Slot] || !contains(parts, found.Kind) || (len(found.Categories) > 0 && (product.Category == nil || !slices.Contains(found.Categories, product.Category.Key))) {
+				return nil, problem(400, "所选模板不可用或图位重复："+key)
+			}
+			seenKeys[found.Key], seenSlots[found.Slot] = true, true
+			selected = append(selected, *found)
+		}
+		return selected, nil
+	}
 	slots := []string{}
 	if contains(parts, "main") {
 		slots = append(slots, "main1", "main2", "main3", "main4", "main5")
@@ -193,6 +233,9 @@ func (a *Module) selectTemplates(ctx context.Context, product core.Product, part
 		key := defaults[slot]
 		var chosen *Template
 		for _, candidate := range templates {
+			if strings.HasPrefix(candidate.Key, "workbench_") && key == "" {
+				continue
+			}
 			if candidate.Slot != slot || (len(candidate.Categories) > 0 && !slices.Contains(candidate.Categories, product.Category.Key)) {
 				continue
 			}
@@ -239,12 +282,16 @@ func planItems(setID, lid, uid int64, templates []Template, params Params, produ
 		if t.SizeCompare && len(params.Sizes) >= 2 {
 			count = len(params.Sizes)
 		}
-		if t.Slot == "sku" {
-			if sku, ok := product.Listing["sku"].([]any); ok {
-				count = len(sku)
+		if t.Slot == "sku" && params.SelectedTemplates != nil {
+			count = len(skuInputs(product))
+		} else {
+			if t.Slot == "sku" {
+				if sku, ok := product.Listing["sku"].([]any); ok {
+					count = len(sku)
+				}
 			}
+			count = min(count, max(1, indexedTextCount(t, product, count)))
 		}
-		count = min(count, max(1, indexedTextCount(t, product, count)))
 		for seq := 1; seq <= count; seq++ {
 			variants := []string{""}
 			if t.Slot == "main1" {
@@ -419,8 +466,19 @@ func (a *Module) itemRedraw(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if visual := item.TemplateSnapshot.MainVisual; visual != nil && visual.ReuseItemID > 0 {
+		core.Fail(w, 409, "此首图沿用已选成品，请在商品出图方案中选择")
+		return
+	}
 	var in struct {
-		Note string `json:"note"`
+		Note                       string `json:"note"`
+		RepairBrand                bool   `json:"repair_brand"`
+		RepairPost                 bool   `json:"repair_post"`
+		RepairModelIdentity        bool   `json:"repair_model_identity"`
+		RefreshTemplate            bool   `json:"refresh_template"`
+		RepairFramingFromItemID    int64  `json:"repair_framing_from_item_id"`
+		RepairFramingSourceAssetID int64  `json:"repair_framing_source_asset_id"`
+		RepairFramingNote          string `json:"repair_framing_note"`
 	}
 	if !core.Decode(w, r, &in) {
 		return
@@ -429,14 +487,151 @@ func (a *Module) itemRedraw(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, 400, "补充要求不能超过4000字")
 		return
 	}
+	if item.TemplateSnapshot.MainVisual != nil && strings.TrimSpace(in.Note) != "" {
+		core.Fail(w, 400, "主图组重画沿用冻结资料，请在出图方案中修改")
+		return
+	}
+	if item.TemplateSnapshot.NativeDetail != nil && strings.TrimSpace(in.Note) != "" {
+		core.Fail(w, 400, "详情组重画沿用冻结资料，请在出图方案中修改")
+		return
+	}
+	if item.TemplateSnapshot.BrandPlan != nil && strings.TrimSpace(in.Note) != "" {
+		core.Fail(w, 400, "品牌方案重画沿用已确认的画面要求，请在内容方案中调整")
+		return
+	}
 	if !a.preflightItem(w, r, item) {
 		return
 	}
-	a.enqueueItem(w, r, item, core.Object{"note": strings.TrimSpace(in.Note)})
+	params := core.Object{"note": strings.TrimSpace(in.Note)}
+	if in.RepairModelIdentity {
+		if in.RepairBrand || in.RepairPost || in.RefreshTemplate || strings.TrimSpace(in.Note) != "" ||
+			in.RepairFramingFromItemID != 0 || in.RepairFramingSourceAssetID != 0 || in.RepairFramingNote != "" {
+			core.Fail(w, 400, "一次只能选择一种定向修正")
+			return
+		}
+		product, err := a.PipelineProduct(item.ListingID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		repair, err := a.prepareBrandModelRepair(r.Context(), core.CurrentUser(r), product, item)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		params["repair_model_identity"] = repair
+		a.enqueueItem(w, r, item, params)
+		return
+	}
+	if in.RepairFramingFromItemID != 0 || in.RepairFramingSourceAssetID != 0 || in.RepairFramingNote != "" {
+		note := strings.TrimSpace(in.RepairFramingNote)
+		if in.RepairFramingFromItemID <= 0 || in.RepairFramingSourceAssetID < 0 || note == "" ||
+			len([]rune(note)) > 240 || strings.IndexFunc(note, unicode.IsControl) >= 0 {
+			core.Fail(w, 400, "请选择历史成品，并填写 240 字以内的单行取景要求")
+			return
+		}
+		if in.RepairBrand || in.RepairPost || in.RefreshTemplate || strings.TrimSpace(in.Note) != "" {
+			core.Fail(w, 400, "一次只能选择一种定向修正")
+			return
+		}
+		if item.OutputAssetID == 0 || item.Superseded {
+			core.Fail(w, 409, "请选择当前已生成的图片进行取景修正")
+			return
+		}
+		product, err := a.PipelineProduct(item.ListingID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		repair, _, err := a.brandFramingBase(r.Context(), product, item, in.RepairFramingFromItemID, in.RepairFramingSourceAssetID, note)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		params["repair_framing"] = repair
+		a.enqueueItem(w, r, item, params)
+		return
+	}
+	if in.RefreshTemplate {
+		if in.RepairBrand || in.RepairPost {
+			core.Fail(w, 400, "更新模板与定向修正须分开操作")
+			return
+		}
+		refreshed, err := a.refreshNativeDetailTemplate(r.Context(), item)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		params["detail_template_version"] = refreshed.TemplateVersion
+	}
+	if awaitingMainGroupWearTile(item) {
+		if in.RepairBrand || in.RepairPost {
+			core.Fail(w, 409, "请先完成四格图的上耳效果")
+			return
+		}
+		product, err := a.PipelineProduct(item.ListingID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		wear, err := a.approvedMainGroupWear(r.Context(), product, item)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		params["new"], params["wear_image"] = true, wear
+	}
+	if in.RepairBrand || in.RepairPost {
+		if in.RepairBrand && in.RepairPost {
+			core.Fail(w, 400, "一次只能选择一种定向修正")
+			return
+		}
+		if !mainGroupRepairEligible(item, in.RepairPost) || item.Superseded {
+			core.Fail(w, 409, "当前主图不适用于所选定向修正")
+			return
+		}
+		product, err := a.PipelineProduct(item.ListingID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		png, err := a.mainGroupOutputBytes(r.Context(), product.ID, item.OutputAssetID, false)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if in.RepairPost {
+			params["repair_post"] = true
+		} else {
+			params["repair_brand"] = true
+		}
+		params["repair_asset_id"], params["repair_sha256"] = item.OutputAssetID, heroBrandSHA(png)
+	}
+	a.enqueueItem(w, r, item, params)
 }
 func (a *Module) itemRetext(w http.ResponseWriter, r *http.Request) {
 	item, ok := a.itemScope(w, r)
 	if !ok {
+		return
+	}
+	if item.TemplateSnapshot.MainVisual != nil {
+		core.Fail(w, 409, "主图组文字随整图生成，请更新资料后重新生成")
+		return
+	}
+	if item.TemplateSnapshot.NativeDetail != nil {
+		core.Fail(w, 409, "详情组文字随整图生成，请更新资料后重新生成")
+		return
+	}
+	if item.TemplateSnapshot.BrandPlan != nil {
+		core.Fail(w, 409, "品牌方案的文字随整图生成，请在内容方案中调整后重新生成")
+		return
+	}
+	if item.TemplateSnapshot.PackagingReference != nil {
+		core.Fail(w, 409, "包装展示的 AI 示意标识固定")
+		return
+	}
+	if marketingHero(item) {
+		core.Fail(w, 409, "请在首图营销文案中修改创作标题，事实标签沿用已确认资料")
 		return
 	}
 	var in struct {

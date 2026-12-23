@@ -1,0 +1,26 @@
+{
+  "key": "workbench_sku",
+  "name": "颜色规格图",
+  "kind": "main",
+  "slot": "sku",
+  "categories": [],
+  "purpose": "逐色展示对应的实拍款式",
+  "prompt": "Show only the exact color from the supplied reference. Never recolor the product or mix other variants.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "redraw",
+  "product_box": null,
+  "gen_size": "1024x1024",
+  "export": [
+    {
+      "name": "1x1",
+      "w": 1024,
+      "h": 1024
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 1,
+  "enabled": true
+}

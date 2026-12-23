@@ -16,11 +16,14 @@ func (a *Module) validateProductPlan(r *http.Request, in map[string]json.RawMess
 			return fmt.Errorf("plan_id 必须是正整数或 null")
 		}
 		var templates, models, layout, blocks string
-		var scene *int64
-		if a.DB.QueryRowContext(r.Context(), "SELECT template_set,models,scene_id,detail_layout,copy_blocks FROM creative_plans WHERE id=? AND archived=0", id).Scan(&templates, &models, &scene, &layout, &blocks) != nil {
+		var scene, packaging *int64
+		if a.DB.QueryRowContext(r.Context(), "SELECT template_set,models,scene_id,detail_layout,copy_blocks,packaging_prop_id FROM creative_plans WHERE id=? AND archived=0", id).Scan(&templates, &models, &scene, &layout, &blocks, &packaging) != nil {
 			return fmt.Errorf("方案不存在或已归档")
 		}
 		fields := map[string]json.RawMessage{"template_set": json.RawMessage(templates), "models": json.RawMessage(models), "detail_layout": json.RawMessage(core.JS(layout)), "copy_blocks": json.RawMessage(blocks)}
+		if packaging != nil {
+			fields["packaging_prop_id"] = json.RawMessage(core.JS(*packaging))
+		}
 		if err := a.ValidatePlanFields(r.Context(), core.CurrentUser(r), fields); err != nil {
 			return err
 		}
@@ -30,7 +33,22 @@ func (a *Module) validateProductPlan(r *http.Request, in map[string]json.RawMess
 		if json.Unmarshal(raw, &fields) != nil || fields == nil {
 			return fmt.Errorf("plan_overrides 必须是对象")
 		}
-		return a.ValidatePlanFields(r.Context(), core.CurrentUser(r), fields)
+		user := core.CurrentUser(r)
+		if err := a.ValidatePlanFields(r.Context(), user, fields); err != nil {
+			return err
+		}
+		var visual *core.MainVisualPlan
+		_ = json.Unmarshal(fields["main_visual"], &visual)
+		if visual != nil && visual.HeroItemID > 0 {
+			var shopID int64
+			err := a.DB.QueryRowContext(r.Context(), `SELECT l.shop_id FROM creative_items i JOIN listings l ON l.id=i.listing_id
+				JOIN assets a ON a.id=i.output_asset_id AND a.product_id=l.product_id
+				WHERE i.id=? AND l.product_id=? AND l.id=? AND i.slot='main1' AND i.superseded=0 AND i.human<>'discard'
+				AND a.kind='output' AND a.archived=0 AND a.stale=0`, visual.HeroItemID, core.ID(r, "id"), visual.HeroListingID).Scan(&shopID)
+			if err != nil || !a.CanShop(user, shopID) {
+				return fmt.Errorf("所选首图成品不属于当前商品或已不可用")
+			}
+		}
 	}
 	return nil
 }

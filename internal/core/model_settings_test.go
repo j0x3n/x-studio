@@ -20,6 +20,19 @@ func TestImageAlternateSettingValidation(t *testing.T) {
 	}
 }
 
+func TestImageProviderSettingValidation(t *testing.T) {
+	for _, value := range []string{`{"image":"api"}`, `{"image":"codex"}`, `{}`} {
+		if err := ValidateSetting("ai_providers", json.RawMessage(value)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, value := range []string{`{"image":"unknown"}`, `{"image":null}`, `{"image":{}}`, `{"image":[]}`, `{"command":"codex"}`} {
+		if err := ValidateSetting("ai_providers", json.RawMessage(value)); err == nil {
+			t.Fatalf("accepted invalid provider %s", value)
+		}
+	}
+}
+
 func TestModelSettingsInheritance(t *testing.T) {
 	a := imageTestCore(t, func(http.ResponseWriter, *http.Request) { t.Error("unexpected AI call") })
 	for _, tc := range []struct {

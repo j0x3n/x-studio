@@ -185,8 +185,8 @@ func TestTokens(t *testing.T) {
 	f.call("POST", "/api/market/tokens", []byte(`{"name":"超额"}`), "", 400)
 	f.call("DELETE", fmt.Sprintf("/api/market/tokens/%d", ids[0]), nil, "", 200)
 	f.call("POST", "/api/market/tokens", []byte(`{"name":"补一个"}`), "", 201)
-	if f.n("SELECT count(*) FROM jobs") != 0 {
-		t.Fatal("diagnose job was created")
+	if f.n("SELECT count(*) FROM jobs WHERE kind='market.diagnose' AND target_type='shop' AND target_id=?", shop) != 1 {
+		t.Fatal("expected one deduplicated shop diagnosis job")
 	}
 }
 
@@ -269,8 +269,8 @@ func TestIngestDuplicateOverwriteUnitsLimitAndRate(t *testing.T) {
 		f.call("POST", "/api/market/ingest", payload, token, 200)
 	}
 	f.call("POST", "/api/market/ingest", []byte(fmt.Sprintf(`{"shop_id":%d,"kind":"keyword","items":[{"word":"rate-over","search_volume":1}]}`, shop)), token, 429)
-	if f.n("SELECT count(*) FROM jobs") != 0 {
-		t.Fatal("diagnose job was created")
+	if f.n("SELECT count(*) FROM jobs WHERE kind='market.diagnose' AND target_type='shop' AND target_id=?", shop) != 1 {
+		t.Fatal("expected one deduplicated shop diagnosis job")
 	}
 }
 

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X, Smartphone, Monitor, ChevronLeft, ChevronRight, Store, MessageCircle, Star, Play } from 'lucide-react'
 import type { Asset, Product, Shop } from '../lib/types'
-import { itemOk, slotName, compareDetailItems, type CreativeItem, type CreativeSet } from '../lib/creative'
+import { itemName, itemOk, slotName, compareDetailItems, type CreativeItem, type CreativeSet } from '../lib/creative'
 import { previewStyle, shopLabel } from '../lib/shops'
 
 // 模拟商品页：按店铺平台排出手机商品页（主图轮播 → 价格标题 → 规格 → 详情长图），出完图导出前看整体效果。
@@ -41,8 +41,8 @@ export function ListingPreview({ set, product, shop, videos, onClose }: { set: C
       // 首图有 A/B 两版时只放 A 版（B 版设为 A 版后会换过来）
       const it = slot === 'main1' ? (list.find(i => i.variant === 'A' || !i.variant) || list[0]) : list.sort((a, b) => a.seq - b.seq)[0]
       if (!it) { missing.push(`主图 ${slotName(slot)}`); continue }
-      if (it.output_url) slides.push({ src: it.output_url, label: slotName(slot), warn: warnOf(it) })
-      else missing.push(`主图 ${slotName(slot)}（${warnOf(it)}）`)
+      if (it.output_url) slides.push({ src: it.output_url, label: itemName(it), warn: warnOf(it) })
+      else missing.push(`主图 ${itemName(it)}（${warnOf(it)}）`)
     }
     const details: Slide[] = []
     for (const slot of DETAIL_ORDER) {
@@ -50,11 +50,11 @@ export function ListingPreview({ set, product, shop, videos, onClose }: { set: C
       const list = cur.filter(i => i.slot === slot).sort((a, b) => a.seq - b.seq)
       if (!list.length) missing.push(`详情 ${slotName(slot)}`)
       for (const it of list) {
-        if (!it.output_url) missing.push(`详情 ${slotName(slot)}（${warnOf(it)}）`)
+        if (!it.output_url) missing.push(`详情 ${itemName(it)}（${warnOf(it)}）`)
       }
     }
     const detailItems = cur.filter(it => it.slot.startsWith('d') && it.output_url && planned(it.slot, 'detail')).sort(compareDetailItems)
-    details.push(...detailItems.map(it => ({ src: it.output_url!, label: it.template_snapshot?.name || slotName(it.slot), warn: warnOf(it) })))
+    details.push(...detailItems.map(it => ({ src: it.output_url!, label: itemName(it), warn: warnOf(it) })))
     if (set.parts?.includes('detail') && !details.length) missing.push('详情页一屏都没有')
     if (planned('sku', 'main')) for (const it of cur.filter(i => i.slot === 'sku' && !i.output_url)) missing.push(`规格 ${it.seq}（${warnOf(it)}）`)
     const skus = cur.filter(i => i.slot === 'sku' && i.output_url).sort((a, b) => a.seq - b.seq)

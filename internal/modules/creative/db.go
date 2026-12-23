@@ -66,6 +66,32 @@ ALTER TABLE creative_shop_settings ADD COLUMN about_text TEXT NOT NULL DEFAULT '
 DELETE FROM creative_shop_settings WHERE shop_id=OLD.id;
 END;`)
 		return err
+	}}, {Version: 8, Up: func(tx *sql.Tx) error {
+		_, err := tx.Exec(`CREATE TABLE creative_recommendations(id INTEGER PRIMARY KEY, listing_id INTEGER NOT NULL REFERENCES listings(id) ON DELETE CASCADE, job_id INTEGER NOT NULL DEFAULT 0, revision TEXT NOT NULL, status TEXT NOT NULL, items TEXT NOT NULL DEFAULT '[]', error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`)
+		return err
+	}}, {Version: 9, Up: func(tx *sql.Tx) error {
+		_, err := tx.Exec("ALTER TABLE creative_plans ADD COLUMN packaging_prop_id INTEGER")
+		return err
+	}}, {Version: 10, Up: func(tx *sql.Tx) error {
+		_, err := tx.Exec(`CREATE TABLE creative_hero_brands(
+id INTEGER PRIMARY KEY,
+shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+version INTEGER NOT NULL,
+name TEXT NOT NULL,
+full_png BLOB NOT NULL,
+full_sha256 TEXT NOT NULL,
+updated_by INTEGER NOT NULL REFERENCES users(id),
+updated_at TEXT NOT NULL,
+UNIQUE(shop_id,version)
+);`)
+		return err
+	}}, {Version: 11, Up: func(tx *sql.Tx) error {
+		_, err := tx.Exec("ALTER TABLE creative_plans ADD COLUMN main_visual TEXT NOT NULL DEFAULT 'null'")
+		return err
+	}}, {Version: 12, Up: func(tx *sql.Tx) error {
+		_, err := tx.Exec(`ALTER TABLE creative_shop_settings ADD COLUMN brand_style TEXT NOT NULL DEFAULT 'null';
+ALTER TABLE creative_recommendations ADD COLUMN brand_context TEXT NOT NULL DEFAULT 'null';`)
+		return err
 	}}}
 }
 
@@ -76,7 +102,7 @@ type queryer interface {
 var jsonColumns = map[string]bool{}
 
 func init() {
-	for _, key := range strings.Fields("categories style_refs texts photo_codes product_box export wear template_keys params parts source_asset_ids model_ref_ids hard review_a review_b route_reasons models template_set template_snapshot scene_snapshot main_ratios copy_blocks") {
+	for _, key := range strings.Fields("items categories style_refs texts photo_codes product_box export wear template_keys params parts source_asset_ids model_ref_ids hard review_a review_b route_reasons models template_set template_snapshot scene_snapshot main_ratios copy_blocks main_visual brand_style brand_context") {
 		jsonColumns[key] = true
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -419,6 +420,63 @@ func TestPropGenerateLockCoverAndViews(t *testing.T) {
 		t.Fatal(final)
 	}
 }
+
+func TestPropCodexGenerationAndViewsDoNotFallback(t *testing.T) {
+	f := newPropFixture(t)
+	var fail atomic.Bool
+	bridgeCalls := &fakeAI{}
+	bridge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Size       string   `json:"size"`
+			Prompt     string   `json:"prompt"`
+			References []string `json:"references"`
+		}
+		if r.URL.Path != "/v1/image" || r.Header.Get("Authorization") != "Bearer test-bridge" || json.NewDecoder(r.Body).Decode(&body) != nil {
+			http.Error(w, "invalid bridge request", 400)
+			return
+		}
+		bridgeCalls.add(aiCall{Path: r.URL.Path, Size: body.Size, Prompt: body.Prompt, Err: fmt.Sprint(len(body.References))})
+		if fail.Load() {
+			http.Error(w, "test failure", 503)
+			return
+		}
+		data, err := pngOfSize(body.Size)
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		core.WriteJSON(w, 200, core.Object{"png": base64.StdEncoding.EncodeToString(data)})
+	}))
+	defer bridge.Close()
+	f.c.Cfg.LocalCodexURL, f.c.Cfg.LocalCodexToken = bridge.URL, "test-bridge"
+	id := propID(t, f.request(t, "POST", "/api/props", core.Object{"name": "包装盒", "kind": "container", "description": "白色方形包装盒", "size_cm": core.Object{"w": 10}}, 201))
+	path := fmt.Sprintf("/api/props/%d", id)
+	f.request(t, "POST", path+"/generate", core.Object{"count": 1, "ai_provider": "unknown"}, 400)
+	queued := f.request(t, "POST", path+"/generate", core.Object{"count": 1, "ai_provider": "codex"}, 202)
+	job := f.wait(t, int64(queued["job_id"].(float64)))
+	if job.Status != "done" || job.Params["ai_provider"] != "codex" {
+		t.Fatalf("Codex generation failed: %+v", job)
+	}
+	prop := f.request(t, "GET", path, nil, 200)["prop"].(map[string]any)
+	ref := prop["refs"].([]any)[0].(map[string]any)
+	if ref["source"] != "ai" || ref["status"] != "candidate" || !strings.HasPrefix(ref["model"].(string), "codex:") {
+		t.Fatalf("generated packaging mislabelled: %v", ref)
+	}
+	f.request(t, "POST", fmt.Sprintf("%s/refs/%d/lock", path, int64(ref["id"].(float64))), nil, 200)
+	queued = f.request(t, "POST", path+"/views", core.Object{"views": []string{"left"}, "ai_provider": "codex"}, 202)
+	if job = f.wait(t, int64(queued["job_id"].(float64))); job.Status != "done" {
+		t.Fatal(job.Message)
+	}
+	calls := bridgeCalls.list()
+	if len(calls) != 2 || calls[0].Err != "0" || calls[1].Err != "1" || calls[0].Size != "1024x1024" || calls[1].Size != "1024x1024" || len(f.ai.list()) != 0 {
+		t.Fatalf("wrong image channel or references: %+v API=%+v", calls, f.ai.list())
+	}
+	fail.Store(true)
+	queued = f.request(t, "POST", path+"/generate", core.Object{"count": 1, "ai_provider": "codex"}, 202)
+	if job = f.wait(t, int64(queued["job_id"].(float64))); job.Status != "failed" || len(f.ai.list()) != 0 {
+		t.Fatalf("failed Codex request fell back: %+v API=%+v", job, f.ai.list())
+	}
+}
 func TestPropDeleteArchivesWhenSceneReferences(t *testing.T) {
 	f := newPropFixture(t)
 	id := propID(t, f.request(t, "POST", "/api/props", core.Object{"name": "胡桃木桌", "kind": "table", "description": "深棕桌面", "size_cm": core.Object{"w": 60}}, 201))
@@ -477,5 +535,37 @@ func TestPropsAndScenesBuiltinTemplates(t *testing.T) {
 	sceneItems := f.request(t, "GET", "/api/scenes", nil, 200)["items"].([]any)
 	if len(sceneItems) < 14 {
 		t.Fatalf("expected at least 14 scenes, got %d", len(sceneItems))
+	}
+}
+
+func TestPropPackagingReferencesKeepFilesOnDelete(t *testing.T) {
+	for _, source := range []string{"product", "plan", "history"} {
+		t.Run(source, func(t *testing.T) {
+			f := newPropFixture(t)
+			id := propID(t, f.request(t, "POST", "/api/props", core.Object{"name": "包装盒", "kind": "container", "description": "白色包装盒", "size_cm": core.Object{"w": 10}}, 201))
+			ref := f.upload(t, id, solidPNG(t, 24, 24, color.NRGBA{A: 255}), "main", true, 201)["ref"].(map[string]any)
+			var file string
+			if err := f.c.DB.QueryRow("SELECT file FROM prop_refs WHERE id=?", int64(ref["id"].(float64))).Scan(&file); err != nil {
+				t.Fatal(err)
+			}
+			switch source {
+			case "product":
+				product := f.request(t, "POST", "/api/products", core.Object{"name": "商品"}, 201)["product"].(map[string]any)
+				f.exec(t, "UPDATE products SET plan_overrides=? WHERE id=?", core.JS(core.Object{"packaging_prop_id": id}), product["id"])
+			case "plan":
+				f.exec(t, "CREATE TABLE creative_plans(id INTEGER PRIMARY KEY,packaging_prop_id INTEGER)")
+				f.exec(t, "INSERT INTO creative_plans(packaging_prop_id) VALUES(?)", id)
+			case "history":
+				f.exec(t, "CREATE TABLE creative_items(id INTEGER PRIMARY KEY,template_snapshot TEXT)")
+				f.exec(t, "INSERT INTO creative_items(template_snapshot) VALUES(?)", core.JS(core.Object{"packaging_reference": core.Object{"prop_id": id}}))
+			}
+			deleted := f.request(t, "DELETE", fmt.Sprintf("/api/props/%d", id), nil, 200)
+			if deleted["archived"] != true || deleted["deleted"] == true {
+				t.Fatalf("referenced packaging was deleted: %v", deleted)
+			}
+			if _, err := os.Stat(file); err != nil {
+				t.Fatal("packaging reference file lost", err)
+			}
+		})
 	}
 }

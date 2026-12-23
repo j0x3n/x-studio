@@ -183,7 +183,7 @@ func (a *Module) executeWorkbench(ctx context.Context, j core.Job) error {
 	if in.Ops.AI != nil {
 		calls++
 	}
-	if calls > 0 && a.Cfg.AIKey == "" {
+	if calls > 0 && !a.HasImageAI(ctx) {
 		return fmt.Errorf("未配置 AI_API_KEY，无法开始整批处理")
 	}
 	if err = a.checkQuota(j.UserID, calls*len(items), 0); err != nil {

@@ -7,8 +7,7 @@ import { useToast, errText } from '../lib/toast'
 import type { Home, Listing, Product } from '../lib/types'
 import { Topbar, Pill, Loading, Empty, Tabs, Drawer, Field, PageTools, FilterMenu } from '../components/ui'
 import { fmtAgo, productStatus, platformName, initials } from '../lib/format'
-import { useCategories, missingAttrs } from '../lib/categories'
-import { AttrFields } from '../components/AttrFields'
+import { useCategories } from '../lib/categories'
 import { LibrarySwitch } from '../components/LibrarySwitch'
 
 type Tab = 'all' | 'sampling' | 'pending' | 'listed' | 'archived'
@@ -226,58 +225,24 @@ export function Products() {
 }
 
 function CreateProduct({ onClose, onDone }: { onClose: () => void; onDone: (id: number) => void }) {
-  const { me, can } = useAuth()
+  const { me } = useAuth()
   const toast = useToast()
   const shops = (me?.shops || []).filter(s => !s.archived)
   const [name, setName] = useState('')
-  const [shopIds, setShopIds] = useState<number[]>(shops.length === 1 ? [shops[0].id] : [])
+  const [shopIds, setShopIds] = useState<number[]>([])
   const { items: cats } = useCategories()
-  const [catId, setCatId] = useState(0)
-  const cat = cats?.find(c => c.id === catId) || cats?.[0]
-  const [info, setInfo] = useState<Record<string, unknown>>({})
-  const [cost, setCost] = useState('')
-  const [supplier, setSupplier] = useState('')
   const [busy, setBusy] = useState(false)
   const submit = async () => {
+    const general = cats?.find(c => c.key === 'general')
+    if (!general) { toast('通用品类不可用，请检查品类设置', 'error'); return }
     setBusy(true)
     try {
-      const body: Record<string, unknown> = {
-        name: name.trim(), shop_ids: shopIds, category_id: cat?.id, info
-      }
-      if (can('product.cost')) {
-        if (cost) body.cost = { unit: Number(cost), currency: 'CNY' }
-        if (supplier) body.supplier = { name: supplier }
-      }
-      const r = await api<{ product: { id: number } }>('/api/products', { body })
-      toast('已新建，接着上传原图', 'ok')
+      const r = await api<{ product: { id: number } }>('/api/products', { body: { name: name.trim() || '未命名商品', shop_ids: shopIds, category_id: general.id, info: {} } })
       onDone(r.product.id)
     } catch (e) { toast(errText(e), 'error') } finally { setBusy(false) }
   }
-  return (
-    <Drawer title="新建商品" width={500} onClose={onClose} foot={<>
-      <button className="btn btn-secondary" onClick={onClose}>取消</button>
-      <button className="btn btn-primary" disabled={busy || !name.trim()} onClick={submit}>创建</button>
-    </>}>
-      <Field label="款名" req hint="内部辨认用，可以先填临时名称；上传原图后会自动建议上架标题。"><input className="input" autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="如：白色单珠耳钉" /></Field>
-      <Field label="上架到哪些店" hint="每个店会建一个上架版本，文案和成品图各店分开。以后还能再加。">
-        <div className="checks">{shops.map(s => (
-          <label key={s.id}><input type="checkbox" className="check" checked={shopIds.includes(s.id)}
-            onChange={e => setShopIds(v => e.target.checked ? [...v, s.id] : v.filter(x => x !== s.id))} />{s.name}<span className="t4 fs-12">{platformName[s.platform]}</span></label>
-        ))}{shops.length === 0 && <span className="t3 fs-12">你还没有分到店铺，可以先建商品，以后再加店铺版本。</span>}</div>
-      </Field>
-      {cats && cats.length > 1 && (
-        <div className="form-field">
-          <span className="label req">品类</span>
-          <div className="segmented">{cats.map(c => <button type="button" key={c.id} className={c.id === cat?.id ? 'active' : ''} onClick={() => { setCatId(c.id); setInfo({}) }}>{c.name}</button>)}</div>
-          <span className="help">决定填哪些属性、按哪套拍摄编号分拣、文案按哪套规则写。</span>
-        </div>
-      )}
-      {cat && <AttrFields attrs={cat.attrs} value={info} onChange={setInfo} />}
-      {cat && missingAttrs(cat.attrs, info).length > 0 && <div className="t3 fs-12">带 * 的可以先空着，一键出图时 AI 会看照片补；补不了的会在合规检查里提醒。</div>}
-      {can('product.cost') && <div className="form-row">
-        <Field label="拿货成本（元）"><input className="input mono" inputMode="decimal" value={cost} onChange={e => setCost(e.target.value)} /></Field>
-        <Field label="货源"><input className="input" value={supplier} onChange={e => setSupplier(e.target.value)} placeholder="诸暨 · 某某" /></Field>
-      </div>}
-    </Drawer>
-  )
+  return <Drawer title="新建商品" width={500} onClose={onClose} foot={<><button className="btn btn-secondary" onClick={onClose}>取消</button><button className="btn btn-primary" disabled={busy || !cats} onClick={submit}>创建商品</button></>}>
+    <Field label="商品名称"><input className="input" autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="未命名商品" /></Field>
+    <Field label="店铺"><div className="checks">{shops.map(s => <label key={s.id}><input type="checkbox" className="check" checked={shopIds.includes(s.id)} onChange={e => setShopIds(v => e.target.checked ? [...v, s.id] : v.filter(x => x !== s.id))} />{s.name}<span className="t4 fs-12">{platformName[s.platform]}</span></label>)}{!shops.length && <span className="t3">暂无可用店铺</span>}</div></Field>
+  </Drawer>
 }

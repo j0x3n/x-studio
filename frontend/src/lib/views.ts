@@ -36,9 +36,9 @@ export const viewsApi = {
 
 // ---------- 出图方案 ----------
 export type ModelSlotKey = 'female_main' | 'male' | 'hand'
-export type PlanConfig = { template_set: Record<string, string>; models: Partial<Record<ModelSlotKey, number[]>>; scene_id: number | null; detail_layout: string; copy_blocks: Partial<Record<import('./copyBlocks').BlockKind, number>> }
+export type PlanConfig = { template_set: Record<string, string>; models: Partial<Record<ModelSlotKey, number[]>>; scene_id: number | null; detail_layout: string; copy_blocks: Partial<Record<import('./copyBlocks').BlockKind, number>>; packaging_prop_id?: number | null; main_visual?: import('./creative').MainVisual | null }
 export type Plan = PlanConfig & { id: number; name: string; note: string; categories: string[]; archived: boolean; created_by: number; created_at: string; updated_at: string }
-export type PlanInput = Partial<Pick<Plan, 'name' | 'note' | 'categories' | 'template_set' | 'models' | 'scene_id' | 'detail_layout' | 'copy_blocks' | 'archived'>>
+export type PlanInput = Partial<Pick<Plan, 'name' | 'note' | 'categories' | 'template_set' | 'models' | 'scene_id' | 'detail_layout' | 'copy_blocks' | 'main_visual' | 'archived'>>
 // 商品覆盖：只写想改的位置；字段缺省 = 沿用方案
 export type PlanOverrides = Partial<PlanConfig>
 export type ProductPlan = { plan: Plan | null; overrides: PlanOverrides; effective: PlanConfig }
@@ -52,6 +52,6 @@ export const planApi = {
   create: (body: PlanInput) => api<{ plan: Plan }>('/api/creative/plans', { body }).then(r => normPlan(r.plan)),
   patch: (id: number, body: PlanInput) => api<{ plan: Plan }>(`/api/creative/plans/${id}`, { method: 'PATCH', body }).then(r => normPlan(r.plan)),
   remove: (id: number) => api<{ archived: boolean; deleted: boolean }>(`/api/creative/plans/${id}`, { method: 'DELETE' }),
-  ofProduct: (productId: number) => api<ProductPlan>(`/api/products/${productId}/plan`).then(r => ({ plan: r.plan ? normPlan(r.plan) : null, overrides: r.overrides || {}, effective: { template_set: r.effective?.template_set || {}, models: r.effective?.models || {}, scene_id: r.effective?.scene_id ?? null, detail_layout: r.effective?.detail_layout || '', copy_blocks: r.effective?.copy_blocks || {} } })),
+  ofProduct: (productId: number) => api<ProductPlan>(`/api/products/${productId}/plan`).then(r => ({ plan: r.plan ? normPlan(r.plan) : null, overrides: r.overrides || {}, effective: { template_set: r.effective?.template_set || {}, models: r.effective?.models || {}, scene_id: r.effective?.scene_id ?? null, detail_layout: r.effective?.detail_layout || '', copy_blocks: r.effective?.copy_blocks || {}, packaging_prop_id: r.effective?.packaging_prop_id, main_visual: r.effective?.main_visual } })),
   setProduct: (productId: number, body: { plan_id?: number | null; plan_overrides?: PlanOverrides }) => api(`/api/products/${productId}`, { method: 'PATCH', body })
 }

@@ -23,12 +23,19 @@ type Module struct {
 func New(c *core.Core) *Module {
 	return &Module{Core: c, hits: map[string][]time.Time{}, previews: map[string]*previewEntry{}}
 }
-func (*Module) Name() string                     { return "market" }
-func (*Module) Jobs() map[string]core.JobHandler { return nil }
+func (*Module) Name() string { return "market" }
+func (m *Module) Jobs() map[string]core.JobHandler {
+	return map[string]core.JobHandler{"market.diagnose": m.diagnose}
+}
 
 func (m *Module) Routes(r *core.Router) {
 	m.TokenAuth = m.authenticateToken
 	g := m.guard
+	r.Handle("GET /api/market/advice", core.OpsAdvice, g(m.listAdvice))
+	r.Handle("GET /api/market/advice/latest-job", core.OpsAdvice, g(m.latestAdviceJob))
+	r.Handle("POST /api/market/advice/recompute", core.OpsAdvice, g(m.recomputeAdvice))
+	r.Handle("POST /api/market/advice/{id}/explain", core.OpsAdvice, g(m.explainAdvice))
+	r.Handle("PATCH /api/market/advice/{id}", core.OpsAdvice, g(m.patchAdvice))
 	r.Handle("POST /api/market/ingest", core.MarketImport, g(m.ingest))
 	r.Handle("POST /api/market/import/preview", core.MarketImport, g(m.importPreview))
 	r.Handle("POST /api/market/import/confirm", core.MarketImport, g(m.importConfirm))
@@ -81,5 +88,3 @@ func (m *Module) requireShop(w http.ResponseWriter, r *http.Request, id int64) b
 	}
 	return true
 }
-
-func (m *Module) scheduleDiagnose(shopID int64) {}

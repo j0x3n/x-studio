@@ -1,6 +1,7 @@
 package creative
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"slices"
@@ -15,13 +16,25 @@ type HeroReference struct {
 	SHA256  string `json:"sha256"`
 }
 
+type HeroStyleReference struct {
+	RefID  int64  `json:"ref_id"`
+	SHA256 string `json:"sha256"`
+}
+
 // 首图的颜色、主次构图和原图在开工时冻结，A/B 和重画始终沿用。
 type HeroDesign struct {
-	Version      int             `json:"version"`
-	PrimaryColor string          `json:"primary_color"`
-	Colors       []string        `json:"colors"`
-	Brief        string          `json:"brief"`
-	References   []HeroReference `json:"references"`
+	Version        int                 `json:"version"`
+	Concept        string              `json:"concept,omitempty"`
+	Display        string              `json:"display,omitempty"`
+	VisibleColors  []string            `json:"visible_colors,omitempty"`
+	Layout         string              `json:"layout,omitempty"`
+	PrimaryColor   string              `json:"primary_color"`
+	Colors         []string            `json:"colors"`
+	Brief          string              `json:"brief"`
+	References     []HeroReference     `json:"references"`
+	Brand          *HeroBrand          `json:"brand,omitempty"`
+	BrandUsage     string              `json:"brand_usage,omitempty"`
+	StyleReference *HeroStyleReference `json:"style_reference,omitempty"`
 }
 
 func heroColors(product core.Product) []string {
@@ -56,12 +69,58 @@ func heroLabel(count int) string {
 }
 
 func composedHero(item Item) bool {
-	return item.TemplateSnapshot.HeroDesign != nil && len(item.TemplateSnapshot.HeroDesign.Colors) > 1
+	if nativeBrandHero(item) {
+		return false
+	}
+	return marketingHero(item) || (item.TemplateSnapshot.HeroDesign != nil && len(item.TemplateSnapshot.HeroDesign.Colors) > 1)
 }
 
 func localTypography(item Item) bool { return composedDetail(item) || composedHero(item) }
 
 func (a *Module) prepareHeroDesign(product core.Product, items []Item, params *Params) error {
+	if params.HeroConcept == "" {
+		params.HeroConcept = heroScene
+	}
+	if !validHeroConcept(params.HeroConcept) {
+		return problem(400, "首图摄影风格不正确")
+	}
+	if params.HeroConcept != heroScene && !slices.ContainsFunc(items, isStoneHero) {
+		return problem(400, "首图摄影风格仅适用于「首图·静物」模板")
+	}
+	explicitSource := params.HeroSourceAssetID != 0 || params.HeroStyleRefID != 0
+	if explicitSource && (!isNativeBrandConcept(params.HeroConcept) || params.HeroSourceAssetID <= 0 || params.HeroStyleRefID < 0 || strings.TrimSpace(params.HeroColor) == "") {
+		return problem(400, "品牌首图指定参考时，请同时选择一张商品原图和主推颜色")
+	}
+	var brand *HeroBrand
+	if isNativeBrandConcept(params.HeroConcept) {
+		if params.HeroCopy != nil {
+			return problem(400, "品牌整图只使用店标中的文字")
+		}
+		var err error
+		brand, err = a.activeHeroBrand(context.Background(), product.ShopID)
+		if err != nil {
+			return err
+		}
+		if brand == nil {
+			return problem(409, "请先在当前店铺出图设置中上传店标原图")
+		}
+	}
+	if params.HeroLayout == "" {
+		params.HeroLayout = "editorial"
+	}
+	if !validHeroLayout(params.HeroLayout) {
+		return problem(400, "首图排版不正确")
+	}
+	if params.HeroCopy != nil {
+		if params.HeroLayout != "editorial" || !slices.ContainsFunc(items, isStoneHero) {
+			return problem(400, "营销排版仅适用于「首图·静物」")
+		}
+		headline := strings.TrimSpace(params.HeroCopy.Headline)
+		if err := validateHeroHeadline(headline); err != nil {
+			return err
+		}
+		params.HeroCopy = &HeroCopy{Headline: headline}
+	}
 	if len([]rune(params.HeroColor)) > 80 {
 		return problem(400, "首图主推颜色不能超过 80 字")
 	}
@@ -70,12 +129,25 @@ func (a *Module) prepareHeroDesign(product core.Product, items []Item, params *P
 	if params.HeroColor != "" && !slices.Contains(colors, params.HeroColor) {
 		return problem(400, "首图主推颜色须从商品已有颜色中选择")
 	}
+	explicitColor := params.HeroColor != ""
 	if params.HeroColor == "" {
 		params.HeroColor = defaultHeroColor(colors)
 	}
+	var style *HeroStyleReference
+	referenceProduct := product
+	if explicitSource {
+		referenceProduct.Info = core.Object{"image_reference_ids": []int64{params.HeroSourceAssetID}}
+	}
+	if params.HeroStyleRefID > 0 {
+		_, hash, err := a.heroStyleImage(context.Background(), product.ShopID, params.HeroStyleRefID)
+		if err != nil {
+			return err
+		}
+		style = &HeroStyleReference{RefID: params.HeroStyleRefID, SHA256: hash}
+	}
 	for index := range items {
 		item := &items[index]
-		if item.TemplateKey != "main_hero_stone" || item.ProductMode != "redraw" {
+		if !isStoneHero(*item) {
 			continue
 		}
 		if len(colors) > 6 {
@@ -91,14 +163,49 @@ func (a *Module) prepareHeroDesign(product core.Product, items []Item, params *P
 			return err
 		}
 		photos = slices.DeleteFunc(photos, func(ph core.Photo) bool { return ph.Stale })
-		refs := media.References(product, photos, 3, false)
-		if ids := media.ReferenceIDs(product); len(ids) > 0 && len(refs) != len(ids) {
+		refs := media.References(referenceProduct, photos, 3, false)
+		if ids := media.ReferenceIDs(referenceProduct); len(ids) > 0 && len(refs) != len(ids) {
 			return problem(409, "首图指定原图已不可用，请重新选择；不会换用其他颜色")
 		}
 		if len(refs) == 0 {
 			continue // 原有预检统一处理缺原图的位置。
 		}
-		design := &HeroDesign{Version: 1, PrimaryColor: params.HeroColor, Colors: slices.Clone(colors), Brief: media.ImageBrief(product), References: []HeroReference{}}
+		if brand != nil && len(refs) > 2 {
+			return problem(409, "品牌整图需要一个店标参考位，请选 1–2 张商品原图")
+		}
+		visible := heroReferenceColors(product, colors, refs)
+		if explicitSource {
+			if !slices.Contains(visible, params.HeroColor) && slices.ContainsFunc(explicitSKUInputs(product), func(input skuInput) bool {
+				return input.AssetID == params.HeroSourceAssetID
+			}) {
+				return problem(409, "所选原图已绑定其他颜色，请核对主推颜色与商品原图")
+			}
+			// An explicitly selected, unbound original is confirmed for this hero only.
+			visible = []string{params.HeroColor}
+		}
+		if len(colors) > 0 && len(visible) == 0 {
+			item.Error = "缺少已选颜色的可用原图，请核对颜色规格与商品原图"
+			continue
+		}
+		primary := params.HeroColor
+		concept := heroConcepts[params.HeroConcept]
+		if brand != nil {
+			concept.display = "single"
+		}
+		if primary != "" && !slices.Contains(visible, primary) {
+			if explicitColor && concept.display == "single" {
+				item.Error = "首图主推颜色缺少可用原图，请核对颜色规格与商品原图"
+				continue
+			}
+			primary = defaultHeroColor(visible)
+		}
+		design := &HeroDesign{Version: 3, Concept: params.HeroConcept, Display: concept.display, Layout: params.HeroLayout, PrimaryColor: primary, Colors: slices.Clone(colors), VisibleColors: visible, Brief: media.ImageBrief(product), References: []HeroReference{}}
+		if concept.display == "single" && primary != "" {
+			design.VisibleColors = []string{primary}
+		}
+		if concept.display == "all" {
+			refs = orderHeroGroupReference(product, refs, visible)
+		}
 		for _, ph := range refs {
 			im, err := a.sourceImage(ph)
 			if err != nil {
@@ -111,59 +218,56 @@ func (a *Module) prepareHeroDesign(product core.Product, items []Item, params *P
 			design.References = append(design.References, HeroReference{ph.ID, fmt.Sprintf("%x", sha256.Sum256(data))})
 		}
 		item.TemplateSnapshot.HeroDesign = design
-		item.TemplateSnapshot.Photography = &Photography{Version: 2, Shot: heroShot(*design, wearType(stringValue(product.Info["style"]))), Placement: placement(product)}
+		wear := wearType(stringValue(product.Info["style"]))
+		if heroOverridesScene(*item) {
+			item.TemplateSnapshot.Prompt = "Create a premium, text-free product photograph following the final shot requirement. The selected photography concept defines the composition, surface, camera and light. Preserve the actual target product from the supplied original photographs."
+			item.TemplateSnapshot.StyleRefs = nil
+		}
+		if brand != nil {
+			design.Version, design.Brand = heroBrandVersion, brand
+			design.BrandUsage = heroBrandMonogramOnly
+			design.StyleReference = style
+			item.TemplateSnapshot.Photography = &Photography{Version: heroBrandVersion, Shot: nativeBrandShot(*design, wear), Placement: placement(product)}
+			item.TemplateSnapshot.Prompt = item.TemplateSnapshot.Photography.Shot
+			item.Texts = nil
+			continue
+		}
+		item.TemplateSnapshot.Photography = &Photography{Version: 3, Shot: heroShot(*design, wear), Placement: placement(product)}
 		if len(colors) > 1 {
-			item.Texts = []ExpectedText{{Key: "hero_colors", Text: heroLabel(len(colors)), Critical: true}, {Key: "hero_selection", Text: "按所选规格购买", Critical: true}}
+			item.Texts = []ExpectedText{{Key: "hero_colors", Text: heroLabel(len(colors)), Critical: true}}
+		}
+		if params.HeroCopy != nil {
+			design.Version = heroCopyVersion
+			item.Texts = heroCopyTexts(params.HeroCopy.Headline, productHeroCopyFacts(product, colors))
+			if err := validateHeroCopyTexts(item.Texts); err != nil {
+				return err
+			}
+			if err := a.validateHeroCopyWords(product, item.Texts); err != nil {
+				return err
+			}
+			item.TemplateSnapshot.Photography.Shot += " Reserve the top 28% and bottom 16% of the shared square and 3:4 crop-safe area as clear background for locally added text. Keep all products in the middle, fully visible and readable. Do not render any text or draw boxes for these areas."
 		}
 	}
 	return nil
 }
 
-func heroShot(design HeroDesign, wear string) string {
-	primary := design.PrimaryColor
-	if primary == "" {
-		primary = "one confirmed color visible in the reference"
-	}
-	if wear == "earring" {
-		shot := "MAIN LISTING HERO, not a catalogue of equally sized products. The dominant subject is exactly ONE matching PAIR of earrings in the primary color " + primary + ". Both earrings must have the SAME color and the original construction; never mix colors within a pair or enlarge the bead relative to its post. Pose the two earrings of the pair at a natural three-quarter diagonal angle with a slight front-to-back stagger and a clear, visible breathing gap between the two pieces—never press, touch, or fuse the two pearls/earrings together like a dumbbell, and let both posts/backings angle naturally so both pieces show three-dimensional depth and luster. The dominant pair alone (including the natural breathing gap between the two staggered pieces) spans about 60–75% of the image width, placed in the upper-middle of the central square crop-safe area and clearly readable as a small shopping thumbnail, with no excessive empty upper half. Ignore the original background and thin row arrangement. Keep all product silhouettes inside the central square crop-safe area for both square and 3:4 exports. Use the selected scene's surface, jewelry tray/velvet pad, and directional studio lighting."
-		if len(design.Colors) > 1 {
-			other := slices.DeleteFunc(slices.Clone(design.Colors), func(color string) bool { return color == design.PrimaryColor })
-			shot += " The remaining selectable colors are " + core.JS(other) + ". Show each of these colors as ONE smaller matching pair in a compact, clearly secondary row in the lower-middle of the central square safe area below the dominant pair, with a slight natural gap between the two earrings of each small pair so they never fuse together. Each auxiliary pair should be at most one-third of the dominant pair's displayed width. These are alternative color choices, not a bundle and not differently sized products. Do not duplicate the primary color in the auxiliary row, merge pairs, recolor one reference to invent a missing color, or invent an ear-back attachment. Use only colors actually supported by the supplied original photographs; uncertainty must remain for human review. The primary and auxiliary roles take priority over generic instructions to preserve the full source group at equal size."
-			shot += " Keep the auxiliary row well above the bottom edge of the central square safe area (leaving the bottom 16% of the central square safe area completely clear of products) and reserve only a small clear strip below the auxiliary row, near the bottom of the central square safe area, for a short color-choice label added locally. No letters, badges, title bars, text or watermarks in the generated photograph."
-		} else {
-			shot += " Show only the dominant pair. Other colors in a reference are reference context, not extra products to reproduce. No text or promotional banner."
-		}
-		return shot
-	}
-	unit, auxUnit := "ONE single product item (preserving the exact piece count of one unit in the reference)", "item"
-	switch wear {
-	case "bracelet":
-		unit, auxUnit = "ONE single bracelet or bangle", "bracelet"
-	case "necklace":
-		unit, auxUnit = "ONE single necklace or pendant", "necklace"
-	case "ring":
-		unit, auxUnit = "ONE single ring", "ring"
-	case "hair_accessory":
-		unit, auxUnit = "ONE single hair accessory (preserving whether the reference shows one clip or a matching set)", "hair accessory"
-	}
-	shot := "MAIN LISTING HERO, not a catalogue of equally sized products. The dominant subject is exactly " + unit + " in the primary color " + primary + ". Keep the original construction and never mix colors within a single item or invent unseen clasps, posts, or attachments. The dominant product alone spans about 60–75% of the image width, placed in the upper-middle of the central square crop-safe area and clearly readable as a small shopping thumbnail, with no excessive empty upper half. Ignore the original background and thin row arrangement. Keep all product silhouettes inside the central square crop-safe area for both square and 3:4 exports. Use the selected scene's surface, jewelry tray/velvet pad, and directional studio lighting."
-	if len(design.Colors) > 1 {
-		other := slices.DeleteFunc(slices.Clone(design.Colors), func(color string) bool { return color == design.PrimaryColor })
-		shot += " The remaining selectable colors are " + core.JS(other) + ". Show each of these colors as ONE smaller " + auxUnit + " in a compact, clearly secondary row in the lower-middle of the central square safe area below the dominant product. Each auxiliary " + auxUnit + " should be at most one-third of the dominant product's displayed width. These are alternative color choices, not a bundle and not differently sized products. Do not duplicate the primary color in the auxiliary row, merge items, recolor one reference to invent a missing color, or invent unseen hardware. Use only colors actually supported by the supplied original photographs; uncertainty must remain for human review. The primary and auxiliary roles take priority over generic instructions to preserve the full source group at equal size."
-		shot += " Keep the auxiliary row well above the bottom edge of the central square safe area (leaving the bottom 16% of the central square safe area completely clear of products) and reserve only a small clear strip below the auxiliary row, near the bottom of the central square safe area, for a short color-choice label added locally. No letters, badges, title bars, text or watermarks in the generated photograph."
-	} else {
-		shot += " Show only the dominant product. Other colors in a reference are reference context, not extra products to reproduce. No text or promotional banner."
-	}
-	return shot
+func (a *Module) heroPhotos(product core.Product, design HeroDesign) ([]core.Photo, error) {
+	return a.frozenProductPhotos(product, design.References, false)
 }
 
-func (a *Module) heroPhotos(product core.Product, design HeroDesign) ([]core.Photo, error) {
+func evidenceOriginal(photo core.Photo) core.Photo {
+	photo.EnhancedFile = ""
+	photo.Crop = nil
+	return photo
+}
+
+func (a *Module) frozenProductPhotos(product core.Product, references []HeroReference, evidence bool) ([]core.Photo, error) {
 	photos, err := a.Photos(product.ID)
 	if err != nil {
 		return nil, err
 	}
 	out := []core.Photo{}
-	for _, source := range design.References {
+	for _, source := range references {
 		index := slices.IndexFunc(photos, func(ph core.Photo) bool {
 			return ph.ID == source.AssetID && !ph.Stale && !media.AIMade(ph) && ph.EnhanceCheck["pending"] != true
 		})
@@ -171,6 +275,9 @@ func (a *Module) heroPhotos(product core.Product, design HeroDesign) ([]core.Pho
 			return nil, problem(409, "首图冻结原图已不可用，请重新出图；不会换用其他款")
 		}
 		ph := photos[index]
+		if evidence {
+			ph = evidenceOriginal(ph)
+		}
 		im, err := a.sourceImage(ph)
 		if err != nil {
 			return nil, problem(409, "首图冻结原图无法读取")

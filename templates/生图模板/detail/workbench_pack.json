@@ -1,0 +1,28 @@
+{
+  "key": "workbench_pack",
+  "name": "包装实拍",
+  "kind": "detail",
+  "slot": "d7",
+  "categories": [],
+  "purpose": "展示真实包装",
+  "prompt": "Show the exact product faithfully using the supplied references. Do not invent details, claims or text.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [
+    "F2"
+  ],
+  "product_mode": "photo",
+  "product_box": null,
+  "gen_size": "1024x1536",
+  "export": [
+    {
+      "name": "default",
+      "w": 750,
+      "h": 0
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 1,
+  "enabled": true
+}

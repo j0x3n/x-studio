@@ -196,7 +196,7 @@ func (m *Module) accept(r *http.Request, shopID int64, kind, source, sourceURL, 
 		return ingestResponse{}, err
 	}
 	if !resp.Duplicate {
-		m.scheduleDiagnose(shopID)
+		m.scheduleDiagnose(shopID, core.CurrentUser(r).ID)
 	}
 	return resp, nil
 }

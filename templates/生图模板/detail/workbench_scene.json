@@ -1,0 +1,26 @@
+{
+  "key": "workbench_scene",
+  "name": "使用场景",
+  "kind": "detail",
+  "slot": "d1",
+  "categories": [],
+  "purpose": "展示商品使用场景",
+  "prompt": "Open the detail page with a product-led photograph. Show the exact product clearly in an appropriate real-world setting, preserving its visible shape, color and number of pieces. Follow the selected setting and light where supplied. If the use is unclear, choose a simple display setting and avoid depicting a use or making claims.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "redraw",
+  "product_box": null,
+  "gen_size": "1024x1536",
+  "export": [
+    {
+      "name": "default",
+      "w": 750,
+      "h": 0
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 2,
+  "enabled": true
+}

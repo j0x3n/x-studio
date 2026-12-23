@@ -1,0 +1,26 @@
+{
+  "key": "workbench_spec",
+  "name": "商品参数",
+  "kind": "detail",
+  "slot": "d5",
+  "categories": [],
+  "purpose": "展示已填写的尺寸参数",
+  "prompt": "Show the exact product faithfully using the supplied references. Do not invent details, claims or text.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "none",
+  "product_box": null,
+  "gen_size": "1024x1536",
+  "export": [
+    {
+      "name": "default",
+      "w": 750,
+      "h": 0
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 1,
+  "enabled": true
+}

@@ -159,10 +159,17 @@ func (a *Module) getJob(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
 	visible := false
 	switch j.TargetType {
+	case "shop":
+		visible = j.Kind == "market.diagnose" && u.Role.Scope != "shares" && u.Has(core.OpsAdvice) && a.CanShop(u, j.TargetID)
 	case "user":
 		visible = j.TargetID == u.ID
 	case "listing":
 		visible = a.CanListing(u, j.TargetID)
+	case "creative_recommendation":
+		var listingID int64
+		if a.DB.QueryRow("SELECT listing_id FROM creative_recommendations WHERE id=?", j.TargetID).Scan(&listingID) == nil {
+			visible = u.Has(core.CreativeRun) && a.CanListing(u, listingID)
+		}
 	case "creative_set", "creative_item":
 		var listingID int64
 		query := "SELECT listing_id FROM creative_sets WHERE id=?"
@@ -185,6 +192,12 @@ func (a *Module) getJob(w http.ResponseWriter, r *http.Request) {
 		var shop sql.NullInt64
 		if a.DB.QueryRow("SELECT shop_id FROM "+table+" WHERE id=?", j.TargetID).Scan(&shop) == nil {
 			visible = !shop.Valid || a.CanShop(u, shop.Int64)
+		}
+	case "prop_model":
+		var shop sql.NullInt64
+		var owner int64
+		if a.DB.QueryRow("SELECT shop_id,created_by FROM prop_model_drafts WHERE id=?", j.TargetID).Scan(&shop, &owner) == nil {
+			visible = owner == u.ID && u.Role.Scope != "shares" && u.Has(core.CreativeTemplate) && (!shop.Valid || a.CanShop(u, shop.Int64))
 		}
 	}
 	if !visible {

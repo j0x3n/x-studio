@@ -104,6 +104,24 @@ func (a *Core) Model(feature, fallback string) string {
 }
 
 func (a *Core) ImageModels(ctx context.Context) (string, string) {
+	if p, err := a.ResolveImageProvider(ctx); err == nil {
+		switch {
+		case strings.HasPrefix(p.Ref, "custom:"):
+			primary := strings.TrimSpace(p.ImageModel)
+			alt := strings.TrimSpace(p.ImageAltModel)
+			if override, _ := ctx.Value(imageModelKey{}).(string); strings.TrimSpace(override) != "" {
+				primary = strings.TrimSpace(override)
+				alt = alternateImageModel(primary)
+			}
+			return primary, alt
+		case p.Ref == "codex":
+			m := strings.TrimSpace(a.Cfg.LocalCodexModel)
+			if m == "" {
+				m = "gpt-6-sol"
+			}
+			return "codex:" + m, ""
+		}
+	}
 	primary := a.Model(Actor(ctx).Feature, a.Cfg.ImageModel)
 	if override, _ := ctx.Value(imageModelKey{}).(string); strings.TrimSpace(override) != "" {
 		primary = strings.TrimSpace(override)

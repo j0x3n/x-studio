@@ -180,7 +180,7 @@ func (m *Module) importConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !resp.Duplicate {
-		m.scheduleDiagnose(entry.ShopID)
+		m.scheduleDiagnose(entry.ShopID, core.CurrentUser(r).ID)
 	}
 	core.WriteJSON(w, 200, resp)
 }

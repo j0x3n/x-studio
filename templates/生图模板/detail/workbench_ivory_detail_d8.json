@@ -1,0 +1,27 @@
+{
+  "key": "workbench_ivory_detail_d8",
+  "name": "材质与保障",
+  "kind": "detail",
+  "slot": "d8",
+  "categories": [
+    "pearl"
+  ],
+  "purpose": "纸面布局围绕明示的证书占位与演示信息",
+  "prompt": "Use a warm ivory paper background and an asymmetric composition organized by rectangular paper geometry and clear text lines. Where a certificate-placeholder label is supplied, use one plain rectangular paper card with the complete placeholder wording. Stage a complete matching pair of studs in the actual target color, preserving the original shape, finish and visible post of each, naturally beside the card, separated in depth with soft contact shadows. The photo and paper edges may overlap slightly in projection, but the physical jewelry remains visibly three-dimensional beside the card and no wording is obscured. No dish, bowl, tray, stand or printed jewelry illustration. Keep the example qualifiers and notices fully legible. No real institution, seals, stamps, QR codes, report numbers, proofs or physical hallmarks. If no placeholder label is supplied, leave out the certificate card and any evidence icon.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "redraw",
+  "gen_size": "1024x1536",
+  "export": [
+    {
+      "name": "750",
+      "w": 750,
+      "h": 0
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 4,
+  "enabled": true
+}

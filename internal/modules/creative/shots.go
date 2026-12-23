@@ -53,6 +53,10 @@ func preparePhotography(product core.Product, items []Item) {
 		item := &items[index]
 		item.WearType = wearType(stringValue(product.Info["style"]))
 		shot := unfrozenShotPrompt(*item)
+		if strings.HasPrefix(item.TemplateKey, "workbench_") {
+			item.TemplateSnapshot.Photography = &Photography{Version: 1, Shot: shot}
+			continue
+		}
 		if item.ProductMode == "redraw" && (item.Slot == "main1" || item.Slot == "d1" || item.Slot == "sku") && !item.TemplateSnapshot.Inferred {
 			shot = "A clear luxury boutique product overview, with the exact number of pieces, real color, rich luster and visible construction from the selected product references. Keep the complete product and its natural contact shadow (or mirror reflection when on a reflective surface) inside the central crop-safe area; no unrelated jewelry, clutter or excessive empty space above. For a main image, aim for a product-group width around 60–75% of the frame, while fitting the complete product in every requested export crop. Follow the selected scene's jewelry tray, velvet pad, mirror surface, light and background without recoloring the product. Do not invent unseen clasps, teeth, posts, or measurements."
 			switch item.WearType {

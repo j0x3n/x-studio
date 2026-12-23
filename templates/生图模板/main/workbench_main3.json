@@ -1,0 +1,31 @@
+{
+  "key": "workbench_main3",
+  "name": "商品细节展示",
+  "kind": "main",
+  "slot": "main3",
+  "categories": [],
+  "purpose": "放大呈现原图可见细节",
+  "prompt": "Tight crop of a visible product detail. Preserve actual surfaces and edges; do not invent microscopic texture.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "redraw",
+  "product_box": null,
+  "gen_size": "1024x1024",
+  "export": [
+    {
+      "name": "1x1",
+      "w": 1024,
+      "h": 1024
+    },
+    {
+      "name": "3x4",
+      "w": 900,
+      "h": 1200
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 1,
+  "enabled": true
+}

@@ -1,0 +1,32 @@
+{
+  "key": "workbench_wear",
+  "name": "穿着展示",
+  "kind": "detail",
+  "slot": "d4",
+  "categories": [
+    "apparel"
+  ],
+  "purpose": "展示服装穿着效果",
+  "prompt": "Show the exact product faithfully using the supplied references. Do not invent details, claims or text.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "model",
+  "product_box": null,
+  "gen_size": "1024x1536",
+  "export": [
+    {
+      "name": "default",
+      "w": 750,
+      "h": 0
+    }
+  ],
+  "count": 1,
+  "wear": {
+    "slot": "female_main",
+    "body_part": "upper_body",
+    "framing": "half_body"
+  },
+  "version": 1,
+  "enabled": true
+}

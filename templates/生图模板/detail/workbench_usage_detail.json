@@ -1,0 +1,26 @@
+{
+  "key": "workbench_usage_detail",
+  "name": "商品场景展示",
+  "kind": "detail",
+  "slot": "d4",
+  "categories": [],
+  "purpose": "展示商品在适用环境中的整体效果",
+  "prompt": "Show the exact product naturally in an appropriate context, without inventing uses or features.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "redraw",
+  "product_box": null,
+  "gen_size": "1024x1536",
+  "export": [
+    {
+      "name": "default",
+      "w": 750,
+      "h": 0
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 1,
+  "enabled": true
+}

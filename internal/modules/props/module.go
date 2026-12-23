@@ -20,8 +20,11 @@ func New(app *core.Core) *Module { return &Module{app} }
 func (*Module) Name() string     { return "props" }
 func (module *Module) Jobs() map[string]core.JobHandler {
 	return map[string]core.JobHandler{
-		"props.generate": module.runGenerate,
-		"props.views":    module.runViews,
+		"props.generate":      module.runGenerate,
+		"props.views":         module.runViews,
+		"props.model_suggest": module.runModelSuggest,
+		appearanceMainJob:     module.runAppearanceMain,
+		appearanceViewsJob:    module.runAppearanceViews,
 	}
 }
 func (*Module) Migrations() []core.Migration {
@@ -32,7 +35,7 @@ CREATE INDEX props_shop ON props(shop_id,archived);
 CREATE INDEX prop_refs_prop ON prop_refs(prop_id,view,status);
 CREATE UNIQUE INDEX prop_refs_one_locked_view ON prop_refs(prop_id,view) WHERE status='locked';`)
 		return err
-	}}}
+	}}, {Version: 2, Up: migratePropModels}, {Version: 3, Up: migratePropAppearances}, {Version: 4, Up: migratePropAppearanceBatches}, {Version: 5, Up: migratePropBottomView}}
 }
 
 type SizeCM struct {
@@ -41,19 +44,21 @@ type SizeCM struct {
 	H float64 `json:"h,omitempty"`
 }
 type Prop struct {
-	ID          int64          `json:"id"`
-	ShopID      *int64         `json:"shop_id"`
-	Name        string         `json:"name"`
-	Kind        string         `json:"kind"`
-	Description string         `json:"description"`
-	SizeCM      SizeCM         `json:"size_cm"`
-	CoverRefID  *int64         `json:"cover_ref_id"`
-	CoverURL    string         `json:"cover_url"`
-	LockedViews map[string]int `json:"locked_views"`
-	Archived    bool           `json:"archived"`
-	Refs        []Ref          `json:"refs,omitempty"`
-	CreatedAt   string         `json:"created_at"`
-	UpdatedAt   string         `json:"updated_at"`
+	ID           int64          `json:"id"`
+	ShopID       *int64         `json:"shop_id"`
+	Name         string         `json:"name"`
+	Kind         string         `json:"kind"`
+	Description  string         `json:"description"`
+	SizeCM       SizeCM         `json:"size_cm"`
+	Model        *ModelRecord   `json:"model,omitempty"`
+	AppearanceID *int64         `json:"appearance_id"`
+	CoverRefID   *int64         `json:"cover_ref_id"`
+	CoverURL     string         `json:"cover_url"`
+	LockedViews  map[string]int `json:"locked_views"`
+	Archived     bool           `json:"archived"`
+	Refs         []Ref          `json:"refs,omitempty"`
+	CreatedAt    string         `json:"created_at"`
+	UpdatedAt    string         `json:"updated_at"`
 }
 type Ref struct {
 	ID        int64  `json:"id"`
@@ -95,7 +100,7 @@ var propKinds = map[string]string{
 	"table": "桌面台面", "container": "盒子托盘", "fabric": "布料", "plant": "花植",
 	"backdrop": "背景板", "ornament": "小摆件", "other": "其他",
 }
-var propViews = map[string]bool{"main": true, "left": true, "right": true, "top": true, "back": true, "other": true}
+var propViews = map[string]bool{"main": true, "left": true, "right": true, "top": true, "back": true, "bottom": true, "other": true}
 var angleNames = map[string]string{"left": "左侧", "right": "右侧", "top": "正上方", "back": "背面", "other": "另一角度"}
 
 func kindName(kind string) string { return propKinds[kind] }
@@ -103,12 +108,12 @@ func refURL(propID, refID int64) string {
 	return fmt.Sprintf("/api/props/%d/refs/%d/file", propID, refID)
 }
 
-const propColumns = `id,shop_id,name,kind,description,size_cm,cover_ref_id,archived,created_at,updated_at`
+const propColumns = `id,shop_id,name,kind,description,size_cm,cover_ref_id,archived,created_at,updated_at,model_json,appearance_id`
 
 func scanProp(scanner core.Scanner) (Prop, error) {
 	var prop Prop
-	var size string
-	err := scanner.Scan(&prop.ID, &prop.ShopID, &prop.Name, &prop.Kind, &prop.Description, &size, &prop.CoverRefID, &prop.Archived, &prop.CreatedAt, &prop.UpdatedAt)
+	var size, model string
+	err := scanner.Scan(&prop.ID, &prop.ShopID, &prop.Name, &prop.Kind, &prop.Description, &size, &prop.CoverRefID, &prop.Archived, &prop.CreatedAt, &prop.UpdatedAt, &model, &prop.AppearanceID)
 	if err != nil {
 		return prop, err
 	}
@@ -118,13 +123,18 @@ func scanProp(scanner core.Scanner) (Prop, error) {
 	if err = json.Unmarshal([]byte(size), &prop.SizeCM); err != nil {
 		return prop, err
 	}
+	if model != "" {
+		if err = json.Unmarshal([]byte(model), &prop.Model); err != nil {
+			return prop, err
+		}
+	}
 	prop.LockedViews = map[string]int{}
 	if prop.CoverRefID != nil {
 		prop.CoverURL = refURL(prop.ID, *prop.CoverRefID)
 	}
 	return prop, nil
 }
-func get(ctx context.Context, db *sql.DB, id int64) (Prop, error) {
+func get(ctx context.Context, db modelQuery, id int64) (Prop, error) {
 	prop, err := scanProp(db.QueryRowContext(ctx, "SELECT "+propColumns+" FROM props WHERE id=?", id))
 	if errors.Is(err, sql.ErrNoRows) {
 		err = invalid(404, "道具不存在")
@@ -161,7 +171,7 @@ func sizePhrase(size SizeCM) string {
 func formatCM(value float64) string {
 	return strconv.FormatFloat(value, 'f', -1, 64)
 }
-func (module *Module) validateProp(prop *Prop, user core.User) error {
+func validatePropFields(prop *Prop) error {
 	prop.Name = strings.TrimSpace(prop.Name)
 	prop.Description = strings.TrimSpace(prop.Description)
 	prop.Kind = strings.TrimSpace(prop.Kind)
@@ -175,6 +185,12 @@ func (module *Module) validateProp(prop *Prop, user core.User) error {
 		return invalid(400, "外观描述要填 1–1000 字")
 	}
 	if err := validSize(prop.SizeCM); err != nil {
+		return err
+	}
+	return nil
+}
+func (module *Module) validateProp(prop *Prop, user core.User) error {
+	if err := validatePropFields(prop); err != nil {
 		return err
 	}
 	if prop.ShopID != nil {
@@ -212,8 +228,28 @@ func shopChanged(left, right *int64) bool {
 	}
 	return left != nil && *left != *right
 }
-func (module *Module) propReferenced(ctx context.Context, id int64) (bool, error) {
-	rows, err := module.DB.QueryContext(ctx, "SELECT layout FROM scenes")
+func propReferenced(ctx context.Context, q modelQuery, id int64) (bool, error) {
+	// Retain files used by product plans and frozen packaging outputs, including
+	// archived plans. Some installations do not enable the creative module.
+	for _, query := range []string{
+		"SELECT count(*) FROM creative_plans WHERE packaging_prop_id=?",
+		"SELECT count(*) FROM products WHERE json_extract(plan_overrides,'$.packaging_prop_id')=?",
+		"SELECT count(*) FROM creative_items WHERE json_extract(template_snapshot,'$.packaging_reference.prop_id')=?",
+		"SELECT count(*) FROM scenes, json_each(CASE WHEN json_valid(layout) THEN layout ELSE '{}' END,'$.model_scene.instances') AS object WHERE object.type='object' AND json_extract(object.value,'$.prop_id')=?",
+		"SELECT count(*) FROM scene_plates, json_each(CASE WHEN json_valid(layout_snapshot) THEN layout_snapshot ELSE '{}' END,'$.model_scene.snapshots') AS object WHERE object.type='object' AND json_extract(object.value,'$.prop_id')=?",
+	} {
+		var count int
+		if err := q.QueryRowContext(ctx, query, id).Scan(&count); err != nil {
+			if strings.Contains(err.Error(), "no such table") || strings.Contains(err.Error(), "no such column") {
+				continue
+			}
+			return false, err
+		}
+		if count > 0 {
+			return true, nil
+		}
+	}
+	rows, err := q.QueryContext(ctx, "SELECT layout FROM scenes")
 	if err != nil {
 		if strings.Contains(err.Error(), "no such table") {
 			return false, nil

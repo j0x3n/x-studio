@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Sparkles, Loader2, CheckCircle2, AlertTriangle, X, Lightbulb } from 'lucide-react'
+import { Sparkles, Loader2, CheckCircle2, AlertTriangle, X, Lightbulb, Square } from 'lucide-react'
 import { api } from '../lib/api'
 import { JOB_KICK, jobLabel, jobLink, type ActiveJob } from '../lib/jobs'
 import { useToast } from '../lib/toast'
@@ -16,6 +16,7 @@ export function JobDock() {
   const [jobs, setJobs] = useState<ActiveJob[]>([])
   const [open, setOpen] = useState(false)
   const [hidden, setHidden] = useState<Set<number>>(new Set()) // 用户点了「清除」的已结束任务
+  const [canceling, setCanceling] = useState<Set<number>>(new Set())
   const seen = useRef<Map<number, string> | null>(null) // 任务编号 → 上次看到的状态；null 表示还没拿到过第一份数据
   const timer = useRef(0)
   const busy = useRef(false)
@@ -39,6 +40,16 @@ export function JobDock() {
       setJobs(items)
     } catch { /* 网络抖动：下一轮再试 */ } finally { busy.current = false }
   }, [toast])
+  const cancel = async (j: ActiveJob) => {
+    if (canceling.has(j.id) || !confirm(`终止「${nameOf(j)}」？已生成的图片会保留。`)) return
+    setCanceling(current => new Set([...current, j.id]))
+    try {
+      await api(`/api/jobs/${j.id}/cancel`, { method: 'POST' })
+      toast('已终止出图', 'ok')
+      await poll()
+    } catch (e) { toast(e instanceof Error ? e.message : '终止失败', 'error') }
+    finally { setCanceling(current => { const next = new Set(current); next.delete(j.id); return next }) }
+  }
 
   // 有在跑的任务 2 秒一刷，空闲时 10 秒一刷；页面不可见时不刷，回来马上补一次
   const running = jobs.some(live)
@@ -71,10 +82,11 @@ export function JobDock() {
   if (!shown.length) return null
   const active = shown.filter(live)
   const failed = shown.filter(j => j.status === 'failed').length
+  const canceled = shown.filter(j => j.status === 'canceled').length
   const pct = active.length ? Math.round(active.reduce((a, j) => a + (j.status === 'running' ? j.progress : 0), 0) / active.length) : 100
   const indeterminate = active.length > 0 && active.every(j => j.status === 'queued' || j.progress === 0)
-  const title = active.length ? '出图中' : failed ? '出图失败' : '出图完成'
-  const count = active.length || failed
+  const title = active.length ? '出图中' : failed ? '出图失败' : canceled ? '出图已终止' : '出图完成'
+  const count = active.length || failed || canceled
 
   return (
     <div className="job-dock" ref={box}>
@@ -100,18 +112,21 @@ export function JobDock() {
               const jp = j.status === 'done' ? 100 : j.progress
               const indet = j.status === 'queued' || (j.status === 'running' && jp === 0)
               return (
-                <button key={j.id} className="job-row" disabled={!link} onClick={() => { setOpen(false); nav(link) }}>
-                  {live(j) ? <Loader2 className="spin" /> : j.status === 'done' ? <CheckCircle2 className="job-ok" /> : <AlertTriangle className="job-bad" />}
-                  <span className="grow" style={{ minWidth: 0 }}>
-                    <span className="job-row-title ellipsis">{nameOf(j)}</span>
-                    <span className={'progress' + (indet ? ' indeterminate' : '') + (j.status === 'failed' ? ' bad' : '')}><span style={{ width: indet ? undefined : `${jp}%` }} /></span>
-                    <span className={'job-row-msg ellipsis' + (j.status === 'failed' ? ' job-bad' : ' t3')}>
-                      {j.status === 'queued' ? '排队中' : j.status === 'done' ? '已完成' : j.message || (j.status === 'running' ? '处理中' : '失败')}
-                      {j.status === 'running' && j.total ? ` · ${j.done}/${j.total} 张` : ''}
+                <div key={j.id} className="job-row-wrap">
+                  <button className="job-row" disabled={!link} onClick={() => { setOpen(false); nav(link) }}>
+                    {live(j) ? <Loader2 className="spin" /> : j.status === 'done' ? <CheckCircle2 className="job-ok" /> : j.status === 'canceled' ? <X className="t3" /> : <AlertTriangle className="job-bad" />}
+                    <span className="grow" style={{ minWidth: 0 }}>
+                      <span className="job-row-title ellipsis">{nameOf(j)}</span>
+                      <span className={'progress' + (indet ? ' indeterminate' : '') + (j.status === 'failed' ? ' bad' : '')}><span style={{ width: indet ? undefined : `${jp}%` }} /></span>
+                      <span className={'job-row-msg ellipsis' + (j.status === 'failed' ? ' job-bad' : ' t3')}>
+                        {j.status === 'queued' ? '排队中' : j.status === 'done' ? '已完成' : j.status === 'canceled' ? '已终止' : j.message || (j.status === 'running' ? '处理中' : '失败')}
+                        {j.status === 'running' && j.total ? ` · ${j.done}/${j.total} 张` : ''}
+                      </span>
                     </span>
-                  </span>
-                  {j.status === 'running' && jp > 0 && <span className="mono t3">{jp}%</span>}
-                </button>
+                    {j.status === 'running' && jp > 0 && <span className="mono t3">{jp}%</span>}
+                  </button>
+                  {live(j) && j.kind.startsWith('creative.') && <button className="btn btn-ghost btn-icon btn-sm job-cancel" disabled={canceling.has(j.id)} onClick={() => cancel(j)} title="终止出图" aria-label={`终止${nameOf(j)}`}><Square /></button>}
+                </div>
               )
             })}
           </div>

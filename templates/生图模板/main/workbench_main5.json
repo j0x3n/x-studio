@@ -1,0 +1,31 @@
+{
+  "key": "workbench_main5",
+  "name": "商品整体展示",
+  "kind": "main",
+  "slot": "main5",
+  "categories": [],
+  "purpose": "清楚呈现商品全貌与构成",
+  "prompt": "Clear isolated product overview with the same components and colors as the supplied reference.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "redraw",
+  "product_box": null,
+  "gen_size": "1024x1024",
+  "export": [
+    {
+      "name": "1x1",
+      "w": 1024,
+      "h": 1024
+    },
+    {
+      "name": "3x4",
+      "w": 900,
+      "h": 1200
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 1,
+  "enabled": true
+}

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 	"xstudio/internal/core"
 	"xstudio/internal/modules/assets"
@@ -43,6 +44,7 @@ var detailLayouts = map[string]DetailLayout{
 }
 
 type LayoutCheck struct {
+	MobileMinFont float64        `json:"mobile_min_font,omitempty"`
 	Pass          bool           `json:"pass"`
 	Key           string         `json:"key"`
 	Name          string         `json:"name"`
@@ -58,16 +60,30 @@ type LayoutCheck struct {
 func composedDetail(item Item) bool { return item.TemplateSnapshot.DetailLayout != nil }
 
 func (a *Module) prepareDetailLayouts(ctx context.Context, product core.Product, items []Item, params Params) error {
-	hasDetail := false
+	hasDetail, hasNative := false, false
 	for _, item := range items {
-		hasDetail = hasDetail || item.TemplateSnapshot.Kind == "detail"
+		if item.TemplateSnapshot.Kind == "detail" {
+			if nativeDetailTemplate(item.TemplateSnapshot) {
+				hasNative = true
+			} else {
+				hasDetail = true
+			}
+		}
 	}
-	if !hasDetail {
+	if !hasDetail && !hasNative {
 		return nil
 	}
 	plan, err := a.EffectivePlan(ctx, product.ID)
 	if err != nil {
 		return err
+	}
+	if hasNative {
+		if err = a.prepareNativeDetails(ctx, product, plan.Effective, items, params); err != nil {
+			return err
+		}
+	}
+	if !hasDetail {
+		return nil
 	}
 	key := plan.Effective.DetailLayout
 	if key == "" {
@@ -82,11 +98,18 @@ func (a *Module) prepareDetailLayouts(ctx context.Context, product core.Product,
 	}
 	for index := range items {
 		item := &items[index]
-		if item.TemplateSnapshot.Kind != "detail" {
+		if item.TemplateSnapshot.Kind != "detail" || nativeDetailTemplate(item.TemplateSnapshot) {
 			continue
 		}
 		copy := layout
 		item.TemplateSnapshot.DetailLayout = &copy
+		if err = a.preparePackaging(ctx, product, item, plan.Effective.PackagingPropID, params.SelectedTemplates != nil); err != nil {
+			if status, ok := err.(*statusError); !ok || status.status != 409 {
+				return err
+			}
+			item.Error = err.Error()
+			continue
+		}
 		if item.TemplateKey == "detail_variants" {
 			sources, sourceErr := a.variantSources(product)
 			if sourceErr == nil {
@@ -103,7 +126,11 @@ func (a *Module) prepareDetailLayouts(ctx context.Context, product core.Product,
 		if _, err = a.prepareItemTexts(item, product, params); err != nil {
 			return err
 		}
-		if err = a.applyCopyBlocks(ctx, product, item, plan.Effective.CopyBlocks); err != nil {
+		if err = a.applyCopyBlocks(ctx, product, item, plan.Effective.CopyBlocks, params.SelectedTemplates != nil); err != nil {
+			if item.Slot == "d9" && params.SelectedTemplates != nil {
+				item.Error = err.Error()
+				continue
+			}
 			return err
 		}
 		item.TemplateSnapshot.DetailLayout.TextsFrozen = true
@@ -112,6 +139,9 @@ func (a *Module) prepareDetailLayouts(ctx context.Context, product core.Product,
 }
 
 func detailImagePrompt(t Template) string {
+	if strings.HasPrefix(t.Key, "workbench_") {
+		return t.Prompt
+	}
 	if t.Source != "file" {
 		return t.Prompt
 	}
@@ -234,16 +264,13 @@ func (a *Module) composeDetail(ctx context.Context, item Item, base *image.NRGBA
 	defer stop()
 	width, _ := imageSize(item.TemplateSnapshot.GenSize)
 	var metrics struct {
-		Width  int  `json:"width"`
-		Height int  `json:"height"`
-		OK     bool `json:"ok"`
-		Texts  []struct {
-			Key  string    `json:"key"`
-			Text string    `json:"text"`
-			Box  []float64 `json:"box"`
-			OK   bool      `json:"ok"`
-		} `json:"texts"`
+		Width   int              `json:"width"`
+		Height  int              `json:"height"`
+		OK      bool             `json:"ok"`
+		RowsFit bool             `json:"rowsFit"`
+		Texts   []heroTextMetric `json:"texts"`
 	}
+	var mobileMinFont float64
 	var shot []byte
 	err = chromedp.Run(child, chromedp.EmulateViewport(int64(width), 800), chromedp.Navigate("about:blank"), chromedp.ActionFunc(func(ctx context.Context) error {
 		tree, err := page.GetFrameTree().Do(ctx)
@@ -251,13 +278,36 @@ func (a *Module) composeDetail(ctx context.Context, item Item, base *image.NRGBA
 			return err
 		}
 		return page.SetDocumentContent(tree.Frame.ID, markup).Do(ctx)
-	}), chromedp.Evaluate(`(async()=>{await document.fonts.ready;await Promise.all(Array.from(document.images).map(i=>i.decode()));const p=document.querySelector('#page'),b=p.getBoundingClientRect();return {width:Math.ceil(b.width),height:Math.ceil(b.height),ok:b.height>0&&b.height<=16000&&document.documentElement.scrollWidth<=b.width,texts:Array.from(document.querySelectorAll('[data-key]')).map(e=>{const r=e.getBoundingClientRect();return {key:e.dataset.key,text:e.textContent,box:[r.x/b.width,r.y/b.height,r.width/b.width,r.height/b.height],ok:r.width>0&&r.height>0&&r.right<=b.width&&r.bottom<=b.height&&e.scrollWidth<=Math.ceil(r.width)}})}})()`, &metrics, func(p *runtime.EvaluateParams) *runtime.EvaluateParams { return p.WithAwaitPromise(true) }), chromedp.ActionFunc(func(ctx context.Context) error {
+	}), chromedp.Evaluate(`(async () => {
+		await document.fonts.ready;
+		await Promise.all(Array.from(document.images).map(i => i.decode()));
+		const p = document.querySelector('#page'), b = p.getBoundingClientRect();
+		const rowsFit = Array.from(p.querySelectorAll('[data-hero-row]')).every(e => e.scrollWidth <= e.clientWidth);
+		const texts = Array.from(document.querySelectorAll('[data-key]')).map(e => {
+			const r = e.getBoundingClientRect();
+			return {key: e.dataset.key, text: e.textContent, font: parseFloat(getComputedStyle(e).fontSize),
+				box: [r.x/b.width, r.y/b.height, r.width/b.width, r.height/b.height],
+				ok: r.width > 0 && r.height > 0 && r.right <= b.width && r.bottom <= b.height && e.scrollWidth <= Math.ceil(r.width)};
+		});
+		return {width: Math.ceil(b.width), height: Math.ceil(b.height), rowsFit,
+			ok: b.height > 0 && b.height <= 16000 && document.documentElement.scrollWidth <= b.width, texts};
+	})()`, &metrics, func(p *runtime.EvaluateParams) *runtime.EvaluateParams { return p.WithAwaitPromise(true) }), chromedp.ActionFunc(func(ctx context.Context) error {
+		if !metrics.RowsFit {
+			return problem(400, "首图文字超出排版范围，请缩短创作标题或调整商品资料")
+		}
 		if !metrics.OK || metrics.Width != width || len(metrics.Texts) != len(item.Texts) || int64(metrics.Width)*int64(metrics.Height) > 40_000_000 {
 			return fmt.Errorf("详情排版超出画布或内容过长，请缩短正文")
 		}
 		for index, text := range metrics.Texts {
 			if !text.OK || text.Key != item.Texts[index].Key || text.Text != item.Texts[index].Text {
 				return fmt.Errorf("详情文字排版不完整：%s", text.Key)
+			}
+		}
+		if composedHero(item) && item.TemplateSnapshot.HeroDesign.Version >= 2 {
+			var err error
+			mobileMinFont, err = checkHeroMobile(item, base.Rect, metrics.Texts)
+			if err != nil {
+				return err
 			}
 		}
 		return nil
@@ -279,14 +329,16 @@ func (a *Module) composeDetail(ctx context.Context, item Item, base *image.NRGBA
 		checks = append(checks, TextCheck{Key: text.Key, Expect: expected.Text, Found: text.Text, Pass: true, Critical: expected.Critical || critical(expected.Text), Box: text.Box})
 	}
 	layout := item.TemplateSnapshot.DetailLayout
-	if composedHero(item) {
+	if marketingHero(item) {
+		layout = &DetailLayout{Key: "hero_copy", Name: "首图营销排版"}
+	} else if composedHero(item) {
 		layout = &DetailLayout{Key: "hero_colors", Name: "首图颜色说明"}
 	}
 	baseData, err := pngBytes(base)
 	if err != nil {
 		return nil, nil, err
 	}
-	return &LayoutCheck{Pass: true, Key: layout.Key, Name: layout.Name, File: file, SHA256: fmt.Sprintf("%x", sha256.Sum256(shot)), BaseSHA256: fmt.Sprintf("%x", sha256.Sum256(baseData)), SourcesSHA256: variantSnapshotHash(item), Width: metrics.Width, Height: metrics.Height, Texts: append([]ExpectedText{}, item.Texts...)}, checks, nil
+	return &LayoutCheck{Pass: true, MobileMinFont: mobileMinFont, Key: layout.Key, Name: layout.Name, File: file, SHA256: fmt.Sprintf("%x", sha256.Sum256(shot)), BaseSHA256: fmt.Sprintf("%x", sha256.Sum256(baseData)), SourcesSHA256: variantSnapshotHash(item), Width: metrics.Width, Height: metrics.Height, Texts: append([]ExpectedText{}, item.Texts...)}, checks, nil
 }
 
 func (a *Module) writeDetailFile(listingID int64, name string, data []byte) error {
@@ -306,6 +358,9 @@ func (a *Module) composedImage(item Item) (*image.NRGBA, error) {
 	check := item.Hard.Layout
 	if check == nil || !check.Pass || core.JS(check.Texts) != core.JS(item.Texts) {
 		return nil, problem(409, "详情排版尚未完成或文字已变化")
+	}
+	if composedHero(item) && item.TemplateSnapshot.HeroDesign.Version >= 2 && check.MobileMinFont < 12 {
+		return nil, problem(409, "首图尚未通过手机文字检查，请重新排版")
 	}
 	if check.SourcesSHA256 != variantSnapshotHash(item) {
 		return nil, problem(409, "规格实拍快照已变化，请重新排版")
@@ -350,12 +405,34 @@ func (a *Module) retextDetailLayout(ctx context.Context, old Item, job core.Job)
 	if _, err := a.authorize(ctx, job.UserID, old.ListingID, core.CreativeRun); err != nil {
 		return err
 	}
-	if _, err := a.composedImage(old); err != nil {
+	copy := job.Params["hero_copy_texts"] != nil
+	base, err := a.heroLayoutBase(old, copy)
+	if err != nil {
 		return err
 	}
 	key, text := stringValue(job.Params["key"]), stringValue(job.Params["text"])
+	if old.TemplateSnapshot.PackagingReference != nil {
+		return problem(409, "包装展示的 AI 示意标识固定")
+	}
 	item := old
 	item.Texts = append([]ExpectedText{}, old.Texts...)
+	if copy {
+		texts, err := typed[[]ExpectedText](job.Params["hero_copy_texts"])
+		if err != nil {
+			return err
+		}
+		item, err = withHeroCopyTexts(old, stringValue(job.Params["hero_layout"]), texts)
+		if err != nil {
+			return err
+		}
+		key, text = item.Texts[0].Key, item.Texts[0].Text
+	} else if style := stringValue(job.Params["hero_layout"]); style != "" {
+		item, err = mobileHeroItem(old, style)
+		if err != nil {
+			return err
+		}
+		key, text = item.Texts[0].Key, item.Texts[0].Text
+	}
 	found := false
 	for index := range item.Texts {
 		if item.Texts[index].Key == key {
@@ -367,10 +444,6 @@ func (a *Module) retextDetailLayout(ctx context.Context, old Item, job core.Job)
 	if !found {
 		return problem(400, "文字 key 不存在")
 	}
-	base, err := a.outputImage(old)
-	if err != nil {
-		return err
-	}
 	layout, checks, err := a.composeDetail(ctx, item, base)
 	if err != nil {
 		return err
@@ -380,7 +453,7 @@ func (a *Module) retextDetailLayout(ctx context.Context, old Item, job core.Job)
 	if err != nil {
 		return err
 	}
-	item.Hard.Banned, err = a.detailBanned(product, item.Hard.OCR, item.Texts)
+	err = a.applyWordChecks(product, &item.Hard, item.Texts)
 	if err != nil {
 		return err
 	}
@@ -401,6 +474,9 @@ func (a *Module) retextDetailLayout(ctx context.Context, old Item, job core.Job)
 		return err
 	}
 	item.ID, item.Attempt, item.AutoAttempt = next.ID, next.Attempt, next.AutoAttempt
+	if _, err = tx.ExecContext(ctx, "UPDATE creative_items SET template_snapshot=? WHERE id=?", core.JS(item.TemplateSnapshot), item.ID); err != nil {
+		return err
+	}
 	item.Human, item.Error = "", ""
 	item.Route = "manual"
 	item.RouteReasons = []string{"文字已重新排版，请核对后通过"}
@@ -411,7 +487,11 @@ func (a *Module) retextDetailLayout(ctx context.Context, old Item, job core.Job)
 	if err = saveItemResult(ctx, tx, item); err != nil {
 		return err
 	}
-	if err = auditTx(ctx, tx, job.UserID, "creative.retext", "creative_item", item.ID, core.Object{"mode": "html", "previous_id": old.ID, "key": key, "text": text}); err != nil {
+	detail := core.Object{"mode": "html", "previous_id": old.ID, "key": key, "text": text}
+	if copy {
+		detail["texts"] = item.Texts
+	}
+	if err = auditTx(ctx, tx, job.UserID, "creative.retext", "creative_item", item.ID, detail); err != nil {
 		return err
 	}
 	return tx.Commit()

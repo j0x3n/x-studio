@@ -36,7 +36,7 @@ export type ActiveJob = {
   kind: string
   target_type: string
   target_id: number
-  status: 'queued' | 'running' | 'done' | 'failed'
+  status: 'queued' | 'running' | 'done' | 'failed' | 'canceled'
   progress: number
   message: string
   product_id?: number
@@ -50,6 +50,8 @@ export type ActiveJob = {
 export const JOB_KICK = 'xs-jobs-kick' // api() 里写操作成功后派发，叫全局进度条马上刷新
 
 export const jobLabel: Record<string, string> = {
+  'products.recognize': '商品识别',
+  'creative.recommend': '内容方案推荐',
   pipeline: '一键出图',
   'creative.main': 'AI 出图（主图）',
   'creative.detail': 'AI 出图（详情）',
@@ -62,6 +64,9 @@ export const jobLabel: Record<string, string> = {
   'assets.process': '图片处理',
   'props.generate': '道具生成',
   'props.views': '道具多视角',
+  'props.model_suggest': '道具模型草稿',
+  'props.appearance_main': '道具材质预览',
+  'props.appearance_views': '道具多角度效果图',
   'scenes.plate': '定场图'
 }
 
@@ -71,6 +76,8 @@ export function jobLink(j: ActiveJob): string {
   if (j.kind === 'assets.workbench' || j.kind === 'assets.process') return '/process'
   if (j.kind === 'assets.tryon') return '/tryon'
   if (j.kind === 'assets.model_generate') return '/models'
+  if (j.kind === 'props.model_suggest' && j.target_id) return `/props?model_draft=${j.target_id}`
+  if ((j.kind === 'props.appearance_main' || j.kind === 'props.appearance_views') && j.target_id) return `/props?prop=${j.target_id}`
   if (j.kind.startsWith('props.')) return '/props'
   if (j.kind.startsWith('scenes.')) return '/scenes'
   if (j.kind.startsWith('creative.')) return '/creative/review'

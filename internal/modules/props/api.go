@@ -1,10 +1,10 @@
 package props
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"xstudio/internal/core"
@@ -22,6 +22,18 @@ func (module *Module) Routes(router *core.Router) {
 	router.Handle("GET /api/props/{id}/refs/{ref}/file", core.ProductView, module.refFile)
 	router.Handle("POST /api/props/{id}/generate", core.CreativeTemplate, module.generate)
 	router.Handle("POST /api/props/{id}/views", core.CreativeTemplate, module.views)
+	router.Handle("GET /api/prop-models", core.CreativeTemplate, module.listModelDrafts)
+	router.Handle("POST /api/prop-models", core.CreativeTemplate, module.createModelDraft)
+	router.Handle("POST /api/prop-models/preview", core.CreativeTemplate, module.previewModel)
+	router.Handle("GET /api/prop-models/{id}", core.CreativeTemplate, module.readModelDraft)
+	router.Handle("POST /api/prop-models/{id}/retry", core.CreativeTemplate, module.retryModelDraft)
+	router.Handle("POST /api/prop-models/{id}/confirm", core.CreativeTemplate, module.confirmModelDraft)
+	router.Handle("POST /api/props/{id}/model", core.CreativeTemplate, module.revisePropModel)
+	router.Handle("GET /api/props/{id}/model/mesh", core.ProductView, module.readModelMesh)
+	router.Handle("GET /api/props/{id}/appearances", core.ProductView, module.listAppearances)
+	router.Handle("POST /api/props/{id}/appearances", core.CreativeTemplate, module.createAppearance)
+	router.Handle("POST /api/props/{id}/appearances/{appearance}/views", core.CreativeTemplate, module.approveAppearanceMain)
+	router.Handle("POST /api/props/{id}/appearances/{appearance}/confirm", core.CreativeTemplate, module.confirmAppearance)
 }
 func (module *Module) decorate(prop *Prop, withRefs bool) error {
 	rows, err := module.DB.Query("SELECT view,count(*) FROM prop_refs WHERE prop_id=? AND status='locked' GROUP BY view", prop.ID)
@@ -55,10 +67,14 @@ func (module *Module) decorate(prop *Prop, withRefs bool) error {
 	if !withRefs {
 		return nil
 	}
-	rows, err = module.DB.Query("SELECT id,view,source,status,file,width,height,prompt,model,created_at FROM prop_refs WHERE prop_id=? ORDER BY id", prop.ID)
+	return loadPropRefs(context.Background(), module.DB, prop)
+}
+func loadPropRefs(ctx context.Context, q modelQuery, prop *Prop) error {
+	rows, err := q.QueryContext(ctx, "SELECT id,view,source,status,file,width,height,prompt,model,created_at FROM prop_refs WHERE prop_id=? ORDER BY id", prop.ID)
 	if err != nil {
 		return err
 	}
+	defer rows.Close()
 	prop.Refs = []Ref{}
 	for rows.Next() {
 		var ref Ref
@@ -71,7 +87,6 @@ func (module *Module) decorate(prop *Prop, withRefs bool) error {
 	if err == nil {
 		err = rows.Err()
 	}
-	rows.Close()
 	return err
 }
 func (module *Module) read(writer http.ResponseWriter, request *http.Request) {
@@ -152,6 +167,8 @@ func (module *Module) create(writer http.ResponseWriter, request *http.Request) 
 	}
 	prop.Archived = false
 	prop.CoverRefID = nil
+	prop.Model = nil
+	prop.AppearanceID = nil
 	if err := module.validateProp(&prop, core.CurrentUser(request)); err != nil {
 		fail(writer, err)
 		return
@@ -207,12 +224,23 @@ func (module *Module) patch(writer http.ResponseWriter, request *http.Request) {
 		core.Fail(writer, 400, "道具字段格式不正确")
 		return
 	}
+	if prop.Model != nil && (prop.SizeCM != SizeCM(prop.Model.Spec.SizeCM) || prop.Kind != old.Kind) {
+		core.Fail(writer, 409, "请在模型编辑中修改尺寸或形状")
+		return
+	}
 	if err := module.validateProp(&prop, core.CurrentUser(request)); err != nil {
 		fail(writer, err)
 		return
 	}
+	ctx := request.Context()
+	tx, err := module.DB.BeginTx(ctx, nil)
+	if err != nil {
+		fail(writer, err)
+		return
+	}
+	defer tx.Rollback()
 	if shopChanged(old.ShopID, prop.ShopID) {
-		used, err := module.propReferenced(request.Context(), prop.ID)
+		used, err := propReferenced(ctx, tx, prop.ID)
 		if err != nil {
 			fail(writer, err)
 			return
@@ -222,13 +250,10 @@ func (module *Module) patch(writer http.ResponseWriter, request *http.Request) {
 			return
 		}
 	}
-	tx, err := module.DB.BeginTx(request.Context(), nil)
-	if err != nil {
-		fail(writer, err)
-		return
+	result, err := tx.ExecContext(ctx, `UPDATE props SET shop_id=?,name=?,kind=?,description=?,size_cm=?,archived=?,updated_at=? WHERE id=? AND updated_at=?`, prop.ShopID, prop.Name, prop.Kind, prop.Description, core.JS(prop.SizeCM), prop.Archived, core.Now(), prop.ID, old.UpdatedAt)
+	if err == nil {
+		err = requirePropWrite(result)
 	}
-	defer tx.Rollback()
-	_, err = tx.ExecContext(request.Context(), `UPDATE props SET shop_id=?,name=?,kind=?,description=?,size_cm=?,archived=?,updated_at=? WHERE id=?`, prop.ShopID, prop.Name, prop.Kind, prop.Description, core.JS(prop.SizeCM), prop.Archived, core.Now(), prop.ID)
 	action := "prop.update"
 	if old.Archived != prop.Archived {
 		action = "prop.archive"
@@ -250,24 +275,34 @@ func (module *Module) remove(writer http.ResponseWriter, request *http.Request) 
 	if !ok {
 		return
 	}
-	if module.Active("prop", prop.ID) {
+	ctx := request.Context()
+	tx, err := module.DB.BeginTx(ctx, nil)
+	if err != nil {
+		fail(writer, err)
+		return
+	}
+	defer tx.Rollback()
+	active, err := activePropJob(ctx, tx, prop.ID)
+	if err != nil {
+		fail(writer, err)
+		return
+	}
+	if active {
 		core.Fail(writer, 409, "这个道具正在生成，等任务结束再删除")
 		return
 	}
-	used, err := module.propReferenced(request.Context(), prop.ID)
+	used, err := propReferenced(ctx, tx, prop.ID)
 	if err != nil {
 		fail(writer, err)
 		return
 	}
 	if used {
 		if !prop.Archived {
-			tx, txErr := module.DB.BeginTx(request.Context(), nil)
-			if txErr != nil {
-				fail(writer, txErr)
-				return
+			result, err := tx.ExecContext(ctx, "UPDATE props SET archived=1,updated_at=? WHERE id=? AND updated_at=?", core.Now(), prop.ID, prop.UpdatedAt)
+			if err == nil {
+				err = requirePropWrite(result)
 			}
-			defer tx.Rollback()
-			if _, err = tx.ExecContext(request.Context(), "UPDATE props SET archived=1,updated_at=? WHERE id=?", core.Now(), prop.ID); err != nil {
+			if err != nil {
 				fail(writer, err)
 				return
 			}
@@ -275,12 +310,12 @@ func (module *Module) remove(writer http.ResponseWriter, request *http.Request) 
 				fail(writer, err)
 				return
 			}
-			if err = tx.Commit(); err != nil {
-				fail(writer, err)
-				return
-			}
 		}
-		prop, err = get(request.Context(), module.DB, prop.ID)
+		if err = tx.Commit(); err != nil {
+			fail(writer, err)
+			return
+		}
+		prop, err = get(ctx, module.DB, prop.ID)
 		if err != nil {
 			fail(writer, err)
 			return
@@ -289,13 +324,7 @@ func (module *Module) remove(writer http.ResponseWriter, request *http.Request) 
 		core.WriteJSON(writer, 200, core.Object{"ok": true, "archived": true, "prop": prop})
 		return
 	}
-	tx, err := module.DB.BeginTx(request.Context(), nil)
-	if err != nil {
-		fail(writer, err)
-		return
-	}
-	defer tx.Rollback()
-	rows, err := tx.QueryContext(request.Context(), "SELECT file FROM prop_refs WHERE prop_id=?", prop.ID)
+	rows, err := tx.QueryContext(ctx, "SELECT file FROM prop_refs WHERE prop_id=?", prop.ID)
 	if err != nil {
 		fail(writer, err)
 		return
@@ -316,7 +345,11 @@ func (module *Module) remove(writer http.ResponseWriter, request *http.Request) 
 		fail(writer, err)
 		return
 	}
-	if _, err = tx.ExecContext(request.Context(), "DELETE FROM props WHERE id=?", prop.ID); err != nil {
+	result, err := tx.ExecContext(ctx, "DELETE FROM props WHERE id=? AND updated_at=?", prop.ID, prop.UpdatedAt)
+	if err == nil {
+		err = requirePropWrite(result)
+	}
+	if err != nil {
 		fail(writer, err)
 		return
 	}
@@ -334,11 +367,9 @@ func (module *Module) remove(writer http.ResponseWriter, request *http.Request) 
 	root, err := module.fileRoot()
 	if err == nil {
 		defer root.Close()
-		err = root.RemoveAll(strconv.FormatInt(prop.ID, 10))
-	}
-	if err != nil && !os.IsNotExist(err) {
-		fail(writer, err)
-		return
+		// A new prop may reuse the ID once the old row is deleted. Only
+		// remove the directory if it is empty.
+		_ = root.Remove(strconv.FormatInt(prop.ID, 10))
 	}
 	core.WriteJSON(writer, 200, core.Object{"ok": true, "deleted": true})
 }
@@ -350,6 +381,13 @@ func contains(values []string, value string) bool {
 	}
 	return false
 }
+func requirePropWrite(result sql.Result) error {
+	count, err := result.RowsAffected()
+	if err == nil && count == 0 {
+		err = invalid(409, "道具资料已变化，请刷新后重试")
+	}
+	return err
+}
 func (module *Module) lock(writer http.ResponseWriter, request *http.Request) {
 	module.setRefStatus(writer, request, true)
 }
@@ -359,6 +397,10 @@ func (module *Module) discard(writer http.ResponseWriter, request *http.Request)
 func (module *Module) setRefStatus(writer http.ResponseWriter, request *http.Request, lock bool) {
 	prop, ok := module.scoped(writer, request)
 	if !ok {
+		return
+	}
+	if prop.Model != nil {
+		core.Fail(writer, 409, "模型参考图由当前模型生成，请编辑模型")
 		return
 	}
 	ref, err := module.reference(request, prop.ID)
@@ -372,6 +414,10 @@ func (module *Module) setRefStatus(writer http.ResponseWriter, request *http.Req
 		return
 	}
 	defer tx.Rollback()
+	if err = checkLegacyPropRefs(request.Context(), tx, prop.ID); err != nil {
+		fail(writer, err)
+		return
+	}
 	if lock {
 		err = module.promote(tx, request, prop.ID, ref)
 	} else {
@@ -395,6 +441,16 @@ func (module *Module) setRefStatus(writer http.ResponseWriter, request *http.Req
 		return
 	}
 	module.read(writer, request)
+}
+func checkLegacyPropRefs(ctx context.Context, q modelQuery, id int64) error {
+	prop, err := get(ctx, q, id)
+	if err != nil {
+		return err
+	}
+	if prop.Model != nil {
+		return invalid(409, "模型参考图由当前模型生成，请编辑模型")
+	}
+	return nil
 }
 func (module *Module) promote(tx *sql.Tx, request *http.Request, propID int64, ref Ref) error {
 	if _, err := tx.ExecContext(request.Context(), "UPDATE prop_refs SET status='discarded' WHERE prop_id=? AND view=? AND status='locked' AND id<>?", propID, ref.View, ref.ID); err != nil {

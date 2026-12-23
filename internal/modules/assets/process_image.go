@@ -42,11 +42,12 @@ func (a *Module) processImage(ctx context.Context, raw *image.NRGBA, ex imaging.
 		}
 	}
 	edit := func(feature, prompt string) error {
-		models[feature] = a.Model(feature, a.Cfg.ImageModel)
-		data, e := a.EditImage(core.WithFeature(ctx, feature), prompt, []image.Image{im})
+		var info core.ImageInfo
+		data, e := a.EditImage(core.WithImageInfo(core.WithFeature(ctx, feature), &info), prompt, []image.Image{im})
 		if e != nil {
 			return e
 		}
+		models[feature] = info.Model
 		if _, _, e = imageConfig(data); e != nil {
 			return fmt.Errorf("AI 图片格式或像素数量不符合要求")
 		}

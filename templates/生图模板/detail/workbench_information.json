@@ -1,0 +1,33 @@
+{
+  "key": "workbench_information",
+  "name": "商品说明",
+  "kind": "detail",
+  "slot": "d8",
+  "categories": [],
+  "purpose": "展示已填写的商品说明",
+  "prompt": "Use only supplied product information.",
+  "style_refs": [],
+  "texts": [
+    {
+      "key": "description",
+      "from": "info.image_brief",
+      "max": 400,
+      "critical": false
+    }
+  ],
+  "photo_codes": [],
+  "product_mode": "none",
+  "product_box": null,
+  "gen_size": "1024x1536",
+  "export": [
+    {
+      "name": "750",
+      "w": 750,
+      "h": 0
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 1,
+  "enabled": true
+}

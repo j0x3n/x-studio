@@ -1,0 +1,27 @@
+{
+  "key": "workbench_ivory_detail_d6",
+  "name": "颜色选择",
+  "kind": "detail",
+  "slot": "d6",
+  "categories": [
+    "pearl"
+  ],
+  "purpose": "在同一只正常大小的浅陶瓷盘内自然分组展示已确认颜色",
+  "prompt": "Photograph every color on the one continuous flat interior of a single shallow matte cream ceramic jewelry dish. The dish has normal real-world scale, about 10–12 cm across and roughly 14–18 pearl diameters wide; let its left or right edges extend naturally beyond the frame if needed. That size is internal photography guidance only; never print a dish measurement or draw a ruler. Do not place each color on its own plate, miniature tray, platform, plinth or divided compartment. Use no repeated dishes or stacked tiers. Give each listed color one matching pair at comparable size, perspective and depth. The groups should sit naturally apart on the same dish, with clear space between the individual earrings and simple color labels in top-to-bottom order. Keep the studs and original fine posts easy to see. Match the exact subtle hues from the same-frame product original. The supplied pearl diameter is one range for the product, not separate size variants. Do not imply that every color is sold as a bundle.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "redraw",
+  "gen_size": "1024x1536",
+  "export": [
+    {
+      "name": "750",
+      "w": 750,
+      "h": 0
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 2,
+  "enabled": true
+}

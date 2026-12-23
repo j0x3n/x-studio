@@ -118,7 +118,7 @@ func (a *Module) executeTag(ctx context.Context, j core.Job) error {
 		return err
 	}
 	prompt = core.FillPrompt(prompt, c)
-	if a.Cfg.AIKey == "" {
+	if !a.HasTextAI(ctx) {
 		return fmt.Errorf("未配置 AI_API_KEY，无法开始整批打标签")
 	}
 	if err = a.checkQuota(j.UserID, 0, (len(items)+7)/8); err != nil {

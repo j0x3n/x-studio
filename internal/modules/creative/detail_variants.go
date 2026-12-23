@@ -84,6 +84,9 @@ type variantPanel struct {
 }
 
 func variantSnapshotHash(item Item) string {
+	if packaging := item.TemplateSnapshot.PackagingReference; packaging != nil {
+		return fmt.Sprintf("%x", sha256.Sum256([]byte(core.JS(packaging))))
+	}
 	if design := item.TemplateSnapshot.HeroDesign; design != nil {
 		return fmt.Sprintf("%x", sha256.Sum256([]byte(core.JS(design))))
 	}

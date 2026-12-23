@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS ai_usage(id INTEGER PRIMARY KEY,at TEXT NOT NULL,user
 CREATE INDEX IF NOT EXISTS usage_user_time ON ai_usage(user_id,at);
 CREATE TABLE IF NOT EXISTS quotas(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,month_images INTEGER CHECK(month_images>=0),month_text INTEGER CHECK(month_text>=0));
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL,updated_by INTEGER,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS ai_endpoints(id INTEGER PRIMARY KEY,name TEXT NOT NULL,protocol TEXT NOT NULL CHECK(protocol IN ('openai','gemini')),base_url TEXT NOT NULL,api_key TEXT NOT NULL DEFAULT '',text_model TEXT NOT NULL DEFAULT '',vision_model TEXT NOT NULL DEFAULT '',image_model TEXT NOT NULL DEFAULT '',image_alt_model TEXT NOT NULL DEFAULT '',image_size TEXT NOT NULL DEFAULT '',reasoning_effort TEXT NOT NULL DEFAULT '',enabled INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 `
 
 func (a *Core) backup() error {

@@ -222,6 +222,11 @@ func resizeCrop(src *image.NRGBA, width, height int) *image.NRGBA {
 	xdraw.CatmullRom.Scale(out, out.Rect, src, cropFor(src.Rect, width, height), draw.Src, nil)
 	return out
 }
+func resizeFull(src *image.NRGBA, width, height int) *image.NRGBA {
+	out := image.NewNRGBA(image.Rect(0, 0, width, height))
+	xdraw.CatmullRom.Scale(out, out.Rect, src, src.Rect, draw.Src, nil)
+	return out
+}
 func exportLocked(result, original *image.NRGBA, mask *image.Alpha, box []float64, width, height int, shapes ...string) (*image.NRGBA, PixelCheck) {
 	crop := cropFor(result.Rect, width, height)
 	bounds := alphaBounds(mask)

@@ -68,6 +68,24 @@ func ValidatePhoto(p core.Photo) error {
 	return nil
 }
 func ValidateInfo(o core.Object) error {
+	if v, exists := o["color_variants"]; exists {
+		var variants []struct {
+			Name    string `json:"name"`
+			AssetID int64  `json:"asset_id"`
+		}
+		if json.Unmarshal([]byte(core.JS(v)), &variants) != nil || len(variants) > 24 {
+			return errors.New("颜色规格最多 24 项，须填写名称和原图编号")
+		}
+		seen := map[string]bool{}
+		for _, variant := range variants {
+			name := strings.TrimSpace(variant.Name)
+			key := strings.ToLower(name)
+			if name == "" || utf8.RuneCountInString(name) > 80 || seen[key] || variant.AssetID < 0 {
+				return errors.New("颜色名称不能为空、重复或超过 80 字，原图编号须为非负整数")
+			}
+			seen[key] = true
+		}
+	}
 	if v, exists := o["image_brief"]; exists {
 		s, ok := v.(string)
 		if !ok || utf8.RuneCountInString(s) > 4000 {

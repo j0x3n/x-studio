@@ -1,0 +1,26 @@
+{
+  "key": "workbench_use",
+  "name": "使用方式",
+  "kind": "detail",
+  "slot": "d6",
+  "categories": [],
+  "purpose": "结合实物展示适用场景",
+  "prompt": "Show a realistic product use context without inventing product function or capabilities.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "redraw",
+  "product_box": null,
+  "gen_size": "1024x1536",
+  "export": [
+    {
+      "name": "750",
+      "w": 750,
+      "h": 0
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 1,
+  "enabled": true
+}

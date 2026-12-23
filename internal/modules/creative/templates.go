@@ -35,6 +35,19 @@ func validSlot(kind, slot string) bool {
 	return kind == "detail" && slices.Contains([]string{"d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "d9"}, slot)
 }
 func validateTemplate(t Template) error {
+	if nativeDetailTemplate(t) {
+		mode := "redraw"
+		if t.Slot == "d4" {
+			mode = "model"
+		}
+		if t.Count != 1 || t.ProductMode != mode || t.GenSize != "1024x1536" || t.SizeCompare ||
+			len(t.Export) != 1 || t.Export[0].W != 750 || t.Export[0].H != 0 {
+			return problem(400, "原生画册详情须每位一张竖屏，按750宽等比导出")
+		}
+	}
+	if t.Key == packagingTemplate && (t.ProductMode != "redraw" || t.Kind != "detail" || t.Slot != "d7" || t.Count != 1) {
+		return problem(400, "包装展示须使用单屏 AI 重绘")
+	}
 	if t.Key == "detail_variants" && (t.ProductMode != "none" || t.Kind != "detail" || t.Slot != "d6" || t.Count != 1) {
 		return problem(400, "颜色／款式对照须使用单屏本地实拍排版")
 	}

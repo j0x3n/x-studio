@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -36,14 +37,12 @@ func TestHeroDesignFreezesPrimaryColorAndReferences(t *testing.T) {
 	f := newFixture(t)
 	p, items, params := heroTestItems(t, f)
 	for _, item := range items {
-		if params.HeroColor != "白" || item.TemplateSnapshot.HeroDesign.PrimaryColor != "白" || len(item.Texts) != 2 || item.Texts[0].Text != "三色可选" || !item.Texts[0].Critical {
+		if params.HeroColor != "白" || item.TemplateSnapshot.HeroDesign.PrimaryColor != "白" || len(item.Texts) != 1 || item.Texts[0].Text != "三色可选" || !item.Texts[0].Critical {
 			t.Fatal(params, item)
 		}
-		shot := shotPrompt(item)
-		for _, expected := range []string{"ONE matching PAIR", "60–75%", "one-third", "not a bundle", "No letters"} {
-			if !strings.Contains(shot, expected) {
-				t.Fatal("missing hierarchy", expected, shot)
-			}
+		design := item.TemplateSnapshot.HeroDesign
+		if design.Version != 3 || design.Concept != heroScene || design.Display != "all" || !slices.Equal(design.VisibleColors, design.Colors) || heroOverridesScene(item) {
+			t.Fatal("default hero no longer follows its scene and visible colors", design)
 		}
 	}
 	frozen := core.JS(items[0].TemplateSnapshot.HeroDesign)
@@ -82,7 +81,7 @@ func TestHeroDesignPrimaryValidationAndSingleColor(t *testing.T) {
 	if err := f.a.prepareHeroDesign(p, items[:1], &params); err != nil {
 		t.Fatal(err)
 	}
-	if composedHero(items[0]) || params.HeroColor != "香槟" || len(items[0].Texts) != 0 || !strings.Contains(shotPrompt(items[0]), "Show only the dominant pair") {
+	if composedHero(items[0]) || params.HeroColor != "香槟" || len(items[0].Texts) != 0 || !slices.Equal(items[0].TemplateSnapshot.HeroDesign.VisibleColors, []string{"香槟"}) {
 		t.Fatal(items[0], params)
 	}
 	// 普通 SKU 的最终景别也不能反过来要求展示所有颜色。
@@ -99,7 +98,7 @@ func TestHeroDesignPrimaryValidationAndSingleColor(t *testing.T) {
 	if err := f.a.prepareHeroDesign(p, bracelet, &params); err != nil {
 		t.Fatal(err)
 	}
-	if !composedHero(bracelet[0]) || params.HeroColor != "白" || len(bracelet[0].Texts) != 2 || bracelet[0].Texts[0].Text != "两色可选" || !strings.Contains(shotPrompt(bracelet[0]), "ONE single bracelet or bangle") || strings.Contains(shotPrompt(bracelet[0]), "PAIR of earrings") {
+	if !composedHero(bracelet[0]) || params.HeroColor != "白" || len(bracelet[0].Texts) != 1 || bracelet[0].Texts[0].Text != "两色可选" || !strings.Contains(shotPrompt(bracelet[0]), "ONE single bracelet or bangle") || strings.Contains(shotPrompt(bracelet[0]), "PAIR of earrings") {
 		t.Fatal(bracelet[0], shotPrompt(bracelet[0]))
 	}
 }
@@ -148,7 +147,7 @@ func TestHeroLocalCaptionExportAndRetext(t *testing.T) {
 		t.Fatal(err)
 	}
 	images, texts, reviews := f.fake.images.Load(), f.fake.texts.Load(), f.fake.reviews.Load()
-	job := f.request(t, "POST", itemPath(item.ID, "retext"), core.Object{"key": "hero_selection", "text": "颜色分别选择"}, 202)
+	job := f.request(t, "POST", itemPath(item.ID, "retext"), core.Object{"key": "hero_colors", "text": "三种颜色可选"}, 202)
 	if err := f.runJob(t, int64(number(job["job_id"]))); err != nil {
 		t.Fatal(err)
 	}

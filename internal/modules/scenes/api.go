@@ -1,6 +1,7 @@
 package scenes
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -10,6 +11,7 @@ import (
 )
 
 func (module *Module) Routes(request *core.Router) {
+	request.Handle("POST /api/scenes/model-preview", core.CreativeTemplate, module.modelPreview)
 	request.Handle("GET /api/scenes", core.ProductView, module.list)
 	request.Handle("POST /api/scenes", core.CreativeTemplate, module.create)
 	request.Handle("GET /api/scenes/bindings", core.ProductView, module.bindingsGet)
@@ -206,6 +208,16 @@ func (module *Module) validateInput(scene *Scene, user core.User) error {
 			return invalid(400, "场景品类不存在："+category)
 		}
 	}
+	if scene.Layout.ModelScene != nil {
+		if err := modelScope(context.Background(), module.DB, user.ID, scene.ShopID); err != nil {
+			return err
+		}
+		for _, instance := range scene.Layout.ModelScene.Instances {
+			if _, err := loadSceneModel(context.Background(), module.DB, instance.PropID, scene.ShopID); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 func (module *Module) create(writer http.ResponseWriter, request *http.Request) {
@@ -227,6 +239,10 @@ func (module *Module) create(writer http.ResponseWriter, request *http.Request) 
 		return
 	}
 	defer tx.Rollback()
+	if err = validateSceneModels(request.Context(), tx, scene, core.CurrentUser(request).ID); err != nil {
+		fail(writer, err)
+		return
+	}
 	result, err := tx.ExecContext(request.Context(), `INSERT INTO scenes(shop_id,name,categories,still,wear,light,props,note,camera,brief,layout,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, scene.ShopID, scene.Name, core.JS(scene.Categories), scene.Still, scene.Wear, scene.Light, scene.Props, scene.Note, scene.Camera, scene.Brief, canonicalLayout(scene.Layout), core.CurrentUser(request).ID, core.Now(), core.Now())
 	if err == nil {
 		scene.ID, err = result.LastInsertId()
@@ -300,6 +316,10 @@ func (module *Module) patch(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	defer tx.Rollback()
+	if err = validateSceneModels(request.Context(), tx, scene, core.CurrentUser(request).ID); err != nil {
+		fail(writer, err)
+		return
+	}
 	_, err = tx.ExecContext(request.Context(), `UPDATE scenes SET shop_id=?,name=?,categories=?,still=?,wear=?,light=?,props=?,note=?,camera=?,brief=?,layout=?,archived=?,updated_at=? WHERE id=?`, scene.ShopID, scene.Name, core.JS(scene.Categories), scene.Still, scene.Wear, scene.Light, scene.Props, scene.Note, scene.Camera, scene.Brief, canonicalLayout(scene.Layout), scene.Archived, core.Now(), scene.ID)
 	action := "scene.update"
 	if old.Archived != scene.Archived {

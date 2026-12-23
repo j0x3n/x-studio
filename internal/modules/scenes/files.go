@@ -2,6 +2,7 @@ package scenes
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"fmt"
 	_ "golang.org/x/image/webp"
@@ -77,6 +78,38 @@ func (module *Module) relativeFile(file string) (string, error) {
 		return "", err
 	}
 	return filepath.Rel(base, file)
+}
+
+// ReadStillReference reads a shop's explicitly selected styling reference.
+func (module *Module) ReadStillReference(ctx context.Context, shopID, refID int64) ([]byte, error) {
+	var file string
+	err := module.DB.QueryRowContext(ctx, `SELECT r.file FROM scene_refs r JOIN scenes s ON s.id=r.scene_id
+		WHERE r.id=? AND r.use='still' AND s.shop_id=? AND s.archived=0`, refID, shopID).Scan(&file)
+	if err != nil {
+		return nil, err
+	}
+	name, err := module.relativeFile(file)
+	if err != nil {
+		return nil, err
+	}
+	root, err := module.fileRoot()
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	f, err := root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxReferenceBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if _, _, _, err = imageInfo(data); err != nil {
+		return nil, err
+	}
+	return data, nil
 }
 func (module *Module) removeFile(file string) error {
 	name, err := module.relativeFile(file)

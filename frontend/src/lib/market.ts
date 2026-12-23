@@ -2,6 +2,7 @@
 // 金额是整数分，比例是整数万分比（bps）。localStorage xs-mock=1 时走假数据。
 import { api, qs, type Page } from './api'
 import { mockOn } from './creative'
+import type { Job } from './types'
 
 export type Keyword = { word: string; category: string; date: string; search_volume: number | null; clicks: number | null; ctr_bps: number | null; cvr_bps: number | null; competition: number | null; score: number | null; trend: { date: string; search_volume: number | null }[] }
 export type Competitor = { platform_item_id: string; keyword: string; rank: number | null; title: string; price_cents: number | null; sales_text: string | null; sales: number | null; shop_name: string; image_url: string; material: string; date: string }
@@ -38,8 +39,10 @@ export const marketApi = {
   revokeToken: (id: number) => mockOn() ? wait({}) : api(`/api/market/tokens/${id}`, { method: 'DELETE' }),
   preview: (body: { shop_id: number; kind: 'my_listing' | 'ad'; rows: Record<string, unknown>[] }) => mockOn() ? wait<Preview>({ preview_id: 'p1', total: body.rows.length, ok: Math.max(0, body.rows.length - 1), errors: body.rows.length ? [{ index: 0, reason: '商品 id 对不上上架版本，去上架版本里填商品链接' }] : [], sample: body.rows.slice(0, 50) }) : api<Preview>('/api/market/import/preview', { body }),
   confirm: (preview_id: string) => mockOn() ? wait<IngestResult>({ snapshot_id: 1, duplicate: false, inserted: 12, updated: 0, skipped: [] }) : api<IngestResult>('/api/market/import/confirm', { body: { preview_id } }),
-  advice: (p: { shop_id?: number; listing_id?: number; status?: string; page?: number }) => mockOn() ? wait({ items: MOCK_ADVICE.filter(a => !p.status || a.status === p.status), total: MOCK_ADVICE.length }) : api<Page<Advice>>('/api/market/advice' + qs(p)),
-  recompute: (shop_id: number) => mockOn() ? wait({}) : api('/api/market/advice/recompute', { body: { shop_id } }),
+  advice: (p: { shop_id?: number; listing_id?: number; status?: string; page?: number }) => mockOn() ? wait({ items: MOCK_ADVICE.filter(a => !p.status || a.status === p.status).slice(((p.page || 1) - 1) * 50, (p.page || 1) * 50), total: MOCK_ADVICE.filter(a => !p.status || a.status === p.status).length }) : api<Page<Advice>>('/api/market/advice' + qs(p)),
+  recompute: (shop_id: number) => mockOn() ? wait({ job_id: 0, status: 'done' as const, mock: true as const }) : api<{ job_id: number; status: Job['status']; mock?: false }>('/api/market/advice/recompute', { body: { shop_id } }),
+  latestAdviceJob: (shop_id: number) => mockOn() ? wait<{ job: Job | null }>({ job: null }) : api<{ job: Job | null }>('/api/market/advice/latest-job' + qs({ shop_id })),
+  adviceJob: (id: number) => api<{ job: Job }>(`/api/jobs/${id}`),
   explain: (id: number) => mockOn() ? wait({ explain: '这款售价 69 元，低于付费门槛 99 元。按一单毛利算，付费推广很难回本，建议先把标题和首图做好，靠自然搜索出单。7 天后看自然搜索访客有没有涨。' }) : api<{ explain: string }>(`/api/market/advice/${id}/explain`, { method: 'POST' }),
   patchAdvice: (id: number, body: { status?: 'done' | 'ignored'; task_id?: number }) => mockOn() ? wait({}) : api(`/api/market/advice/${id}`, { method: 'PATCH', body })
 }

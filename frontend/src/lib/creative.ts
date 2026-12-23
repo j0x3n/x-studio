@@ -14,17 +14,18 @@ export type Review = {
   issues: { check: string; box: [number, number, number, number]; reason: string }[]
 }
 export type Hard = {
-  layout?: { pass: boolean; key: string; name: string; width: number; height: number }
+  layout?: { mobile_min_font?: number; pass: boolean; key: string; name: string; width: number; height: number }
   scene_plate?: { applied: boolean; reason?: string }
   pixel?: { pass: boolean; max_diff: number }
   text?: { key: string; expect: string; found: string; pass: boolean; warn?: boolean; critical?: boolean }[]
   banned?: string[]
+  warnings?: string[]
   format?: { pass: boolean }
   error?: string
   cutout?: { mode: 'rembg' | 'fallback' | string; coverage: number; code: string }
 }
 export type CreativeItem = {
-  template_snapshot?: { name?: string; hero_design?: { primary_color: string; colors: string[] }; display_order?: number; photography?: { version: number; shot: string; placement?: string }; inferred?: boolean; detail_layout?: { key: string; name: string; variants?: { name: string; asset_id: number; photo_code: string; sha256: string }[]; copy_blocks?: { id: number; kind: string; name: string; version: number }[] } }
+  template_snapshot?: { name?: string; hero_design?: HeroDesign; main_visual?: MainVisualSnapshot; native_detail?: { version: number; style: MainVisual['style']; demo?: boolean }; brand_plan?: { version: number; style?: BrandStyle; direction: BrandDirection }; display_order?: number; photography?: { version: number; shot: string; placement?: string }; inferred?: boolean; detail_layout?: { key: string; name: string; variants?: { name: string; asset_id: number; photo_code: string; sha256: string }[]; copy_blocks?: { id: number; kind: string; name: string; version: number }[] } }
   id: number; set_id: number | null; slot: string; seq: number
   template_key: string; template_version: number; attempt: number; superseded: boolean; variant: '' | 'A' | 'B'
   product_mode: ProductMode; source_asset_ids: number[]; model_id: number | null; wear_type: '' | 'necklace' | 'earring' | 'bracelet' | 'ring' | 'hair_accessory'
@@ -49,7 +50,37 @@ export type CreativeSet = {
   jobs?: { id: number; kind: string; status: string; progress: number; message: string }[]
   missing?: string[] // 导出还缺什么（后端 409 时给出）
 }
-export type SetParams = { hero_color?: string; scene_id?: number; hero_style?: 'vertical' | 'album' | 'window'; hero_b?: boolean; sizes?: { label: string; mm: number }[]; note?: string; use_scene_plate?: boolean; skip_missing?: boolean; skipped?: PreflightMissing[] }
+export type HeroLayout = 'editorial' | 'centered' | 'band'
+export const HERO_LAYOUT: Record<HeroLayout, string> = { editorial: '左下留白', centered: '居中留白', band: '浅色底栏' }
+export type HeroConcept = 'scene' | 'ivory_paper' | 'champagne_satin' | 'mist_blue' | 'navy_showcase' | 'ivory_editorial' | 'gilded_geometry'
+export const HERO_CONCEPTS: Record<HeroConcept, { name: string; description?: string; multiColor?: boolean; branded?: boolean }> = {
+  scene: { name: '沿用场景' },
+  ivory_paper: { name: '奶油纸境', description: '仅展示主推色，奶油色撕边纸与柔光。' },
+  champagne_satin: { name: '暖金缎面', description: '有原图的颜色按实物比例错落摆放，香槟色缎面，俯拍。', multiColor: true },
+  mist_blue: { name: '雾蓝展台', description: '有原图的颜色按实物比例沿弧线摆放，雾蓝玻璃展台，低机位。', multiColor: true },
+  navy_showcase: { name: '深蓝橱窗', description: '深蓝背景与商品聚光。', branded: true },
+  ivory_editorial: { name: '品牌画册', description: '浅色纸张与画册式静物摄影。', branded: true },
+  gilded_geometry: { name: '蓝金几何', description: '蓝金几何背景与斜向布光。', branded: true },
+}
+export type HeroBrand = {
+  id: number; shop_id: number; version: number; name: string; updated_at: string
+  full_sha256: string; full_url: string
+}
+export type BrandStyle = { name: string; palette: string; light: string; typography: string; mark: string }
+export type BrandDirection = { purpose: string; composition: string; scene: string; surface: string; prop?: string }
+export type HeroDesign = {
+  version?: number; layout?: HeroLayout; concept?: HeroConcept; display?: 'single' | 'all'
+  primary_color: string; colors: string[]; visible_colors?: string[]; brand?: HeroBrand
+}
+export type MainVisual = { style: 'ivory_editorial'; hero_item_id?: number; hero_listing_id?: number; color_order?: string[] }
+export type MainVisualSnapshot = { version: number; style: MainVisual['style']; demo?: boolean; reuse_item_id?: number }
+export type MainGroupDemo = { needle: string; service: string; certificate: boolean }
+export type HeroCopy = { headline: string }
+export const HERO_HEADLINE_MAX = 8
+export const HERO_COPY_LABELS: Record<string, string> = { hero_headline: '首图主标题', hero_category: '商品品类', hero_fact: '商品规格', hero_colors: '可选颜色' }
+export type HeroLayoutPreview = { key: HeroLayout; name: string; output_url: string; width: number; height: number; mobile_min_font: number }
+export type HeroLayoutPreviews = { items: HeroLayoutPreview[]; texts?: CreativeItem['texts']; revision?: string }
+export type SetParams = { selected_templates?: string[]; recommendation_id?: number; ai_provider?: string; hero_color?: string; hero_layout?: HeroLayout; hero_concept?: HeroConcept; hero_copy?: HeroCopy; main_group?: { demo?: MainGroupDemo }; detail_group?: { demo?: MainGroupDemo }; scene_id?: number; hero_style?: 'vertical' | 'album' | 'window'; hero_b?: boolean; sizes?: { label: string; mm: number }[]; note?: string; use_scene_plate?: boolean; skip_missing?: boolean; skipped?: PreflightMissing[] }
 // 新建套装 / 重画 / 试跑前的预检：缺实拍或没配模特时后端 409 给出
 export type PreflightMissing = { slot: string; label: string; template_key: string; reason: string }
 export const preflightMissing = (data: unknown): PreflightMissing[] => {
@@ -66,7 +97,7 @@ export type CreativeTemplate = {
   version: number; enabled: boolean; source: 'file' | 'custom'; updated_at?: string
 }
 // main_ratios / detail_width / about_text：店铺自己的导出比例、详情图宽度、「关于我们」写法
-export type ShopCreative = { models: { female_main?: number | null; male?: number | null; hand?: number | null }; template_set: Record<string, string>; main_ratios?: string[]; detail_width?: number; about_text?: string }
+export type ShopCreative = { models: { female_main?: number | null; male?: number | null; hand?: number | null }; template_set: Record<string, string>; main_ratios?: string[]; detail_width?: number; about_text?: string; brand_style?: BrandStyle | null }
 export type CalibrationRow = { category: string; total: number; agree: number; open: boolean; tightened: boolean; tightened_reason?: string; auto_pass_rate?: number; override_rate?: number; return_links?: number }
 export type Suggestion = { id: number; listing_id: number; set_id: number | null; item_id: number | null; slot: string; reason_code: string; count: number; status: 'open' | 'done' | 'ignored'; product_name?: string; created_at: string }
 export type Stats = { categories: CalibrationRow[]; suggestions: Suggestion[] }
@@ -84,6 +115,12 @@ export const DETAIL_SLOTS = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9
 export const detailOrder = (item: CreativeItem) => item.template_snapshot?.display_order || Number(item.slot.slice(1)) * 10
 export const compareDetailItems = (a: CreativeItem, b: CreativeItem) => detailOrder(a) - detailOrder(b) || a.seq - b.seq || a.variant.localeCompare(b.variant)
 export const slotName = (s: string) => SLOT[s] || s
+export const PACKAGING_DISPLAY_KEY = 'workbench_packaging_display'
+export const PACKAGING_DISPLAY_NAME = '包装展示（AI 示意）'
+export const itemName = (it: CreativeItem) =>
+  it.template_key === PACKAGING_DISPLAY_KEY ? PACKAGING_DISPLAY_NAME :
+    it.template_key === 'detail_variants' ? '颜色／款式对照' :
+      it.template_snapshot?.name?.trim() || slotName(it.slot)
 export const MODE: Record<ProductMode, string> = { pixel_lock: '实拍贴回（商品不重画）', redraw: '照实拍重画', model: '模特佩戴', none: '不放商品', photo: '直接用实拍' }
 // 模板库左侧分组：主图 / 详情页 / 包装、售后与品牌
 export const TEMPLATE_GROUPS: { key: string; label: string; slots: string[] }[] = [
@@ -128,7 +165,7 @@ const normHard = (h: Raw | null | undefined, mode: string, done: boolean): Hard 
   return {
     pixel: (mode === 'pixel_lock' || h.scene_plate?.applied) && done ? h.pixel : undefined,
     layout: done ? h.layout : undefined, scene_plate: h.scene_plate,
-    format: done ? h.format : undefined, text: h.text || [], banned: h.banned || [], error: h.error || undefined,
+    format: done ? h.format : undefined, text: h.text || [], banned: h.banned || [], warnings: h.warnings || [], error: h.error || undefined,
     cutout: h.cutout && h.cutout.mode ? h.cutout : undefined
   }
 }
@@ -163,18 +200,28 @@ export const creativeApi = {
   deleteSet: (id: number) => mockOn() ? wait({ ok: true }) : api<{ ok: boolean }>(`/api/creative/sets/${id}`, { method: 'DELETE' }),
   create: (listingId: number, body: { parts: string[]; params: SetParams }) => mockOn() ? wait({ set: MOCK_SETS(listingId)[0], jobs: [] }) : api<{ set: Raw; jobs: unknown[] }>(`/api/listings/${listingId}/creative`, { body }).then(r => ({ ...r, set: normSet(r.set) })),
   cont: (id: number) => mockOn() ? wait({}) : api(`/api/creative/sets/${id}/continue`, { method: 'POST' }),
+  cancelSet: (id: number) => mockOn() ? wait({}) : api(`/api/creative/sets/${id}/cancel`, { method: 'POST' }),
   glance: (id: number) => mockOn() ? wait({}) : api(`/api/creative/sets/${id}/glance`, { method: 'POST' }),
   exportSet: (id: number) => mockOn() ? wait({ file: '' }) : api<{ file: string }>(`/api/creative/sets/${id}/export`, { method: 'POST' }),
   redraw: (id: number, note: string) => mockOn() ? wait({}) : api(`/api/creative/items/${id}/redraw`, { body: { note } }),
   retext: (id: number, key: string, text: string) => mockOn() ? wait({}) : api(`/api/creative/items/${id}/retext`, { body: { key, text } }),
+  heroLayouts: (id: number, heroCopy?: HeroCopy) => api<HeroLayoutPreviews>(`/api/creative/items/${id}/hero-layouts`, { body: { hero_copy: heroCopy } }),
+  applyHeroLayout: (id: number, layout: HeroLayout, heroCopy?: HeroCopy, revision?: string) => api<{ job_id: number }>(`/api/creative/items/${id}/hero-layout`, { body: { layout, hero_copy: heroCopy, revision } }),
+  heroBrand: (shopId: number) => api<{ brand: HeroBrand | null }>(`/api/creative/shops/${shopId}/hero-brand`),
+  saveHeroBrand: (shopId: number, name: string, full: File) => {
+    const form = new FormData()
+    form.set('name', name)
+    form.set('full', full)
+    return api<{ brand: HeroBrand }>(`/api/creative/shops/${shopId}/hero-brand`, { form })
+  },
   choose: (id: number) => mockOn() ? wait({}) : api(`/api/creative/items/${id}/choose`, { body: { variant: 'A' } }),
   judge: (id: number, verdict: Verdict, note: string) => mockOn() ? wait({}) : api(`/api/creative/items/${id}/judge`, { body: { verdict, note } }),
   review: (p: { shop_id?: number; slot?: string; page?: number }) => mockOn() ? wait({ items: MOCK_REVIEW, total: MOCK_REVIEW.length }) : api<Page<Raw>>('/api/creative/review' + qs(p)).then(page(normItem)),
   templates: (p: { kind?: string; category?: string }) => mockOn() ? wait({ items: MOCK_TEMPLATES, total: MOCK_TEMPLATES.length }) : api<Page<Raw>>('/api/creative/templates' + qs(p)).then(page(normTemplate)),
   saveTemplate: (key: string, body: Partial<CreativeTemplate>) => mockOn() ? wait({}) : api(`/api/creative/templates/${key}`, { method: 'PATCH', body }),
   trial: (key: string, listingId: number, seq = 1) => mockOn() ? wait<{ item?: CreativeItem; job_id?: number }>({ item: MOCK_REVIEW[0] }) : api<{ item?: Raw; job_id?: number }>(`/api/creative/templates/${key}/trial`, { body: { listing_id: listingId, seq } }).then(r => ({ ...r, item: r.item && normItem(r.item) })),
-  shop: (id: number) => mockOn() ? wait<ShopCreative>({ models: { female_main: null, male: null, hand: null }, template_set: {} }) : api<Raw>(`/api/creative/shops/${id}/settings`).then(r => ({ models: r.models || {}, template_set: r.template_set || {}, main_ratios: r.main_ratios || [], detail_width: r.detail_width || 0, about_text: r.about_text || '' }) as ShopCreative),
-  saveShop: (id: number, body: ShopCreative) => mockOn() ? wait({}) : api(`/api/creative/shops/${id}/settings`, { method: 'PUT', body: { models: body.models, template_set: body.template_set, main_ratios: body.main_ratios, detail_width: body.detail_width, about_text: body.about_text } }),
+  shop: (id: number) => mockOn() ? wait<ShopCreative>({ models: { female_main: null, male: null, hand: null }, template_set: {} }) : api<Raw>(`/api/creative/shops/${id}/settings`).then(r => ({ models: r.models || {}, template_set: r.template_set || {}, main_ratios: r.main_ratios || [], detail_width: r.detail_width || 0, about_text: r.about_text || '', brand_style: r.brand_style }) as ShopCreative),
+  saveShop: (id: number, body: ShopCreative, brandStyle?: BrandStyle | null) => mockOn() ? wait({}) : api(`/api/creative/shops/${id}/settings`, { method: 'PUT', body: { models: body.models, template_set: body.template_set, main_ratios: body.main_ratios, detail_width: body.detail_width, about_text: body.about_text, brand_style: brandStyle } }),
   stats: () => mockOn() ? wait(MOCK_STATS) : api<Stats>('/api/creative/stats'),
   suggestion: (id: number, status: 'done' | 'ignored') => mockOn() ? wait({}) : api(`/api/creative/suggestions/${id}`, { body: { status } }),
   calibration: (category: string, body: { tightened?: false; open?: false }) => mockOn() ? wait({}) : api(`/api/creative/calibration/${encodeURIComponent(category)}`, { method: 'PATCH', body })

@@ -49,6 +49,11 @@ func (a *Module) itemJudge(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	settings := a.settings()
+	reclassified, err := a.reclassifyLegacyWords(&item)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	tx, err := a.DB.BeginTx(r.Context(), nil)
 	if err != nil {
 		fail(w, err)
@@ -62,6 +67,13 @@ func (a *Module) itemJudge(w http.ResponseWriter, r *http.Request) {
 	if _, err = tx.ExecContext(r.Context(), "UPDATE creative_items SET human=?,human_note=?,human_by=?,human_at=? WHERE id=? AND superseded=0", *in.Verdict, in.Note, uid, core.Now(), item.ID); err != nil {
 		fail(w, err)
 		return
+	}
+	if reclassified {
+		if _, err = tx.ExecContext(r.Context(), "UPDATE creative_items SET hard=?,route=?,route_reasons=? WHERE id=? AND superseded=0",
+			core.JS(item.Hard), item.Route, core.JS(item.RouteReasons), item.ID); err != nil {
+			fail(w, err)
+			return
+		}
 	}
 	if *in.Verdict != "" {
 		err = a.calibrate(r.Context(), tx, item, *in.Verdict, settings)

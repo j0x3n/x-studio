@@ -1,0 +1,31 @@
+{
+  "key": "workbench_main4",
+  "name": "商品使用展示",
+  "kind": "main",
+  "slot": "main4",
+  "categories": [],
+  "purpose": "展示商品使用方式与环境",
+  "prompt": "Show the exact product in a plausible usage context. Preserve its shape and color; do not imply unsupported performance.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "redraw",
+  "product_box": null,
+  "gen_size": "1024x1024",
+  "export": [
+    {
+      "name": "1x1",
+      "w": 1024,
+      "h": 1024
+    },
+    {
+      "name": "3x4",
+      "w": 900,
+      "h": 1200
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 1,
+  "enabled": true
+}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 )
 
 func (a *Core) Setting(key string) Object {
@@ -26,6 +27,27 @@ func ValidateSetting(key string, v json.RawMessage) error {
 	case "item_code_rule":
 		_, err := ParseItemCodeRule(v)
 		return err
+	case "ai_providers":
+		for k, v := range o {
+			switch k {
+			case "text", "image":
+				s, ok := v.(string)
+				if !ok {
+					return fmt.Errorf("AI 通道必须是现有 API、本机 Codex 或已启用的第三方渠道")
+				}
+				if s != "api" && s != "codex" {
+					if _, valid := ParseCustomProviderID(s); !valid {
+						return fmt.Errorf("AI 通道必须是现有 API、本机 Codex 或已启用的第三方渠道")
+					}
+				}
+			case "apply_to_workbench":
+				if _, ok := v.(bool); !ok {
+					return fmt.Errorf("工作台通道开关必须是开或关")
+				}
+			default:
+				return fmt.Errorf("不支持的 AI 通道设置项")
+			}
+		}
 	case "ai_models":
 		for k, v := range o {
 			if !aiFeatures[k] {
@@ -97,9 +119,10 @@ var settingFields = map[string]map[string]settingField{
 
 // SettingDefaults 是启动时补进 settings 表的缺省值（已有的不覆盖）。
 var SettingDefaults = map[string]Object{
-	"views":    {"classify_confidence": 0.8, "auto_fidelity": 85},
-	"creative": {"final_glance": true, "max_images_per_listing": 40, "auto_pass_score": 90, "manual_score_min": 60, "max_auto_redraw": 2, "calibration_count": 20, "calibration_agreement": 0.95, "spot_check_rate": 0.1, "size_tolerance": 0.2, "size_compare_tolerance": 0.1, "return_reason_threshold": 2},
-	"market":   {"remind_enabled": true, "remind_time": "10:00", "title_change_days": 7, "min_paid_price": 99, "new_listing_days": 14},
+	"ai_providers": {"text": "api", "image": "api"},
+	"views":        {"classify_confidence": 0.8, "auto_fidelity": 85},
+	"creative":     {"final_glance": true, "max_images_per_listing": 40, "auto_pass_score": 90, "manual_score_min": 60, "max_auto_redraw": 2, "calibration_count": 20, "calibration_agreement": 0.95, "spot_check_rate": 0.1, "size_tolerance": 0.2, "size_compare_tolerance": 0.1, "return_reason_threshold": 2},
+	"market":       {"remind_enabled": true, "remind_time": "10:00", "title_change_days": 7, "min_paid_price": 99, "new_listing_days": 14},
 }
 
 func validateFields(group string, o Object) error {
@@ -148,4 +171,22 @@ func (a *Core) SettingWithDefaults(key string) Object {
 		out[k] = v
 	}
 	return out
+}
+
+func (a *Core) ValidateSettingDB(key string, v json.RawMessage) error {
+	if err := ValidateSetting(key, v); err != nil {
+		return err
+	}
+	if key == "ai_providers" {
+		var o Object
+		_ = json.Unmarshal(v, &o)
+		for _, field := range []string{"text", "image"} {
+			if s, ok := o[field].(string); ok && strings.HasPrefix(s, "custom:") {
+				if err := a.ValidateProviderRef(s); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
 }

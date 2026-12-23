@@ -25,7 +25,7 @@ func productFacts(product core.Product) string {
 	add := func(key, label, unit string) {
 		done[key] = true
 		value := factValue(product.Info[key])
-		if value == "" || strings.HasPrefix(key, "auto_") || key == "image_reference_ids" || key == "image_brief" {
+		if value == "" || strings.HasPrefix(key, "auto_") || key == "image_reference_ids" || key == "image_brief" || key == "color_variants" {
 			return
 		}
 		value = factUnit(value, unit)

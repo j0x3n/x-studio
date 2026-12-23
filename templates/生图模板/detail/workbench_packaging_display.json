@@ -1,0 +1,20 @@
+{
+  "key": "workbench_packaging_display",
+  "name": "包装展示（AI 示意）",
+  "kind": "detail",
+  "slot": "d7",
+  "categories": [],
+  "purpose": "按锁定包装道具参考图展示商品与包装",
+  "prompt": "Create a clean tabletop illustration showing the real product alongside the exact supplied packaging prop. Preserve the product appearance and the prop's shape, proportions, construction, finish and colors. Do not add labels, new brand logos, packaging contents, accessories, gifts or quantity claims. Do not depict an inferred internal fit. Output only the image, with no captions or text.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "redraw",
+  "product_box": null,
+  "gen_size": "1024x1536",
+  "export": [{"name": "750", "w": 750, "h": 0}],
+  "count": 1,
+  "wear": null,
+  "version": 1,
+  "enabled": true
+}

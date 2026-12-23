@@ -17,7 +17,7 @@ import { ProductImageSources } from './ProductImageSources'
 const OK_TYPES = /image\/(jpeg|png|webp)/
 const DRAG_TYPE = 'text/x-xs-asset'
 
-export function ProductViews({ product, videos, onChange, onUploaded }: { product: Product; videos: Asset[]; onChange: () => void; onUploaded?: () => void }) {
+export function ProductViews({ product, videos, onChange, onUploaded, skipAutoClassify = false }: { product: Product; videos: Asset[]; onChange: () => void; onUploaded?: () => void; skipAutoClassify?: boolean }) {
   const { me, can } = useAuth()
   const nav = useNavigate()
   const toast = useToast()
@@ -71,9 +71,8 @@ export function ProductViews({ product, videos, onChange, onUploaded }: { produc
     try {
       await viewsApi.upload(product.id, list)
       await load(); onChange(); onUploaded?.()
-      const r = await viewsApi.classify(product.id)
-      setJobIds(ids => [...ids, r.job_id])
-      toast(`已上传 ${list.length} 张，AI 正在分槽位`, 'ok')
+      if (!skipAutoClassify) { const r = await viewsApi.classify(product.id); setJobIds(ids => [...ids, r.job_id]) }
+      toast(`已上传 ${list.length} 张`, 'ok')
     } catch (e) { toast(errText(e), 'error'); load() } finally { setBusy(false) }
   }
   const uploadTo = (slot: ViewSlot, files: FileList | File[]) => {

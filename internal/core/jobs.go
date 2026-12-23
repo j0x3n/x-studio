@@ -62,23 +62,56 @@ func (a *Core) worker() {
 		}
 	}
 }
+
+// SignalJobCancel 中断正在执行的单条后台任务；数据库状态由已鉴权的接口在同一事务内更新。
+func (a *Core) SignalJobCancel(id int64) {
+	a.Mu.Lock()
+	cancel := a.jobCancels[id]
+	a.Mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
 func (a *Core) execute(j Job) {
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.Mu.Lock()
+	if a.jobCancels == nil {
+		a.jobCancels = map[int64]context.CancelFunc{}
+	}
+	a.jobCancels[j.ID] = cancel
+	a.Mu.Unlock()
+	defer func() {
+		cancel()
+		a.Mu.Lock()
+		delete(a.jobCancels, j.ID)
+		a.Mu.Unlock()
+	}()
+	// 排队任务可能在 claim 与 execute 之间被用户取消。
+	var status string
+	if err := a.DB.QueryRow("SELECT status FROM jobs WHERE id=?", j.ID).Scan(&status); err != nil || status != "running" {
+		return
+	}
 	var err error
 	defer func() {
 		if recover() != nil {
 			err = fmt.Errorf("任务处理异常")
+		}
+		// 取消接口已经写好终态，不能再覆盖成失败或完成，也不能另排后续任务。
+		if e := a.DB.QueryRow("SELECT status FROM jobs WHERE id=?", j.ID).Scan(&status); e == nil && status == "canceled" {
+			return
 		}
 		if a.ctx.Err() != nil {
 			err = fmt.Errorf("服务重启中断")
 		}
 		if err != nil {
 			msg := a.SafeAIError(err.Error())
-			_, _ = a.DB.Exec("UPDATE jobs SET status='failed',message=?,finished_at=? WHERE id=?", msg, Now(), j.ID)
+			_, _ = a.DB.Exec("UPDATE jobs SET status='failed',message=?,finished_at=? WHERE id=? AND status='running'", msg, Now(), j.ID)
 			if j.TargetType == "listing" {
 				_, _ = a.DB.Exec("UPDATE listings SET pipeline_status='failed',pipeline_error=?,updated_at=? WHERE id=?", msg, Now(), j.TargetID)
 			}
 		} else {
-			_, _ = a.DB.Exec("UPDATE jobs SET status='done',progress=100,finished_at=? WHERE id=?", Now(), j.ID)
+			_, _ = a.DB.Exec("UPDATE jobs SET status='done',progress=100,finished_at=? WHERE id=? AND status='running'", Now(), j.ID)
 		}
 	}()
 	h, ok := a.jobHandlers[j.Kind]
@@ -86,5 +119,5 @@ func (a *Core) execute(j Job) {
 		err = fmt.Errorf("任务类型未注册：%s", j.Kind)
 		return
 	}
-	err = h(WithAIActor(a.ctx, AIActor{UserID: j.UserID, JobID: j.ID}), j)
+	err = h(WithAIActor(ctx, AIActor{UserID: j.UserID, JobID: j.ID}), j)
 }

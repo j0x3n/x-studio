@@ -28,8 +28,11 @@ func blockKindsForSlot(slot string) []string {
 	return nil
 }
 
-func (a *Module) applyCopyBlocks(ctx context.Context, product core.Product, item *Item, refs map[string]int64) error {
+func (a *Module) applyCopyBlocks(ctx context.Context, product core.Product, item *Item, refs map[string]int64, workbench bool) error {
 	for _, kind := range blockKindsForSlot(item.Slot) {
+		if workbench && kind == "authenticity" && item.ProductMode != "photo" && item.ProductMode != "pixel_lock" {
+			continue
+		}
 		id := refs[kind]
 		if id == 0 {
 			continue
@@ -37,6 +40,12 @@ func (a *Module) applyCopyBlocks(ctx context.Context, product core.Product, item
 		block, err := a.ResolveCopyBlock(ctx, id, product.ShopID, kind, product.Category.Key)
 		if err != nil {
 			return problem(409, err.Error())
+		}
+		if workbench && kind == "about" {
+			u, err := a.User(item.CreatedBy)
+			if err != nil || !a.CanCopyBlock(u, block, false) {
+				return problem(409, "当前账号无法使用所选品牌文案")
+			}
 		}
 		snapshot := CopyBlockSnapshot{ID: block.ID, Kind: block.Kind, Name: block.Name, Version: block.Version, Title: block.Title, Body: block.Body}
 		item.TemplateSnapshot.DetailLayout.CopyBlocks = append(item.TemplateSnapshot.DetailLayout.CopyBlocks, snapshot)

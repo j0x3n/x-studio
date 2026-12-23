@@ -25,7 +25,7 @@ import (
 var errLimit = errors.New("已达上限，等人确认")
 
 func (a *Module) Jobs() map[string]core.JobHandler {
-	return map[string]core.JobHandler{"creative.main": a.execute, "creative.detail": a.execute, "creative.item": a.execute, "creative.verify": a.execute}
+	return map[string]core.JobHandler{"creative.main": a.execute, "creative.detail": a.execute, "creative.item": a.execute, "creative.verify": a.execute, "creative.recommend": a.recommendExecute}
 }
 func (a *Module) set(ctx context.Context, id int64) (Set, error) {
 	obj, err := a.one(ctx, "SELECT * FROM creative_sets WHERE id=?", id)
@@ -124,11 +124,24 @@ func (a *Module) execute(ctx context.Context, job core.Job) (executionErr error)
 		if err != nil {
 			return err
 		}
-		if _, err = a.authorize(ctx, job.UserID, item.ListingID, core.CreativeRun); err != nil {
+		u, err := a.authorize(ctx, job.UserID, item.ListingID, core.CreativeRun)
+		if err != nil {
 			return err
 		}
 		if item.Superseded {
 			return problem(409, "图片已有新版本")
+		}
+		if item.SetID != nil {
+			set, err := a.set(ctx, *item.SetID)
+			if err != nil {
+				return err
+			}
+			ctx = a.applySetProviders(ctx, set.Params)
+		}
+		if item.TemplateKey == packagingTemplate {
+			if !u.Has(core.ProductView) {
+				return problem(403, "当前账号无法使用包装道具")
+			}
 		}
 		if job.Kind == "creative.verify" {
 			return a.verifyExisting(ctx, item, job)
@@ -136,7 +149,54 @@ func (a *Module) execute(ctx context.Context, job core.Job) (executionErr error)
 		if stringValue(job.Params["operation"]) == "retext" {
 			return a.retextItem(ctx, item, job)
 		}
+		if version := int(number(job.Params["detail_template_version"])); version > 0 {
+			item, err = a.refreshNativeDetailTemplate(ctx, item)
+			if err != nil {
+				return err
+			}
+			if item.TemplateVersion != version {
+				return problem(409, "模板在排队后发生变化，请重新提交重画")
+			}
+		}
 		if job.Params["new"] != true {
+			if raw := job.Params["repair_model_identity"]; raw != nil {
+				repair, err := typed[brandModelRepair](raw)
+				if err != nil {
+					return err
+				}
+				product, err := a.PipelineProduct(item.ListingID)
+				if err != nil {
+					return err
+				}
+				if _, err = a.brandModelRepairInputs(ctx, u, product, item, &repair, false); err != nil {
+					return err
+				}
+				plan := *item.TemplateSnapshot.BrandPlan
+				plan.ModelDescription = repair.ModelDescription
+				item.TemplateSnapshot.BrandPlan = &plan
+			}
+			if raw := job.Params["repair_framing"]; raw != nil {
+				repair, err := typed[brandFramingRepair](raw)
+				if err != nil {
+					return err
+				}
+				product, err := a.PipelineProduct(item.ListingID)
+				if err != nil {
+					return err
+				}
+				if _, err = a.checkedBrandFramingBase(ctx, product, item, repair); err != nil {
+					return err
+				}
+			}
+			if item.TemplateKey == packagingTemplate {
+				product, err := a.PipelineProduct(item.ListingID)
+				if err != nil {
+					return err
+				}
+				if _, _, err = a.packagingImages(ctx, product, item, false); err != nil {
+					return err
+				}
+			}
 			item, err = a.replaceItem(ctx, item, job.UserID, false, stringValue(job.Params["note"]))
 			if err != nil {
 				return err
@@ -155,6 +215,7 @@ func (a *Module) execute(ctx context.Context, job core.Job) (executionErr error)
 	if _, err = a.authorize(ctx, job.UserID, set.ListingID, core.CreativeRun); err != nil {
 		return err
 	}
+	ctx = a.applySetProviders(ctx, set.Params)
 	items, err := a.currentItems(ctx, set.ID)
 	if err != nil {
 		return err
@@ -162,6 +223,9 @@ func (a *Module) execute(ctx context.Context, job core.Job) (executionErr error)
 	kind := strings.TrimPrefix(job.Kind, "creative.")
 	for _, item := range items {
 		if item.TemplateSnapshot.Kind != kind || (item.OutputAssetID != 0 && item.Route != "auto_redraw") || item.Human == "discard" || contains(item.RouteReasons, "缺少素材，未生成") {
+			continue
+		}
+		if awaitingMainGroupWearTile(item) {
 			continue
 		}
 		if item.OutputAssetID != 0 {
@@ -218,8 +282,12 @@ func (a *Module) execute(ctx context.Context, job core.Job) (executionErr error)
 		if err = authorizeTx(ctx, tx, job.UserID, set.ListingID, core.CreativeRun); err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, "UPDATE jobs SET status='done',progress=100,finished_at=? WHERE id=?", core.Now(), job.ID); err != nil {
-			return err
+		result, updateErr := tx.ExecContext(ctx, "UPDATE jobs SET status='done',progress=100,finished_at=? WHERE id=? AND status='running'", core.Now(), job.ID)
+		if updateErr != nil {
+			return updateErr
+		}
+		if changed, _ := result.RowsAffected(); changed == 0 {
+			return context.Canceled
 		}
 		if _, err = tx.ExecContext(ctx, "UPDATE creative_sets SET status='generating',updated_at=? WHERE id=?", core.Now(), set.ID); err != nil {
 			return err
@@ -325,7 +393,29 @@ func (a *Module) recordError(ctx context.Context, item Item, uid int64, cause er
 	_ = auditTx(ctx, tx, uid, "creative.failed", "creative_item", item.ID, core.Object{"error": a.SafeAIError(cause.Error())})
 	_ = tx.Commit()
 }
-func (a *Module) selectedPhotos(product core.Product, t Template) ([]core.Photo, error) {
+func (a *Module) checkSelectedReferences(product core.Product) error {
+	ids := media.ReferenceIDs(product)
+	if len(ids) == 0 {
+		return nil
+	}
+	photos, err := a.Photos(product.ID)
+	if err != nil {
+		return err
+	}
+	photos = slices.DeleteFunc(photos, func(ph core.Photo) bool { return ph.Stale })
+	selected := media.References(product, photos, len(ids), false)
+	if len(selected) != len(ids) {
+		return problem(409, "选中的出图参考图已不可用，请重新选择原图")
+	}
+	for _, photo := range selected {
+		if _, err := a.sourceImage(photo); err != nil {
+			return problem(409, "选中的出图参考图已不可用，请重新选择原图")
+		}
+	}
+	return nil
+}
+
+func (a *Module) selectedPhotos(product core.Product, t Template, workbench ...bool) ([]core.Photo, error) {
 	if t.ProductMode == "none" {
 		return []core.Photo{}, nil
 	}
@@ -333,11 +423,27 @@ func (a *Module) selectedPhotos(product core.Product, t Template) ([]core.Photo,
 	if err != nil {
 		return nil, err
 	}
+	photos = slices.DeleteFunc(photos, func(ph core.Photo) bool { return ph.Stale })
 	selected := []core.Photo{}
-	if (t.ProductMode == "redraw" || t.ProductMode == "model") && len(media.ReferenceIDs(product)) > 0 {
-		selected = media.References(product, photos, 2, false)
-		if len(selected) == 0 {
+	if ids := media.ReferenceIDs(product); (t.ProductMode == "redraw" || t.ProductMode == "model") && len(ids) > 0 {
+		limit := 2
+		strict := len(workbench) > 0 && workbench[0]
+		if strict && t.ProductMode == "model" && len(ids) > limit {
+			return nil, problem(409, "模特图最多使用两张指定商品原图，请减少出图参考图后重新推荐")
+		}
+		if strict && t.ProductMode == "redraw" {
+			limit = 3
+		}
+		selected = media.References(product, photos, limit, false)
+		if len(selected) == 0 || (strict && len(selected) != len(ids)) {
 			return nil, problem(409, "选中的出图参考图已不可用，请重新选择原图")
+		}
+		return selected, nil
+	}
+	if t.Key == "workbench_detail" {
+		selected = media.References(product, photos, 1, false)
+		if len(selected) == 0 {
+			return nil, problem(409, "缺少商品原图")
 		}
 		return selected, nil
 	}
@@ -350,7 +456,7 @@ func (a *Module) selectedPhotos(product core.Product, t Template) ([]core.Photo,
 	for _, code := range codes {
 		var pick *core.Photo
 		for i, ph := range photos {
-			if ph.Code == code && !media.AIMade(ph) {
+			if ph.Code == code && ph.Media != "video" && ph.Kind != "output" && ph.EnhanceCheck["pending"] != true && !media.AIMade(ph) {
 				pick = &photos[i]
 				break
 			}
@@ -385,9 +491,24 @@ func (a *Module) selectedPhotos(product core.Product, t Template) ([]core.Photo,
 }
 
 // 多色 SKU 可明确绑定原图编号，防止把其他颜色或合照当成该规格的商品。
-func (a *Module) selectedItemPhotos(product core.Product, item Item) ([]core.Photo, error) {
+func (a *Module) selectedItemPhotos(product core.Product, item Item, workbench ...bool) ([]core.Photo, error) {
+	if brand := item.TemplateSnapshot.BrandPlan; brand != nil {
+		if item.TemplateSnapshot.SKUReference != nil {
+			return a.frozenSKUPhoto(product, item.TemplateSnapshot.SKUReference)
+		}
+		return a.frozenProductPhotos(product, brand.References, brand.Evidence)
+	}
 	if design := item.TemplateSnapshot.HeroDesign; design != nil {
 		return a.heroPhotos(product, *design)
+	}
+	if detail := item.TemplateSnapshot.NativeDetail; detail != nil {
+		return a.heroPhotos(product, HeroDesign{References: detail.References})
+	}
+	if visual := item.TemplateSnapshot.MainVisual; visual != nil {
+		return a.heroPhotos(product, HeroDesign{References: visual.References})
+	}
+	if item.Slot == "sku" && item.TemplateSnapshot.SKUReference != nil {
+		return a.frozenSKUPhoto(product, item.TemplateSnapshot.SKUReference)
 	}
 	if item.Slot == "sku" {
 		if sku, ok := product.Listing["sku"].([]any); ok && item.Seq > 0 && item.Seq <= len(sku) {
@@ -398,7 +519,7 @@ func (a *Module) selectedItemPhotos(product core.Product, item Item) ([]core.Pho
 						return nil, err
 					}
 					for _, ph := range photos {
-						if ph.Code == code && !media.AIMade(ph) {
+						if ph.Code == code && !ph.Stale && !media.AIMade(ph) {
 							return []core.Photo{ph}, nil
 						}
 					}
@@ -407,8 +528,24 @@ func (a *Module) selectedItemPhotos(product core.Product, item Item) ([]core.Pho
 			}
 		}
 	}
-	return a.selectedPhotos(product, item.TemplateSnapshot)
+	return a.selectedPhotos(product, item.TemplateSnapshot, workbench...)
 }
+
+func (a *Module) generationPhotos(product core.Product, item Item, params Params) ([]core.Photo, error) {
+	workbench := params.SelectedTemplates != nil
+	photos, err := a.selectedItemPhotos(product, item, workbench)
+	if err != nil {
+		return nil, err
+	}
+	limit := 3
+	if item.ProductMode == "model" || (!workbench && scenePlateSkipReason(item, params) == "") {
+		limit = 2 // The model or locked plate occupies the remaining image input.
+	} else if workbench && item.ProductMode == "photo" {
+		limit = 1
+	}
+	return photos[:min(len(photos), limit)], nil
+}
+
 func lookup(root core.Object, path string) string {
 	var value any
 	if json.Unmarshal([]byte(core.JS(root)), &value) != nil {
@@ -541,6 +678,11 @@ func (a *Module) prepareItemTexts(item *Item, product core.Product, params Param
 	if len(item.Texts) == 0 && (t.DetailLayout == nil || !t.DetailLayout.TextsFrozen) {
 		item.Texts = makeTexts(t, product, item.Seq, currentSize)
 	}
+	if t.Key == "workbench_spec" {
+		if label := knownSizeLabel(product, params); label != "" {
+			item.Texts = []ExpectedText{{Key: "size", Text: "尺寸：" + label, Critical: true}}
+		}
+	}
 	if t.Key == "detail_care" {
 		// 没有售后/保养正文时，字面量标题也不能单独出现。
 		item.Texts = slices.DeleteFunc(item.Texts, func(text ExpectedText) bool {
@@ -586,7 +728,21 @@ func (a *Module) prepareItemTexts(item *Item, product core.Product, params Param
 			item.Texts = append(item.Texts, ExpectedText{Key: "size_mm", Text: label, Critical: true})
 		}
 	}
-	if item.Slot == "sku" {
+	if item.Slot == "sku" && item.TemplateSnapshot.SKUReference != nil {
+		name := item.TemplateSnapshot.SKUReference.Name
+		found := false
+		for i := range item.Texts {
+			if item.Texts[i].Key == "sku_name" {
+				item.Texts[i].Text = name
+				item.Texts[i].Critical = item.Texts[i].Critical || critical(name)
+				found = true
+				break
+			}
+		}
+		if !found {
+			item.Texts = append(item.Texts, ExpectedText{Key: "sku_name", Text: name, Critical: critical(name)})
+		}
+	} else if item.Slot == "sku" {
 		if sku, ok := product.Listing["sku"].([]any); ok && item.Seq > 0 && item.Seq <= len(sku) {
 			if spec, ok := sku[item.Seq-1].(map[string]any); ok {
 				found := false
@@ -606,6 +762,26 @@ func (a *Module) prepareItemTexts(item *Item, product core.Product, params Param
 
 func (a *Module) generationPrompt(item *Item, product core.Product, params Params) (string, error) {
 	t := item.TemplateSnapshot
+	if t.BrandPlan != nil && t.BrandPlan.Protected == "" {
+		prompt := brandImagePrompt(*item)
+		if t.BrandPlan.Evidence {
+			return prompt, nil
+		}
+		rules, err := a.Prompt("生图-品牌画面.md")
+		if err != nil {
+			return "", err
+		}
+		return prompt + "\n\n" + rules, nil
+	}
+	if t.NativeDetail != nil {
+		return nativeDetailPrompt(*item), nil
+	}
+	if nativeBrandHero(*item) {
+		return nativeBrandPrompt(*item, params.Note), nil
+	}
+	if t.MainVisual != nil {
+		return mainGroupPrompt(*item), nil
+	}
 	if item.ProductMode == "photo" {
 		if !composedDetail(*item) {
 			item.Texts = []ExpectedText{}
@@ -639,9 +815,15 @@ func (a *Module) generationPrompt(item *Item, product core.Product, params Param
 	if item.ModelID != 0 {
 		_ = a.DB.QueryRow("SELECT description FROM shop_models WHERE id=?", item.ModelID).Scan(&modelDescription)
 	}
-	values := map[string]string{"款名": product.Name, "商品": productFacts(product), "尺寸": core.JS(sizes), "颜色": stringValue(product.Info["color"]), "品类": product.Category.Name, "文字": strings.Join(textLines, " / "), "模特": modelDescription, "佩戴位置": itemPlacement(*item, product), "i": strconv.Itoa(max(1, item.Seq)), "问题": item.Prompt}
+	color := stringValue(product.Info["color"])
+	if t.SKUReference != nil {
+		color = t.SKUReference.Name
+	}
+	values := map[string]string{"款名": product.Name, "商品": productFacts(product), "尺寸": core.JS(sizes), "颜色": color, "品类": product.Category.Name, "文字": strings.Join(textLines, " / "), "模特": modelDescription, "佩戴位置": itemPlacement(*item, product), "i": strconv.Itoa(max(1, item.Seq)), "问题": item.Prompt}
 	values["英文名"] = stringValue(product.Content["nameEn"])
-	values["场景"], values["穿搭"] = scenePrompts(item.SceneSnapshot)
+	if !heroOverridesScene(*item) {
+		values["场景"], values["穿搭"] = scenePrompts(item.SceneSnapshot)
+	}
 	values["一句话"] = stringValue(product.Content["oneLiner"])
 	if currentSize != nil {
 		values["尺寸"] = fmt.Sprintf("%gmm（%s）", currentSize.MM, currentSize.Label)
@@ -692,16 +874,29 @@ func (a *Module) generationPrompt(item *Item, product core.Product, params Param
 	if design := t.HeroDesign; design != nil {
 		brief = design.Brief
 	}
-	if brief != "" {
+	if packaging := t.PackagingReference; packaging != nil {
+		brief = packaging.Brief
+	}
+	if design := t.HeroDesign; design != nil && design.Display != "" {
+		if brief != "" {
+			prompt += "\nRecorded target product and visible structure: " + brief + ". The recorded brief describes the whole product range; follow the shot's visible target colors for this photograph."
+		}
+	} else if brief != "" {
 		prompt += "\nTarget product selection and known structure (applies to every reference): " + brief + ". When several colors or products appear, use only the specified target. Never mix variants."
-	} else {
+	} else if t.SKUReference == nil {
 		prompt += "\nIf several color variants appear together, preserve the visible group and its original colors; do not merge variants or arbitrarily recolor them."
 	}
 	if item.Slot == "sku" {
-		if sku, ok := product.Listing["sku"].([]any); ok && item.Seq > 0 && item.Seq <= len(sku) {
+		name := ""
+		if t.SKUReference != nil {
+			name = t.SKUReference.Name
+		} else if sku, ok := product.Listing["sku"].([]any); ok && item.Seq > 0 && item.Seq <= len(sku) {
 			if spec, ok := sku[item.Seq-1].(map[string]any); ok {
-				prompt += "\nThis is a SINGLE SKU image for: " + stringValue(spec["name"]) + ". Show only this color and style, using this SKU's product reference. Preserve its exact number of pieces. Do not include other variants, do not show a multi-color group. This SKU selection takes priority over instructions describing the full product range."
+				name = stringValue(spec["name"])
 			}
+		}
+		if name != "" {
+			prompt += "\nThis is a SINGLE SKU image for: " + name + ". Select only the product in this exact visible color from the bound product reference, preserving its construction and the piece count of one unit. Any other colors in the reference are context only. This target takes priority over product-range descriptions or scene colors. Never recolor another variant or include multiple colors."
 		}
 	}
 	if t.Inferred {
@@ -722,10 +917,12 @@ func (a *Module) generationPrompt(item *Item, product core.Product, params Param
 	if shot := shotPrompt(*item); shot != "" {
 		prompt += "\nFinal shot requirement (takes priority over generic crop instructions above): " + shot
 	}
-	if still, wear := scenePrompts(item.SceneSnapshot); still != "" || wear != "" {
-		setting := still
+	if heroOverridesScene(*item) {
+		prompt += "\nFor this hero image, the chosen photography concept controls composition, background, camera and light. Ignore conflicting set-wide scene and styling notes. Actual product identity, color and structure always follow the recorded product and original photos."
+	} else if values["场景"] != "" || values["穿搭"] != "" {
+		setting := values["场景"]
 		if item.ProductMode == "model" {
-			setting = wear
+			setting = values["穿搭"]
 		}
 		if item.ProductMode != "none" {
 			prompt += "\nSelected scene (background, wardrobe and light take priority over decorative template defaults): " + setting + ". Preserve the product's real color and natural skin tone. Shot framing takes priority over a generic scene camera distance. Explicit user changes in this request take priority over scene defaults."
@@ -733,6 +930,13 @@ func (a *Module) generationPrompt(item *Item, product core.Product, params Param
 	}
 	if localTypography(*item) {
 		prompt += "\nFinal output is a photograph ONLY. All titles, labels, specifications, branding and page typography are added separately by HTML. Ignore any earlier instruction to render lettering. Do not draw text, numbers, placeholder characters, title bands, comparison tables, badges or decorative page borders. Preserve only real markings already present in locked source photographs; never invent measurement or authenticity evidence."
+	}
+	if packaging := t.PackagingReference; packaging != nil {
+		if packaging.Geometry != nil {
+			prompt += "\nThis packaging illustration uses a locked procedural 3D model. Reference 1 will be the fixed model scene; all following references show the actual target product. Add the product only inside the designated empty product region. Preserve the entire model and background outside that region. Do not redraw the model, add contents, logos, labels, accessories or gifts. Product display size is composition only, not a measurement or package-fit claim. The local layout labels this as an AI illustration. Confirmed model: " + core.JS(packaging.Geometry)
+		} else {
+			prompt += "\nFinal packaging illustration requirements take precedence: the LAST reference is the sole packaging prop (" + packaging.Name + "). Its recorded appearance is: " + packaging.Description + ". All preceding references show the actual target product only. Place the exact product beside the supplied packaging. Preserve the prop's silhouette, structure, color and finish. Do not add logos, text, extra props, accessories or gifts. Do not invent box interiors, dimensions, package contents or what a customer will receive. The local layout labels this as an AI illustration."
+		}
 	}
 	for _, text := range item.Texts {
 		if localTypography(*item) {
@@ -762,9 +966,33 @@ func (a *Module) imageContext(ctx context.Context, item Item, info *core.ImageIn
 	return core.WithImageInfo(ctx, info), nil
 }
 
+func (a *Module) applySetProviders(ctx context.Context, params Params) context.Context {
+	if params.AIProvider != "" {
+		ctx = core.WithImageProvider(ctx, params.AIProvider)
+		if params.TextAIProvider == "" && params.AIProvider == "codex" {
+			ctx = core.WithTextProvider(ctx, "codex")
+		}
+	}
+	if params.TextAIProvider != "" {
+		ctx = core.WithTextProvider(ctx, params.TextAIProvider)
+	}
+	return ctx
+}
+
+func (a *Module) ensureWorkbenchProviders(ctx context.Context) context.Context {
+	if !core.HasExplicitImageProvider(ctx) {
+		ctx = core.WithImageProvider(ctx, a.WorkbenchImageProvider())
+	}
+	if !core.HasExplicitTextProvider(ctx) {
+		ctx = core.WithTextProvider(ctx, a.WorkbenchTextProvider())
+	}
+	return ctx
+}
+
 func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) error {
 	uid := job.UserID
-	if _, err := a.authorize(ctx, uid, item.ListingID, core.CreativeRun); err != nil {
+	u, err := a.authorize(ctx, uid, item.ListingID, core.CreativeRun)
+	if err != nil {
 		return err
 	}
 	product, err := a.PipelineProduct(item.ListingID)
@@ -779,13 +1007,30 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 		}
 	}
 	t := item.TemplateSnapshot
-	photos, err := a.selectedItemPhotos(product, *item)
+	if t.NativeDetail != nil || t.BrandPlan != nil {
+		ctx = a.ensureWorkbenchProviders(ctx)
+	}
+	if t.MainVisual != nil && t.MainVisual.ReuseItemID > 0 {
+		return a.saveMainGroupReuse(ctx, product, item, uid)
+	}
+	repairBrand, repairPost := job.Params["repair_brand"] == true, job.Params["repair_post"] == true
+	wearTile := awaitingMainGroupWearTile(*item) && job.Params["wear_image"] != nil
+	var photos []core.Photo
+	refs := []image.Image{}
+	item.SourceAssetIDs = []int64{}
+	if item.TemplateKey == packagingTemplate {
+		if !u.Has(core.ProductView) {
+			return problem(403, "当前账号无法使用包装道具")
+		}
+		ctx = a.ensureWorkbenchProviders(ctx)
+		refs, item.SourceAssetIDs, err = a.packagingImages(ctx, product, *item, false)
+	} else {
+		photos, err = a.generationPhotos(product, *item, set.Params)
+	}
 	if err != nil {
 		return err
 	}
 	photos = variantPhotos(*item, photos)
-	refs := []image.Image{}
-	item.SourceAssetIDs = []int64{}
 	var mask *image.Alpha
 	var cutout *CutoutCheck
 	cutoutErrors := []string{}
@@ -857,12 +1102,30 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 	if err != nil {
 		return err
 	}
-	plateEdit, plateUse, err := a.prepareScenePlate(*item, set.Params)
+	var plateEdit *scenePlateEdit
+	var plateUse *ScenePlateUse
+	if set.Params.SelectedTemplates != nil && len(refs) > 2 && scenePlateSkipReason(*item, set.Params) == "" {
+		plateUse = &ScenePlateUse{Reason: "已使用三张指定商品原图，本图沿用场景描述"}
+	} else {
+		plateEdit, plateUse, err = a.prepareScenePlate(*item, set.Params)
+	}
 	if err != nil {
 		return err
 	}
+	if t.PackagingReference != nil && t.PackagingReference.Geometry != nil {
+		plateEdit, err = a.packagingGeometryCanvas(*item)
+		if err != nil {
+			return err
+		}
+	}
 	if plateEdit != nil {
 		prompt += plateEdit.prompt()
+		// Legacy main templates can acquire on-image text after selecting sources.
+		// Keep the final request within the plate plus two product inputs.
+		if t.PackagingReference == nil || t.PackagingReference.Geometry == nil {
+			refs = refs[:min(2, len(refs))]
+			item.SourceAssetIDs = item.SourceAssetIDs[:min(2, len(item.SourceAssetIDs))]
+		}
 	}
 	item.Prompt = prompt
 	styleLimit := 3 - len(refs)
@@ -878,9 +1141,22 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 	if plateEdit != nil || (composedDetail(*item) && item.ProductMode == "none") {
 		styleLimit = 0 // 定场图 + 最多两张商品图，不再混入其他风格参考。
 	}
+	if t.PackagingReference != nil {
+		styleLimit = 0 // Packaging remains the final image input and the only prop reference.
+	}
+	if heroOverridesScene(*item) {
+		styleLimit = 0 // The selected concept replaces scene/style images on this item only.
+	}
+	if t.MainVisual != nil || t.NativeDetail != nil || t.BrandPlan != nil {
+		styleLimit = 0
+	}
 	styles := []image.Image{}
+	sceneLimit := styleLimit
+	if set.Params.SelectedTemplates != nil && len(t.StyleRefs) > 0 {
+		sceneLimit-- // Keep a configured template style even when a scene also supplies images.
+	}
 	for _, path := range sceneStylePaths(item.SceneSnapshot, item.ProductMode) {
-		if len(styles) >= styleLimit {
+		if len(styles) >= sceneLimit {
 			break
 		}
 		base, err := filepath.Abs(filepath.Join(a.Cfg.DataDir, "scenes"))
@@ -908,6 +1184,127 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 		styles = append(styles, im)
 	}
 	aiRefs := append(append([]image.Image{}, refs...), styles...)
+	if nativeBrandHero(*item) {
+		brand := t.HeroDesign.Brand
+		if brand.ShopID != product.ShopID || len(refs) == 0 || len(refs) > 2 {
+			return problem(409, "冻结店标或商品参考不适用于当前店铺")
+		}
+		brandImage, err := a.frozenHeroBrand(ctx, brand)
+		if err != nil {
+			return err
+		}
+		aiRefs = append(append([]image.Image{}, refs...), brandImage)
+		if style := t.HeroDesign.StyleReference; style != nil {
+			if len(refs) != 1 {
+				return problem(409, "品牌首图使用风格参考时只支持一张商品原图")
+			}
+			styleImage, hash, err := a.heroStyleImage(ctx, product.ShopID, style.RefID)
+			if err != nil {
+				return err
+			}
+			if hash != style.SHA256 {
+				return problem(409, "冻结的静物风格参考图已变化，请重新创建套图")
+			}
+			aiRefs = append(aiRefs, styleImage)
+		}
+	} else if b := t.BrandPlan; b != nil && b.Protected == "" {
+		if !b.Evidence && b.Brand != nil {
+			if b.Brand.ShopID != product.ShopID {
+				return problem(409, "冻结的品牌标识不属于当前店铺")
+			}
+			logo, err := a.frozenHeroBrand(ctx, b.Brand)
+			if err != nil {
+				return err
+			}
+			styles = []image.Image{logo}
+			aiRefs = append(aiRefs, logo)
+		}
+	} else if detail := t.NativeDetail; detail != nil {
+		if detail.Brand == nil || detail.Brand.ShopID != product.ShopID || len(refs) != 1 {
+			return problem(409, "冻结的详情商品原图或简标不可用")
+		}
+		logo, err := a.frozenHeroBrand(ctx, detail.Brand)
+		if err != nil {
+			return err
+		}
+		styles = []image.Image{logo}
+		aiRefs = append(aiRefs, logo)
+		style, err := a.nativeDetailStyle(ctx, u, product, *item)
+		if err != nil {
+			return err
+		}
+		if style != nil {
+			aiRefs = append(aiRefs, style)
+			if item.ProductMode == "model" {
+				item.ModelRefIDs = []int64{detail.ModelRefID}
+			}
+		}
+	} else if visual := t.MainVisual; visual != nil {
+		if visual.Brand == nil || visual.Brand.ShopID != product.ShopID || len(refs) != 1 {
+			return problem(409, "冻结的主图组商品原图或简标不可用")
+		}
+		logo, err := a.frozenHeroBrand(ctx, visual.Brand)
+		if err != nil {
+			return err
+		}
+		styles = []image.Image{logo} // The worn path places this after the fixed model reference.
+		aiRefs = append(aiRefs, logo)
+		if wearTile {
+			aiRefs, err = a.mainGroupWearTileInputs(ctx, product, item, job, refs[0])
+			if err != nil {
+				return err
+			}
+			prompt = mainGroupWearTilePrompt(*item)
+			item.Prompt = prompt
+		} else if repairBrand || repairPost {
+			previous, err := a.mainGroupRepairInput(ctx, product, item, job)
+			if err != nil {
+				return err
+			}
+			if repairPost {
+				aiRefs = []image.Image{previous, refs[0], logo}
+				prompt = mainGroupPostRepairPrompt(*item)
+			} else {
+				aiRefs = []image.Image{previous, logo, refs[0]}
+				prompt = mainGroupLogoRepairPrompt(*item)
+			}
+			item.Prompt = prompt
+		}
+	}
+	var framingRepair *brandFramingRepair
+	if raw := job.Params["repair_framing"]; raw != nil {
+		repair, err := typed[brandFramingRepair](raw)
+		if err != nil {
+			return err
+		}
+		base, err := a.checkedBrandFramingBase(ctx, product, *item, repair)
+		if err != nil {
+			return err
+		}
+		index := slices.Index(item.SourceAssetIDs, repair.SourceAssetID)
+		if index < 0 || index >= len(refs) {
+			return problem(409, "冻结的取景修正商品原图不可用")
+		}
+		aiRefs = append([]image.Image{base, refs[index]}, styles...)
+		prompt = brandFramingRepairPrompt(prompt, repair)
+		item.Prompt = prompt
+		framingRepair = &repair
+	}
+	var modelRepair *brandModelRepair
+	if raw := job.Params["repair_model_identity"]; raw != nil {
+		repair, err := typed[brandModelRepair](raw)
+		if err != nil {
+			return err
+		}
+		aiRefs, err = a.brandModelRepairInputs(ctx, u, product, *item, &repair, true)
+		if err != nil {
+			return err
+		}
+		prompt = brandModelRepairPrompt(*item, repair)
+		item.Prompt = prompt
+		item.ModelRefIDs = []int64{repair.ReferenceID}
+		modelRepair = &repair
+	}
 	width, height := imageSize(t.GenSize)
 	info := core.ImageInfo{}
 	featureCtx, err := a.imageContext(ctx, *item, &info)
@@ -918,13 +1315,47 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 	var output *image.NRGBA
 	var data []byte
 	op := core.Object{"item_id": item.ID, "template_key": t.Key, "template_version": t.Version, "prompt_sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(prompt)))}
+	if t.BrandPlan != nil {
+		op["brand_plan"] = t.BrandPlan
+	}
+	if t.NativeDetail != nil {
+		op["native_detail"] = t.NativeDetail
+	}
+	if t.MainVisual != nil {
+		op["main_visual"] = t.MainVisual
+	}
+	if repairBrand {
+		op["brand_repair"] = core.Object{"item_id": job.TargetID, "asset_id": job.Params["repair_asset_id"], "sha256": job.Params["repair_sha256"]}
+	}
+	if repairPost {
+		op["post_repair"] = core.Object{"item_id": job.TargetID, "asset_id": job.Params["repair_asset_id"], "sha256": job.Params["repair_sha256"]}
+	}
+	if framingRepair != nil {
+		op["framing_repair"] = framingRepair
+	}
+	if modelRepair != nil {
+		op["model_identity_repair"] = modelRepair
+		op["worn"] = core.Object{"model_id": item.ModelID, "model_ref_ids": item.ModelRefIDs, "source_asset_ids": item.SourceAssetIDs}
+	}
+	if wearTile {
+		op["wear_tile"] = core.Object{"base": t.MainVisual.WearTileBase, "wear_illustration": job.Params["wear_image"], "model_id": item.ModelID, "model_ref_ids": item.ModelRefIDs}
+	}
+	if nativeBrandHero(*item) {
+		op["hero_brand"] = t.HeroDesign.Brand
+		if style := t.HeroDesign.StyleReference; style != nil {
+			op["hero_style_reference"] = style
+		}
+	}
+	if t.PackagingReference != nil {
+		op["packaging_reference"] = t.PackagingReference
+	}
 	if item.TemplateKey == "detail_variants" && t.DetailLayout != nil {
 		op["variant_sources"] = t.DetailLayout.Variants
 	}
 	if plateUse != nil {
 		op["scene_plate"] = scenePlateOp(plateUse, *item)
 	}
-	if !(composedDetail(*item) && item.ProductMode == "none") {
+	if !(composedDetail(*item) && item.ProductMode == "none") && !(t.BrandPlan != nil && t.BrandPlan.Evidence) {
 		if err = a.reserve(ctx, *item, uid, job.ID); err != nil {
 			return err
 		}
@@ -965,7 +1396,27 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 		output = pasteLocked(generated, canvas, alpha)
 		pixel = pixelCheck(output, canvas, alpha)
 	case "model":
-		data, opWorn, err := assets.GenerateWorn(featureCtx, a.Core, assets.WornRequest{UserID: uid, ModelID: item.ModelID, ProductID: product.ID, SourceAssets: item.SourceAssetIDs, BodyPart: bodyPart, Framing: wearShot(*item).Framing, Size: t.GenSize, Prompt: prompt, StyleRefs: styles})
+		if modelRepair != nil || repairPost || wearTile || (t.NativeDetail != nil && t.NativeDetail.StyleReference != nil) {
+			data, err = a.EditImageSize(featureCtx, prompt, aiRefs, t.GenSize)
+			break
+		}
+		worn := assets.WornRequest{UserID: uid, ModelID: item.ModelID, ProductID: product.ID, SourceAssets: item.SourceAssetIDs, BodyPart: bodyPart, Framing: wearShot(*item).Framing, Size: t.GenSize, Prompt: prompt, StyleRefs: styles}
+		if t.MainVisual != nil {
+			worn.ReferenceID = t.MainVisual.ModelRefID
+		}
+		if t.NativeDetail != nil {
+			worn.ReferenceID = t.NativeDetail.ModelRefID
+		}
+		if t.BrandPlan != nil {
+			worn.ReferenceID = t.BrandPlan.ModelRefID
+			if freeBrandImage(*item) {
+				worn.FrozenComposition = true
+				worn.Prompt = worn.GenerationPrompt()
+				item.Prompt = worn.Prompt
+				op["prompt_sha256"] = fmt.Sprintf("%x", sha256.Sum256([]byte(worn.Prompt)))
+			}
+		}
+		data, opWorn, err := assets.GenerateWorn(featureCtx, a.Core, worn)
 		if err != nil {
 			return err
 		}
@@ -987,7 +1438,11 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 		if err = writePNG(a.ListingDir(item.ListingID), strings.TrimSuffix(item.CanvasFile, ".png")+"-mask.png", plateEdit.mask); err != nil {
 			return err
 		}
-		plateRefs := append([]image.Image{plateEdit.canvas}, refs...)
+		productRefs := refs
+		if t.PackagingReference != nil && t.PackagingReference.Geometry != nil {
+			productRefs = refs[:len(refs)-1]
+		}
+		plateRefs := append([]image.Image{plateEdit.canvas}, productRefs...)
 		data, err = a.EditImageMask(featureCtx, prompt, plateRefs, plateEdit.mask, t.GenSize)
 		if err != nil {
 			return err
@@ -1009,7 +1464,10 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 			data, err = a.GenerateImage(featureCtx, prompt, t.GenSize, styles...)
 		}
 	case "photo":
-		output = resizeCrop(nrgba(refs[0]), width, height)
+		output = nrgba(refs[0])
+		if t.BrandPlan == nil || !t.BrandPlan.Evidence {
+			output = resizeCrop(output, width, height)
+		}
 	default:
 		return fmt.Errorf("商品模式不正确")
 	}
@@ -1035,7 +1493,7 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 			return err
 		}
 		hard.Layout, hard.Text = layout, checks
-		hard.Banned, err = a.detailBanned(product, hard.OCR, item.Texts)
+		err = a.applyWordChecks(product, &hard, item.Texts)
 		if err != nil {
 			return err
 		}
@@ -1066,7 +1524,7 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 		return err
 	}
 	source := "ai_generated"
-	if item.ProductMode == "pixel_lock" || item.ProductMode == "photo" {
+	if item.ProductMode == "pixel_lock" || item.ProductMode == "photo" || repairBrand || repairPost || wearTile || modelRepair != nil {
 		source = "ai_edited"
 	}
 	tx, err := a.DB.BeginTx(ctx, nil)
@@ -1088,7 +1546,11 @@ func (a *Module) generateOne(ctx context.Context, item *Item, job core.Job) erro
 	if len(item.SourceAssetIDs) > 0 {
 		parent = item.SourceAssetIDs[0]
 	}
-	item.OutputAssetID, err = assets.SaveOutput(ctx, tx, a.Core, assets.OutputRequest{ProductID: product.ID, ParentID: parent, PNG: data, Source: source, Title: "AI " + item.Slot + item.Variant, Op: op, UserID: uid})
+	title := "AI " + item.Slot + item.Variant
+	if t.PackagingReference != nil {
+		title = packagingLabel
+	}
+	item.OutputAssetID, err = assets.SaveOutput(ctx, tx, a.Core, assets.OutputRequest{ProductID: product.ID, ParentID: parent, PNG: data, Source: source, Title: title, Op: op, UserID: uid})
 	if err != nil {
 		return err
 	}

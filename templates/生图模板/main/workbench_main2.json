@@ -1,0 +1,31 @@
+{
+  "key": "workbench_main2",
+  "name": "商品侧面展示",
+  "kind": "main",
+  "slot": "main2",
+  "categories": [],
+  "purpose": "展示商品的另一个可见角度",
+  "prompt": "Present a second view supported by the original photos. If no second angle is supported, use a different composition of the visible side rather than inventing a back, underside, fitting or other unseen part. Preserve the exact colors and construction.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "redraw",
+  "product_box": null,
+  "gen_size": "1024x1024",
+  "export": [
+    {
+      "name": "1x1",
+      "w": 1024,
+      "h": 1024
+    },
+    {
+      "name": "3x4",
+      "w": 900,
+      "h": 1200
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 1,
+  "enabled": true
+}

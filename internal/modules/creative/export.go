@@ -47,7 +47,7 @@ func exportMissing(set Set, items []Item, settings core.Object) []string {
 			missing = append(missing, label+" 尚未生成")
 			continue
 		}
-		if item.Human == "discard" || (item.Human != "pass" && item.Route != "auto_pass") {
+		if item.Human == "discard" || (item.Human != "pass" && (item.Route != "auto_pass" || len(item.Hard.Warnings) > 0)) {
 			missing = append(missing, label+" 还没有通过复核")
 		}
 		if !item.Hard.Pixel.Pass || !item.Hard.Format.Pass || len(item.Hard.Banned) > 0 || item.Hard.Error != "" {
@@ -78,6 +78,19 @@ func exportMissing(set Set, items []Item, settings core.Object) []string {
 		missing = append(missing, "尚未整套过目")
 	}
 	return missing
+}
+
+func (a *Module) exportItems(ctx context.Context, setID int64) ([]Item, error) {
+	items, err := a.currentItems(ctx, setID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		if _, err = a.reclassifyLegacyWords(&items[i]); err != nil {
+			return nil, err
+		}
+	}
+	return items, nil
 }
 func safeName(name string) string {
 	name = strings.Map(func(char rune) rune {
@@ -111,7 +124,9 @@ func exportPath(item Item, size ExportSize, product core.Product, width, height 
 		return fmt.Sprintf("主图/%s_%dx%d/%s%s.jpg", safeName(size.Name), width, height, name, suffix)
 	case item.Slot == "sku":
 		name := fmt.Sprintf("规格%d", item.Seq)
-		if sku, ok := product.Listing["sku"].([]any); ok && item.Seq <= len(sku) {
+		if item.TemplateSnapshot.SKUReference != nil {
+			return fmt.Sprintf("SKU/%02d-%s.jpg", item.Seq, safeName(item.TemplateSnapshot.SKUReference.Name))
+		} else if sku, ok := product.Listing["sku"].([]any); ok && item.Seq <= len(sku) {
 			if spec, ok := sku[item.Seq-1].(map[string]any); ok && stringValue(spec["name"]) != "" {
 				name = stringValue(spec["name"])
 			}
@@ -124,6 +139,9 @@ func exportPath(item Item, size ExportSize, product core.Product, width, height 
 		if item.TemplateSnapshot.DisplayOrder > 0 {
 			index = item.TemplateSnapshot.DisplayOrder / 10
 		}
+		if item.TemplateSnapshot.PackagingReference != nil {
+			suffix += "-包装示意"
+		}
 		return fmt.Sprintf("详情页/%d/%02d%s.jpg", width, index, suffix)
 	}
 }
@@ -132,7 +150,7 @@ func (a *Module) exportImage(item Item, size ExportSize) (*image.NRGBA, int, int
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	if scenePlateApplied(item) {
+	if scenePlateApplied(item) || packagingGeometryApplied(item) {
 		check, err := a.savedPixelCheck(item, output)
 		if err != nil {
 			return nil, 0, 0, err
@@ -142,7 +160,8 @@ func (a *Module) exportImage(item Item, size ExportSize) (*image.NRGBA, int, int
 		}
 	}
 	genWidth, genHeight := imageSize(item.TemplateSnapshot.GenSize)
-	if output.Rect.Dx() != genWidth || output.Rect.Dy() != genHeight {
+	realEvidence := item.TemplateSnapshot.BrandPlan != nil && item.TemplateSnapshot.BrandPlan.Evidence
+	if !realEvidence && (output.Rect.Dx() != genWidth || output.Rect.Dy() != genHeight) {
 		return nil, 0, 0, problem(409, "成品尺寸已变化")
 	}
 	if localTypography(item) {
@@ -167,6 +186,9 @@ func (a *Module) exportImage(item Item, size ExportSize) (*image.NRGBA, int, int
 	}
 	if int64(width)*int64(height) > 40_000_000 {
 		return nil, 0, 0, problem(400, "导出尺寸过大")
+	}
+	if realEvidence {
+		return resizeFull(output, width, height), width, height, nil
 	}
 	if item.ProductMode == "pixel_lock" && !composedDetail(item) {
 		root := a.ListingDir(item.ListingID)
@@ -208,9 +230,14 @@ func (a *Module) makeExport(ctx context.Context, set Set, items []Item) (map[str
 	for _, item := range set.Params.Skipped {
 		skipped = append(skipped, item.Label+"："+item.Reason)
 	}
-	shop, err := a.shopSettings(ctx, product.ShopID)
-	if err != nil {
+	var shop ShopSettings
+	if set.Params.ExportSettings != nil {
+		shop = *set.Params.ExportSettings
+	} else if shop, err = a.shopSettings(ctx, product.ShopID); err != nil {
 		return nil, "", err
+	}
+	if set.Params.MainGroup != nil && len(shop.MainRatios) == 0 {
+		shop.MainRatios = []string{"1x1"}
 	}
 	var record bytes.Buffer
 	record.Write([]byte{0xef, 0xbb, 0xbf})
@@ -222,7 +249,16 @@ func (a *Module) makeExport(ctx context.Context, set Set, items []Item) (map[str
 		if ctx.Err() != nil {
 			return nil, "", ctx.Err()
 		}
-		for _, size := range exportSizes(item, shop) {
+		if item.TemplateKey == packagingTemplate {
+			if _, _, err := a.packagingImages(ctx, product, item, true); err != nil {
+				return nil, "", err
+			}
+		}
+		sizes := exportSizes(item, shop)
+		if item.TemplateSnapshot.SKUReference != nil && len(sizes) > 1 {
+			sizes = sizes[:1]
+		}
+		for _, size := range sizes {
 			im, width, height, err := a.exportImage(item, size)
 			if err != nil {
 				return nil, "", err
@@ -241,7 +277,7 @@ func (a *Module) makeExport(ctx context.Context, set Set, items []Item) (map[str
 			return nil, "", err
 		}
 	}
-	if contains(set.Parts, "main") {
+	if contains(set.Parts, "main") && set.Params.MainGroup == nil {
 		white, err := a.whiteImage(product)
 		if err != nil {
 			var status *statusError
@@ -281,9 +317,13 @@ func (a *Module) exportPost(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, 409, "套装正在处理中")
 		return
 	}
-	items, err := a.currentItems(r.Context(), set.ID)
+	items, err := a.exportItems(r.Context(), set.ID)
 	if err != nil {
 		fail(w, err)
+		return
+	}
+	if !core.CurrentUser(r).Has(core.ProductView) && slices.ContainsFunc(items, func(item Item) bool { return item.TemplateKey == packagingTemplate }) {
+		core.Fail(w, 403, "当前账号无法使用包装道具")
 		return
 	}
 	if missing := exportMissing(set, items, a.settings()); len(missing) > 0 {
@@ -450,7 +490,7 @@ func (a *Module) exportGet(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, 409, "套装尚未导出或内容已变化")
 		return
 	}
-	items, err := a.currentItems(r.Context(), set.ID)
+	items, err := a.exportItems(r.Context(), set.ID)
 	if err != nil {
 		fail(w, err)
 		return

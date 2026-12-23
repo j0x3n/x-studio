@@ -1,0 +1,31 @@
+{
+  "key": "workbench_ivory_detail_d4",
+  "name": "上耳效果",
+  "kind": "detail",
+  "slot": "d4",
+  "categories": [
+    "pearl"
+  ],
+  "purpose": "按已选模特展示佩戴效果",
+  "prompt": "Create a fresh gentle three-quarter head-and-shoulders portrait, with a natural expression and the nearer ear unobstructed. Match the supplied person's distinctive hairstyle, jaw, eyes and lips, and do not substitute a generic model. Show one small pearl stud properly seated in the normal piercing, at the plausible scale of the supplied diameter, against the natural lobe. No floating stud, imagined mount, second piercing or enlarged pearl. Place the exact title, known diameter and wearing-illustration label clearly in the open background.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "model",
+  "gen_size": "1024x1536",
+  "export": [
+    {
+      "name": "750",
+      "w": 750,
+      "h": 0
+    }
+  ],
+  "count": 1,
+  "wear": {
+    "slot": "female_main",
+    "body_part": "ear",
+    "framing": "closeup"
+  },
+  "version": 1,
+  "enabled": true
+}

@@ -1,0 +1,27 @@
+{
+  "key": "workbench_ivory_detail_d1",
+  "name": "产品首屏",
+  "kind": "detail",
+  "slot": "d1",
+  "categories": [
+    "pearl"
+  ],
+  "purpose": "暖白缎面斜向陈列一对耳钉，展示品类、珠径与颜色范围",
+  "prompt": "Show one complete matching pair in the target color of the primary product original directly on a continuous warm-white satin backdrop with a few broad natural folds. Use a gentle lower-left to upper-right diagonal through the photograph; stagger the two studs naturally with breathing room and keep the posts and hardware discernible when visible in the original, with their actual color and finish. Let the product dominate the photographic area, with a left-biased category title and supporting lines set in open space. The folds should be broad and calm, not gathered around the studs. No plate, bowl, tray, ceramic tile, plinth or dish-like object. Preserve the original pearl shape and texture, and avoid a centered brand-poster arrangement.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "redraw",
+  "gen_size": "1024x1536",
+  "export": [
+    {
+      "name": "750",
+      "w": 750,
+      "h": 0
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 3,
+  "enabled": true
+}

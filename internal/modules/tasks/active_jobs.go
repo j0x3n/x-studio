@@ -8,9 +8,9 @@ import (
 	"xstudio/internal/core"
 )
 
-// 全局「出图进度」条用：当前用户自己提交的生图类后台任务。
+// 全局出图进度条用：当前用户自己提交的生图后台任务。
 // 排队 / 处理中的都列出，刚结束的（成功或失败）多留几分钟，让前端能弹出「完成了」的提示。
-// 文案、校验、标签这类纯文本任务不算在内。
+// 商品识别、内容推荐、文案等任务由对应表单就地显示进度。
 const activeJobKinds = "'pipeline','creative.main','creative.detail','creative.item','assets.views_generate','assets.views_enhance','assets.model_generate','assets.tryon','assets.workbench','assets.process','props.generate','props.views','scenes.plate'"
 
 const (
@@ -41,7 +41,7 @@ func (a *Module) activeJobs(w http.ResponseWriter, r *http.Request) {
 	expire := now.Add(-activeJobExpire).Format(time.RFC3339Nano)
 	rows, err := a.DB.Query(`SELECT id,kind,target_type,target_id,status,progress,message,created_at,finished_at FROM jobs
 WHERE user_id=? AND kind IN (`+activeJobKinds+`)
-AND ((status IN ('queued','running') AND created_at>=?) OR (status IN ('done','failed') AND finished_at>=?))
+AND ((status IN ('queued','running') AND created_at>=?) OR (status IN ('done','failed','canceled') AND finished_at>=?))
 ORDER BY id DESC LIMIT 30`, u.ID, expire, keep)
 	if err != nil {
 		writeErr(w, err, "读取进行中的任务失败：", "读取进行中的任务失败")
@@ -84,6 +84,8 @@ func (a *Module) jobProduct(targetType string, id int64) (int64, string) {
 		query = "SELECT p.id,p.name FROM products p WHERE p.id=?"
 	case "listing":
 		query = "SELECT p.id,p.name FROM listings l JOIN products p ON p.id=l.product_id WHERE l.id=?"
+	case "creative_recommendation":
+		query = "SELECT p.id,p.name FROM creative_recommendations r JOIN listings l ON l.id=r.listing_id JOIN products p ON p.id=l.product_id WHERE r.id=?"
 	case "creative_set":
 		query = "SELECT p.id,p.name FROM creative_sets s JOIN listings l ON l.id=s.listing_id JOIN products p ON p.id=l.product_id WHERE s.id=?"
 	case "creative_item":

@@ -7,6 +7,33 @@ import { NoticeBell } from './NoticeBell'
 // 只传 crumbs 时最后一项当标题；传了 title 时 crumbs 全部当上级。
 export function Topbar({ crumbs = [], title, sub, children }: { crumbs?: ReactNode[]; title?: ReactNode; sub?: ReactNode; children?: ReactNode }) {
   const assist = useAssistant()
+  const info = useRef<HTMLDetailsElement>(null)
+  const positionInfo = () => {
+    const panel = info.current?.querySelector<HTMLElement>('.topbar-info-content')
+    if (!info.current?.open || !panel) return
+    const anchor = info.current.getBoundingClientRect()
+    const left = Math.max(16, Math.min(anchor.left, document.documentElement.clientWidth - panel.getBoundingClientRect().width - 16))
+    panel.style.left = `${left - anchor.left}px`
+  }
+  useEffect(() => {
+    const closeOutside = (e: PointerEvent) => {
+      if (info.current?.open && e.target instanceof Node && !info.current.contains(e.target)) info.current.open = false
+    }
+    const closeEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && info.current?.open) {
+        info.current.open = false
+        info.current.querySelector('summary')?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('keydown', closeEscape)
+    window.addEventListener('resize', positionInfo)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('keydown', closeEscape)
+      window.removeEventListener('resize', positionInfo)
+    }
+  }, [])
   const parents = title === undefined ? crumbs.slice(0, -1) : crumbs
   const head = title === undefined ? crumbs[crumbs.length - 1] : title
   return (
@@ -20,7 +47,7 @@ export function Topbar({ crumbs = [], title, sub, children }: { crumbs?: ReactNo
         )}
         <h1 className="tb-title">{head}</h1>
       </div>
-      {sub && <details className="topbar-info"><summary className="btn btn-ghost btn-icon" role="button" aria-label="页面说明" title="页面说明"><Info /></summary><div className="topbar-info-content">{sub}</div></details>}
+      {sub && <details className="topbar-info" ref={info} onToggle={positionInfo}><summary className="btn btn-ghost btn-icon" role="button" aria-label="页面说明" title="页面说明"><Info /></summary><div className="topbar-info-content">{sub}<button className="btn btn-ghost btn-icon btn-sm topbar-info-close" aria-label="关闭页面说明" onClick={() => { if (info.current) { info.current.open = false; info.current.querySelector('summary')?.focus() } }}><X /></button></div></details>}
       <span className="grow" />
       {children}
       <NoticeBell />

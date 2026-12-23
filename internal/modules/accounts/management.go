@@ -353,8 +353,8 @@ func (a *Module) settings(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		value := core.JSONObj(v["value"].(string))
-		if key == "views" {
-			value = a.SettingWithDefaults("views")
+		if key == "views" || key == "ai_providers" {
+			value = a.SettingWithDefaults(key)
 		}
 		if key == "ai_models" {
 			for feature, model := range map[string]string{"classify": a.Cfg.VisionModel, "tag": a.Cfg.VisionModel, "copy": a.Cfg.TextModel, "copy_rewrite": a.Cfg.TextModel, "copy_check": a.Cfg.TextModel, "enhance": a.Cfg.ImageModel, "fill": a.Cfg.ImageModel, "upscale": a.Cfg.ImageModel, "process": a.Cfg.ImageModel, "model_create": a.Cfg.ImageModel, "tryon": a.Cfg.ImageModel, "tryon_analyze": a.Cfg.VisionModel, "assistant": a.Cfg.TextModel, "document_analyze": a.Cfg.VisionModel, "finance_explain": a.Cfg.TextModel, "creative": a.Cfg.ImageModel, "creative_verify": a.Cfg.VisionModel, "creative_text": a.Cfg.VisionModel, "title_suggest": a.Cfg.TextModel, "ops_advice": a.Cfg.TextModel} {
@@ -375,7 +375,7 @@ func (a *Module) patchSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for k, v := range in {
-		if e := core.ValidateSetting(k, v); e != nil {
+		if e := a.ValidateSettingDB(k, v); e != nil {
 			core.Fail(w, 400, e.Error())
 			return
 		}

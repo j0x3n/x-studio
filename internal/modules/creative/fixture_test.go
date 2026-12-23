@@ -24,6 +24,7 @@ import (
 	"xstudio/internal/modules/assets"
 	"xstudio/internal/modules/copywriting"
 	"xstudio/internal/modules/products"
+	"xstudio/internal/modules/props"
 	"xstudio/internal/modules/scenes"
 	"xstudio/internal/modules/studio"
 )
@@ -186,7 +187,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	a := New(c)
-	if err = c.Start(accounts.New(c), products.New(c), assets.New(c), scenes.New(c), studio.New(c), copywriting.New(c), a); err != nil {
+	if err = c.Start(accounts.New(c), products.New(c), assets.New(c), props.New(c), scenes.New(c), studio.New(c), copywriting.New(c), a); err != nil {
 		c.Close()
 		t.Fatal(err)
 	}
@@ -195,7 +196,11 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{c: c, a: a, server: server, client: &http.Client{Jar: jar, Timeout: 15 * time.Second}, fake: fake}
 	t.Cleanup(func() { server.Close(); c.Close() })
 	f.request(t, "POST", "/api/login", core.Object{"username": "admin", "password": "password123"}, 200)
-	created := f.request(t, "POST", "/api/products", core.Object{"name": "离线测试珍珠耳钉", "shop_ids": []int64{1}}, 201)
+	pearl, err := c.CategoryByKey("pearl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := f.request(t, "POST", "/api/products", core.Object{"name": "离线测试珍珠耳钉", "category_id": pearl.ID, "shop_ids": []int64{1}}, 201)
 	f.productID = int64(number(created["product"].(map[string]any)["id"]))
 	if err = c.DB.QueryRow("SELECT id FROM listings WHERE product_id=?", f.productID).Scan(&f.listingID); err != nil {
 		t.Fatal(err)

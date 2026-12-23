@@ -131,5 +131,8 @@ CREATE INDEX listing_title_history_listing ON listing_title_history(listing_id, 
 DELETE FROM market_shop_settings WHERE shop_id=OLD.id;
 END;`)
 		return err
+	}}, {Version: 3, Up: func(tx *sql.Tx) error {
+		_, err := tx.Exec(`CREATE TABLE market_advice(id INTEGER PRIMARY KEY, shop_id INTEGER NOT NULL REFERENCES shops(id), listing_id INTEGER REFERENCES listings(id) ON DELETE CASCADE, fingerprint TEXT NOT NULL, rule TEXT NOT NULL, keyword TEXT NOT NULL DEFAULT '', level TEXT NOT NULL, facts TEXT NOT NULL, guesses TEXT NOT NULL, missing TEXT NOT NULL, explain TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', task_id INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(shop_id,fingerprint)); CREATE INDEX market_advice_shop ON market_advice(shop_id,status);`)
+		return err
 	}}}
 }

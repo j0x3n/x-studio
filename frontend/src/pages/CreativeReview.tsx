@@ -5,7 +5,8 @@ import { useAuth } from '../lib/auth'
 import { useToast, errText } from '../lib/toast'
 import { Topbar, Pill, Loading, Empty } from '../components/ui'
 import { CompareView, ReviewDetail, TextRows, JudgeBar } from '../components/CreativeShared'
-import { SLOT, creativeApi, minScore, slotName, type CreativeItem } from '../lib/creative'
+import { HeroLayoutPanel } from '../components/HeroLayoutPanel'
+import { SLOT, creativeApi, itemName, minScore, type CreativeItem } from '../lib/creative'
 import '../styles/creative.css'
 
 // 复核队列：被转到人工的图按风险排序，左边列表，中间原图和生成图对比，右边复核结果和判断（键盘 1 通过、2 重画、3 弃用）
@@ -47,19 +48,19 @@ export function CreativeReview() {
                   {i.output_url ? <img src={i.output_url} alt="" /> : <span className="cr-q-ph" />}
                   <span className="stack" style={{ gap: 2, minWidth: 0 }}>
                     <span className="cell-title ellipsis">{i.product_name || `上架版本 #${i.listing_id}`}</span>
-                    <span className="fs-12 t3">{slotName(i.slot)}{i.variant ? ` ${i.variant}` : ''}{i.seq > 1 ? ` · ${i.seq}` : ''}{s !== null ? ` · ${s} 分` : ''}</span>
+                    <span className="fs-12 t3">{itemName(i)}{i.variant ? ` ${i.variant}` : ''}{i.seq > 1 ? ` · ${i.seq}` : ''}{s !== null ? ` · ${s} 分` : ''}</span>
                     <span className="inline">{i.route_reasons.slice(0, 2).map(r => <span key={r} className="tag tag-gray">{r}</span>)}</span>
                   </span>
                 </button>
               )
             })}
           </aside>
-          <div className="lib-main"><div className="scroll"><div className="cr-stage">{it && <CompareView key={it.id} it={it} />}</div></div></div>
+          <div className="lib-main"><div className="scroll"><div className="cr-stage">{it && <><CompareView key={it.id} it={it} /><HeroLayoutPanel key={`mobile-${it.id}`} item={it} canEdit={can('creative.run')} onApplied={load} /></>}</div></div></div>
           <aside className="inspector lib-inspector cr-inspector">
             {it && <>
               <div className="inspector-body">
                 <div className="inspector-section">
-                  <div className="head"><span className="section-title">{slotName(it.slot)}{it.variant ? ` ${it.variant} 版` : ''}</span><Pill kind="pill-info">风险 {it.risk}</Pill></div>
+                  <div className="head"><span className="section-title">{itemName(it)}{it.variant ? ` ${it.variant} 版` : ''}</span><Pill kind="pill-info">风险 {it.risk}</Pill></div>
                   {it.product_id && <Link className="link fs-12 inline" to={`/products/${it.product_id}`} title="在商品详情的 AI 出图里看整套"><ExternalLink size={12} />{it.product_name}</Link>}
                 </div>
                 <div className="inspector-section"><ReviewDetail it={it} /></div>

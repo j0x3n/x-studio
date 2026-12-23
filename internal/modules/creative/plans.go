@@ -10,11 +10,13 @@ import (
 )
 
 type PlanConfig struct {
-	CopyBlocks   map[string]int64   `json:"copy_blocks"`
-	TemplateSet  map[string]string  `json:"template_set"`
-	Models       map[string][]int64 `json:"models"`
-	SceneID      *int64             `json:"scene_id"`
-	DetailLayout string             `json:"detail_layout"`
+	MainVisual      *core.MainVisualPlan `json:"main_visual,omitempty"`
+	PackagingPropID *int64               `json:"packaging_prop_id,omitempty"`
+	CopyBlocks      map[string]int64     `json:"copy_blocks"`
+	TemplateSet     map[string]string    `json:"template_set"`
+	Models          map[string][]int64   `json:"models"`
+	SceneID         *int64               `json:"scene_id"`
+	DetailLayout    string               `json:"detail_layout"`
 }
 
 type Plan struct {
@@ -77,6 +79,9 @@ func (a *Module) EffectivePlan(ctx context.Context, productID int64) (ResolvedPl
 	}
 	base := core.JSONObj(core.JS(out.Effective))
 	for key, value := range out.Overrides {
+		if key == "packaging_prop_id" && value == nil {
+			continue
+		}
 		if key == "template_set" || key == "models" || key == "copy_blocks" {
 			merged, ok := base[key].(map[string]any)
 			if !ok {
@@ -172,7 +177,7 @@ func (a *Module) planWrite(w http.ResponseWriter, r *http.Request) {
 				core.Fail(w, 400, "方案字段不能是 null")
 				return
 			}
-		case "template_set", "models", "scene_id", "detail_layout", "copy_blocks":
+		case "template_set", "models", "scene_id", "detail_layout", "copy_blocks", "packaging_prop_id", "main_visual":
 			config[key] = value
 		default:
 			core.Fail(w, 400, "不支持的方案字段："+key)
@@ -191,6 +196,10 @@ func (a *Module) planWrite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p = parsed
+	if p.MainVisual != nil && (p.MainVisual.HeroItemID != 0 || len(p.MainVisual.ColorOrder) > 0) {
+		core.Fail(w, 400, "共享方案不能指定某个商品的首图成品或颜色顺序")
+		return
+	}
 	if strings.TrimSpace(p.Name) == "" || utf8.RuneCountInString(p.Name) > 120 || utf8.RuneCountInString(p.Note) > 4000 {
 		core.Fail(w, 400, "方案名称或备注长度不正确")
 		return

@@ -4,8 +4,8 @@
   "kind": "main",
   "slot": "main1",
   "categories": [],
-  "purpose": "商品首图 A/B；以主推色单款为大主体，其他颜色小图辅助，颜色说明本地排版，兼顾方图和竖图安全区",
-  "prompt": "Luxury boutique hero macro photograph of the exact product ({商品}) in this scene: {场景}. Follow the final shot requirement for the primary product and any secondary color choices; the source photograph is product evidence, not a mandatory flat group arrangement. Use a clear visual hierarchy, rich tonal contrast, shallow macro depth of field (f/2.8–f/4), and a slightly elevated three-quarter angle with natural front-to-back diagonal staging and breathing room between paired pieces (never pressing two earrings together like a dumbbell). Highlight three-dimensional pearl nacre orient, gemstone clarity, and crisp metallic reflections while preserving true colors, natural surface imperfections and visible construction. Keep products in the shared square and portrait crop-safe area. Use the scene's velvet tray, mirror surface or tabletop and directional studio light. No lettering, logo or watermark: any required color-choice label is added separately.",
+  "purpose": "手机端静物首图，兼顾方图和竖图；同框颜色保留真实相对尺度",
+  "prompt": "Photograph the exact product ({商品}) in the selected scene: {场景}. Follow the final shot requirement for the visible target colors and framing. Preserve the real color, construction, relative proportions and natural finish of every visible piece, using original images as product evidence. Establish visual hierarchy with placement, light and negative space. Keep all visible products readable in the shared square and portrait crop. No lettering, logo or watermark.",
   "style_refs": [],
   "texts": [],
   "photo_codes": [
@@ -18,8 +18,8 @@
   "product_mode": "redraw",
   "product_box": [
     0.15,
-    0.20,
-    0.70,
+    0.2,
+    0.7,
     0.54
   ],
   "gen_size": "1024x1536",
@@ -37,6 +37,6 @@
   ],
   "count": 1,
   "wear": null,
-  "version": 6,
+  "version": 8,
   "enabled": true
 }

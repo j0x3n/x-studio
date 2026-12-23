@@ -23,35 +23,56 @@ type scenePlateEdit struct {
 }
 
 // 文字详情接入 HTML 排字前只复用无字静物图；微距、白底和证据位保留各自的构图。
+func scenePlateSkipReason(item Item, params Params) string {
+	if b := item.TemplateSnapshot.BrandPlan; b != nil && b.Protected == "" {
+		return "品牌内容方案采用已确认的逐图画面要求"
+	}
+	plate := item.SceneSnapshot.Plate
+	if plate == nil {
+		return "未设置定场图"
+	}
+	if heroOverridesScene(item) {
+		return "首图使用所选摄影风格，未复用定场图"
+	}
+	if item.TemplateSnapshot.MainVisual != nil {
+		return "浅色画册主图组使用整图设计"
+	}
+	if params.UseScenePlate != nil && !*params.UseScenePlate {
+		return "本套已关闭定场图复用"
+	}
+	if item.ProductMode != "redraw" {
+		return "此位置按模特、实拍或独立版式生成"
+	}
+	if item.TemplateSnapshot.PackagingReference != nil {
+		return "包装展示使用锁定道具参考图和独立构图"
+	}
+	if item.TemplateSnapshot.Inferred || item.Slot == "main3" || item.Slot == "d3" || item.Slot == "white" {
+		return "细节、参数示意和白底图使用独立构图"
+	}
+	for _, text := range item.Texts {
+		if text.Text != "" && !composedDetail(item) {
+			return "此位置含图上文字，沿用原版式"
+		}
+	}
+	if plate.Box == nil || !validBox(plate.Box[:]) {
+		return "锁定定场图没有有效商品框"
+	}
+	width, height := imageSize(item.TemplateSnapshot.GenSize)
+	if plate.Size != item.TemplateSnapshot.GenSize || plate.Width != width || plate.Height != height {
+		return "定场图与模板尺寸不同，沿用原构图"
+	}
+	return ""
+}
+
 func (a *Module) prepareScenePlate(item Item, params Params) (*scenePlateEdit, *ScenePlateUse, error) {
 	plate := item.SceneSnapshot.Plate
 	if plate == nil {
 		return nil, nil, nil
 	}
-	skip := func(reason string) (*scenePlateEdit, *ScenePlateUse, error) {
+	if reason := scenePlateSkipReason(item, params); reason != "" {
 		return nil, &ScenePlateUse{Reason: reason}, nil
 	}
-	if params.UseScenePlate != nil && !*params.UseScenePlate {
-		return skip("本套已关闭定场图复用")
-	}
-	if item.ProductMode != "redraw" {
-		return skip("此位置按模特、实拍或独立版式生成")
-	}
-	if item.TemplateSnapshot.Inferred || item.Slot == "main3" || item.Slot == "d3" || item.Slot == "white" {
-		return skip("细节、参数示意和白底图使用独立构图")
-	}
-	for _, text := range item.Texts {
-		if text.Text != "" && !composedDetail(item) {
-			return skip("此位置含图上文字，沿用原版式")
-		}
-	}
-	if plate.Box == nil || !validBox(plate.Box[:]) {
-		return skip("锁定定场图没有有效商品框")
-	}
 	width, height := imageSize(item.TemplateSnapshot.GenSize)
-	if plate.Size != item.TemplateSnapshot.GenSize || plate.Width != width || plate.Height != height {
-		return skip("定场图与模板尺寸不同，沿用原构图")
-	}
 	root, err := filepath.Abs(filepath.Join(a.Cfg.DataDir, "scenes"))
 	if err != nil {
 		return nil, nil, err
@@ -113,6 +134,10 @@ func sceneBackgroundCheck(output, canvas *image.NRGBA, mask *image.Alpha) PixelC
 
 func scenePlateApplied(item Item) bool {
 	return item.Hard.ScenePlate != nil && item.Hard.ScenePlate.Applied
+}
+
+func packagingGeometryApplied(item Item) bool {
+	return item.TemplateSnapshot.PackagingReference != nil && item.TemplateSnapshot.PackagingReference.Geometry != nil
 }
 
 func (a *Module) savedScenePlate(item Item) (*scenePlateEdit, error) {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { Topbar, Tabs } from '../components/ui'
 import { UsersTab } from './admin/Users'
@@ -18,7 +18,9 @@ export function Admin() {
     { key: 'usage', label: 'AI 用量', perm: 'admin.users' },
     { key: 'audit', label: '操作日志', perm: 'admin.audit' }
   ] as { key: Key; label: string; perm: string }[]).filter(i => can(i.perm))
-  const [tab, setTab] = useState<Key>(items[0]?.key || 'users')
+  const [params, setParams] = useSearchParams()
+  const tab = items.find(i => i.key === params.get('tab'))?.key || items[0]?.key || 'users'
+  const setTab = (key: Key) => setParams(previous => { const next = new URLSearchParams(previous); next.set('tab', key); return next })
   return (
     <>
       <Topbar title="账号与权限" sub="管账号、角色、店铺分配、AI 额度和操作记录" />

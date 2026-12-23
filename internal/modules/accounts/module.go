@@ -32,4 +32,10 @@ func (a *Module) Routes(r *core.Router) {
 	r.Handle("GET /api/audit", core.AdminAudit, a.audit)
 	r.Handle("GET /api/settings", core.LoggedIn, a.settings)
 	r.Handle("PATCH /api/settings", core.AdminSettings, a.patchSettings)
+	r.Handle("GET /api/local-codex/status", core.AdminSettings, a.localCodexStatus)
+	r.Handle("GET /api/ai-endpoints", core.AdminSettings, a.aiEndpoints)
+	r.Handle("POST /api/ai-endpoints", core.AdminSettings, a.createAIEndpoint)
+	r.Handle("PATCH /api/ai-endpoints/{id}", core.AdminSettings, a.patchAIEndpoint)
+	r.Handle("DELETE /api/ai-endpoints/{id}", core.AdminSettings, a.deleteAIEndpoint)
+	r.Handle("POST /api/ai-endpoints/test", core.AdminSettings, a.testAIEndpoint)
 }

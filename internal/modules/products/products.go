@@ -14,9 +14,11 @@ import (
 
 type Module struct{ *core.Core }
 
-func New(c *core.Core) *Module                   { return &Module{c} }
-func (*Module) Name() string                     { return "products" }
-func (*Module) Jobs() map[string]core.JobHandler { return nil }
+func New(c *core.Core) *Module { return &Module{c} }
+func (*Module) Name() string   { return "products" }
+func (a *Module) Jobs() map[string]core.JobHandler {
+	return map[string]core.JobHandler{"products.recognize": a.recognizeJob}
+}
 func (a *Module) Routes(r *core.Router) {
 	r.Handle("GET /api/categories", core.LoggedIn, a.listCategories)
 	r.Handle("POST /api/categories", core.AdminSettings, a.createCategory)
@@ -24,6 +26,9 @@ func (a *Module) Routes(r *core.Router) {
 	r.Handle("GET /api/products", core.ProductView, a.list)
 	r.Handle("POST /api/products", core.ProductEdit, a.create)
 	r.Handle("POST /api/products/{id}/duplicate", core.ProductEdit, a.duplicate)
+	r.Handle("GET /api/products/{id}/recognition", core.ProductView, a.getRecognition)
+	r.Handle("POST /api/products/{id}/recognition", core.ProductEdit, a.queueRecognition)
+	r.Handle("POST /api/products/{id}/recognition/confirm", core.ProductEdit, a.confirmRecognition)
 	r.Handle("GET /api/products/{id}", core.ProductView, a.get)
 	r.Handle("PATCH /api/products/{id}", core.ProductEdit, a.patch)
 	r.Handle("DELETE /api/products/{id}", core.Scoped, a.delete)
@@ -225,6 +230,10 @@ func (a *Module) create(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, 400, e.Error())
 		return
 	}
+	if e := a.validateColorVariantSources(a.DB, 0, in.Info); e != nil {
+		core.Fail(w, 400, e.Error())
+		return
+	}
 	if raw["category_id"] != nil && in.CategoryID == nil {
 		core.Fail(w, 400, "category_id 格式不正确")
 		return
@@ -373,6 +382,10 @@ func (a *Module) patch(w http.ResponseWriter, r *http.Request) {
 					core.Fail(w, 400, e.Error())
 					return
 				}
+				if e := a.validateColorVariantSources(a.DB, id, o); e != nil {
+					core.Fail(w, 400, e.Error())
+					return
+				}
 			}
 			value = core.JS(o)
 		default:
@@ -452,6 +465,10 @@ func (a *Module) productCategoryInput(id *int64, rejectDisabled bool) (*core.Cat
 	var c *core.Category
 	var e error
 	if id == nil {
+		general, err := a.CategoryByKey("general")
+		if err == nil && !general.Disabled {
+			return general, nil
+		}
 		list, err := a.Categories(false)
 		if err != nil {
 			return nil, err

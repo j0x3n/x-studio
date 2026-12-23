@@ -102,11 +102,12 @@ type Snapshot struct {
 	Plate  *SnapshotPlate `json:"plate,omitempty"`
 }
 type SnapshotPlate struct {
-	Path   string      `json:"path"`
-	Size   string      `json:"size"`
-	Width  int         `json:"width"`
-	Height int         `json:"height"`
-	Box    *[4]float64 `json:"box,omitempty"`
+	Path       string      `json:"path"`
+	Size       string      `json:"size"`
+	Width      int         `json:"width"`
+	Height     int         `json:"height"`
+	Box        *[4]float64 `json:"box,omitempty"`
+	ModelScene *ModelScene `json:"model_scene,omitempty"`
 }
 type SnapshotRef struct {
 	Use  string `json:"use"`

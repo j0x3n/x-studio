@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	_ "image/jpeg"
 	"image/png"
 	"io"
 	"math"
@@ -17,6 +18,7 @@ import (
 	"strings"
 
 	"golang.org/x/image/draw"
+	_ "golang.org/x/image/webp"
 )
 
 type imageModelKey struct{}
@@ -24,7 +26,7 @@ type imageInfoKey struct{}
 
 type ImageInfo struct {
 	Model    string
-	Returned string
+	Returned string // 服务原始返回尺寸；输出 PNG 可能已规范化为请求尺寸，不能用此字段校验最终图片。
 	Fallback bool
 }
 
@@ -71,6 +73,46 @@ func ImageSize(im image.Image) string {
 	return best
 }
 
+func decodeBase64ImageField(b64 string) ([]byte, error) {
+	s := strings.TrimSpace(b64)
+	if strings.HasPrefix(s, "data:") {
+		if _, rest, ok := strings.Cut(s, ","); ok {
+			s = strings.TrimSpace(rest)
+		}
+	}
+	return base64.StdEncoding.DecodeString(s)
+}
+
+func ensurePNGBytes(decoded []byte) ([]byte, error) {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(decoded))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 40_000_000 {
+		return nil, fmt.Errorf("图像回复不是有效的 PNG 或像素超限")
+	}
+	switch format {
+	case "png":
+		if _, err := png.Decode(bytes.NewReader(decoded)); err != nil {
+			return nil, fmt.Errorf("图像服务返回的 PNG 已损坏")
+		}
+		return decoded, nil
+	case "jpeg", "webp":
+		im, _, err := image.Decode(bytes.NewReader(decoded))
+		if err != nil {
+			return nil, fmt.Errorf("图像服务返回的图片已损坏")
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, im); err != nil {
+			return nil, fmt.Errorf("图像回复编码失败")
+		}
+		return buf.Bytes(), nil
+	default:
+		return nil, fmt.Errorf("图像回复不是有效的 PNG 或像素超限")
+	}
+}
+
+func useOpenAIImageQuality(p ResolvedProvider, model string) bool {
+	return p.Ref == "api" || strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), "gpt-image")
+}
+
 // EditImage sends only PNG references, never URLs or generated-image references
 // supplied by a model. The image client has its own timeout (not the text 120s).
 func (a *Core) EditImage(ctx context.Context, prompt string, refs []image.Image) ([]byte, error) {
@@ -89,8 +131,15 @@ func (a *Core) EditImageMask(ctx context.Context, prompt string, refs []image.Im
 	if !validImageSize(size) {
 		return nil, fmt.Errorf("图片尺寸不正确")
 	}
-	if a.Cfg.AIKey == "" {
-		return nil, fmt.Errorf("未配置 AI_API_KEY，无法生成或高清化照片")
+	p, err := a.ResolveImageProvider(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if p.Protocol != "codex" && p.APIKey == "" {
+		if p.Ref == "api" {
+			return nil, fmt.Errorf("未配置 AI_API_KEY，无法生成或高清化照片")
+		}
+		return nil, fmt.Errorf("当前 AI 渠道缺少 API Key")
 	}
 	if len(refs) == 0 || len(refs) > 3 {
 		return nil, fmt.Errorf("图像编辑需要 1–3 张参考图")
@@ -111,15 +160,28 @@ func (a *Core) EditImageMask(ctx context.Context, prompt string, refs []image.Im
 			refs[i] = FitToSize(refs[i], size)
 		}
 	}
-	return a.imageRequest(ctx, "/images/edits", size, func(model string) (string, []byte, error) {
-		return imageEditBody(model, prompt, size, refs, mask)
-	})
+	switch p.Protocol {
+	case "codex":
+		return a.localCodexImage(ctx, prompt, size, refs, mask)
+	case "gemini":
+		return a.geminiImage(ctx, p, prompt, size, refs, mask, false)
+	default:
+		return a.imageRequest(ctx, p, "/images/edits", size, false, func(model string) (string, []byte, error) {
+			return imageEditBody(model, prompt, size, refs, mask, useOpenAIImageQuality(p, model))
+		})
+	}
 }
 
-func imageEditBody(model, prompt, size string, refs []image.Image, mask image.Image) (string, []byte, error) {
+func imageEditBody(model, prompt, size string, refs []image.Image, mask image.Image, useQuality bool) (string, []byte, error) {
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
-	for _, v := range []struct{ k, v string }{{"model", model}, {"prompt", prompt}, {"size", size}, {"quality", "high"}} {
+	fields := []struct{ k, v string }{{"model", model}, {"prompt", prompt}, {"size", size}}
+	if useQuality {
+		fields = append(fields, struct{ k, v string }{"quality", "high"})
+	} else {
+		fields = append(fields, struct{ k, v string }{"response_format", "b64_json"})
+	}
+	for _, v := range fields {
 		if err := mw.WriteField(v.k, v.v); err != nil {
 			return "", nil, fmt.Errorf("准备图像编辑请求失败")
 		}
@@ -167,18 +229,92 @@ func (a *Core) GenerateImage(ctx context.Context, prompt, size string, styleRefs
 	if !validImageSize(size) {
 		return nil, fmt.Errorf("图片尺寸不正确")
 	}
-	if a.Cfg.AIKey == "" {
-		return nil, fmt.Errorf("未配置 AI_API_KEY，无法生成照片")
+	p, err := a.ResolveImageProvider(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return a.imageRequest(ctx, "/images/generations", size, func(model string) (string, []byte, error) {
-		return "application/json", []byte(JS(Object{"model": model, "prompt": prompt, "size": size, "quality": "high", "n": 1})), nil
+	if p.Protocol != "codex" && p.APIKey == "" {
+		if p.Ref == "api" {
+			return nil, fmt.Errorf("未配置 AI_API_KEY，无法生成照片")
+		}
+		return nil, fmt.Errorf("当前 AI 渠道缺少 API Key")
+	}
+	switch p.Protocol {
+	case "codex":
+		return a.localCodexImage(ctx, prompt, size, nil, nil)
+	case "gemini":
+		return a.geminiImage(ctx, p, prompt, size, nil, nil, false)
+	default:
+		return a.imageRequest(ctx, p, "/images/generations", size, false, func(model string) (string, []byte, error) {
+			req := Object{"model": model, "prompt": prompt, "size": size, "n": 1}
+			if useOpenAIImageQuality(p, model) {
+				req["quality"] = "high"
+			} else {
+				req["response_format"] = "b64_json"
+			}
+			return "application/json", []byte(JS(req)), nil
+		})
+	}
+}
+
+func (a *Core) openAIImageNative(ctx context.Context, p ResolvedProvider, prompt, size string, refs []image.Image) ([]byte, error) {
+	if p.APIKey == "" {
+		return nil, fmt.Errorf("当前 AI 渠道缺少 API Key")
+	}
+	return a.imageRequest(ctx, p, "/images/edits", size, true, func(model string) (string, []byte, error) {
+		return imageEditBody(model, prompt, size, refs, nil, useOpenAIImageQuality(p, model))
 	})
 }
 
-func (a *Core) imageRequest(ctx context.Context, endpoint, size string, build func(string) (string, []byte, error)) ([]byte, error) {
+func openAIImageGenerateOnce(ctx context.Context, client *http.Client, p ResolvedProvider, model, prompt, size string) ([]byte, error) {
+	reqObj := Object{"model": model, "prompt": prompt, "size": size, "n": 1}
+	if useOpenAIImageQuality(p, model) {
+		reqObj["quality"] = "high"
+	} else {
+		reqObj["response_format"] = "b64_json"
+	}
+	endpoint := NormalizeOpenAIBaseURL(p.BaseURL) + "/images/generations"
+	req, err := http.NewRequestWithContext(ctx, "POST", endpoint, bytes.NewReader([]byte(JS(reqObj))))
+	if err != nil {
+		return nil, fmt.Errorf("图像接口地址不正确")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+p.APIKey)
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("图像请求失败或超时")
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return nil, fmt.Errorf("图像服务返回 HTTP %d", res.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(res.Body, (128<<20)+1))
+	if err != nil || len(b) > 128<<20 {
+		return nil, fmt.Errorf("图像回复读取失败或过大")
+	}
+	var response struct {
+		Data []struct {
+			Base64 string `json:"b64_json"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(b, &response) != nil || len(response.Data) != 1 || response.Data[0].Base64 == "" {
+		return nil, fmt.Errorf("图像服务没有返回 data[0].b64_json")
+	}
+	decoded, err := decodeBase64ImageField(response.Data[0].Base64)
+	if err != nil {
+		return nil, fmt.Errorf("图像回复的 base64 不正确")
+	}
+	return ensurePNGBytes(decoded)
+}
+
+func (a *Core) imageRequest(ctx context.Context, p ResolvedProvider, endpoint, size string, native bool, build func(string) (string, []byte, error)) ([]byte, error) {
 	primary, alternate := a.ImageModels(ctx)
+	if strings.TrimSpace(primary) == "" {
+		return nil, fmt.Errorf("未配置生图模型，请在渠道设置中填写生图模型")
+	}
 	client := *a.Client
 	client.Timeout = a.Cfg.ImageTimeout
+	urlStr := NormalizeOpenAIBaseURL(p.BaseURL) + endpoint
 	var last error
 	for attempt := 0; attempt < 2; attempt++ {
 		if ctx.Err() != nil {
@@ -199,12 +335,12 @@ func (a *Core) imageRequest(ctx context.Context, endpoint, size string, build fu
 		requestCtx, cancel := context.WithTimeout(ctx, a.Cfg.ImageTimeout)
 		returned := ""
 		data, err := func() ([]byte, error) {
-			req, err := http.NewRequestWithContext(requestCtx, "POST", strings.TrimRight(a.Cfg.AIBaseURL, "/")+endpoint, bytes.NewReader(body))
+			req, err := http.NewRequestWithContext(requestCtx, "POST", urlStr, bytes.NewReader(body))
 			if err != nil {
 				return nil, fmt.Errorf("图像接口地址不正确")
 			}
 			req.Header.Set("Content-Type", contentType)
-			req.Header.Set("Authorization", "Bearer "+a.Cfg.AIKey)
+			req.Header.Set("Authorization", "Bearer "+p.APIKey)
 			res, err := client.Do(req)
 			if err != nil {
 				return nil, fmt.Errorf("图像请求失败或超时")
@@ -225,41 +361,20 @@ func (a *Core) imageRequest(ctx context.Context, endpoint, size string, build fu
 			if json.Unmarshal(b, &response) != nil || len(response.Data) != 1 || response.Data[0].Base64 == "" {
 				return nil, fmt.Errorf("图像服务没有返回 data[0].b64_json")
 			}
-			decoded, err := base64.StdEncoding.DecodeString(response.Data[0].Base64)
+			decoded, err := decodeBase64ImageField(response.Data[0].Base64)
 			if err != nil {
 				return nil, fmt.Errorf("图像回复的 base64 不正确")
 			}
-			if cfg, format, err := image.DecodeConfig(bytes.NewReader(decoded)); err != nil || format != "png" || int64(cfg.Width)*int64(cfg.Height) > 40_000_000 {
-				return nil, fmt.Errorf("图像回复不是有效的 PNG 或像素超限")
-			}
-			im, err := png.Decode(bytes.NewReader(decoded))
-			if err != nil {
-				return nil, fmt.Errorf("图像服务返回的 PNG 已损坏")
-			}
-			cfg, _, _ := image.DecodeConfig(bytes.NewReader(decoded))
-			returned = fmt.Sprintf("%dx%d", cfg.Width, cfg.Height)
-			if returned != size {
-				var width, height int
-				_, _ = fmt.Sscanf(size, "%dx%d", &width, &height)
-				if compatibleImageSize(width, height, cfg.Width, cfg.Height) {
-					normalized := resizeImageOutput(im, width, height)
-					var encoded bytes.Buffer
-					if err := png.Encode(&encoded, normalized); err != nil {
-						return nil, fmt.Errorf("图像回复编码失败")
-					}
-					return encoded.Bytes(), nil
+			var normalizeErr error
+			if native {
+				decoded, normalizeErr = ensurePNGBytes(decoded)
+				if normalizeErr == nil {
+					decoded, returned, normalizeErr = validateNativeImageResponse(decoded, size)
 				}
-				if canPadSquareProp(ctx, width, height, cfg.Width, cfg.Height) {
-					normalized := padToSquareWithEdgeColor(im, width)
-					var encoded bytes.Buffer
-					if err := png.Encode(&encoded, normalized); err != nil {
-						return nil, fmt.Errorf("图像回复编码失败")
-					}
-					return encoded.Bytes(), nil
-				}
-				return nil, fmt.Errorf("图像服务返回的尺寸不对：请求 %s，返回 %d×%d", strings.ReplaceAll(size, "x", "×"), cfg.Width, cfg.Height)
+			} else {
+				decoded, returned, normalizeErr = normalizeImageResponse(ctx, decoded, size)
 			}
-			return decoded, nil
+			return decoded, normalizeErr
 		}()
 		cancel()
 		if err == nil {
@@ -340,4 +455,43 @@ func edgeBackgroundColor(source image.Image) color.NRGBA {
 	}
 	n := uint64(len(points))
 	return color.NRGBA{R: uint8(sumR / n), G: uint8(sumG / n), B: uint8(sumB / n), A: 255}
+}
+
+func normalizeImageResponse(ctx context.Context, decoded []byte, size string) ([]byte, string, error) {
+	returned := ""
+	pngBytes, err := ensurePNGBytes(decoded)
+	if err != nil {
+		return nil, returned, err
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(pngBytes))
+	if err != nil {
+		return nil, returned, fmt.Errorf("图像服务返回的 PNG 已损坏")
+	}
+	im, err := png.Decode(bytes.NewReader(pngBytes))
+	if err != nil {
+		return nil, returned, fmt.Errorf("图像服务返回的 PNG 已损坏")
+	}
+	returned = fmt.Sprintf("%dx%d", cfg.Width, cfg.Height)
+	if returned != size {
+		var width, height int
+		_, _ = fmt.Sscanf(size, "%dx%d", &width, &height)
+		if compatibleImageSize(width, height, cfg.Width, cfg.Height) {
+			normalized := resizeImageOutput(im, width, height)
+			var encoded bytes.Buffer
+			if err := png.Encode(&encoded, normalized); err != nil {
+				return nil, returned, fmt.Errorf("图像回复编码失败")
+			}
+			return encoded.Bytes(), returned, nil
+		}
+		if canPadSquareProp(ctx, width, height, cfg.Width, cfg.Height) {
+			normalized := padToSquareWithEdgeColor(im, width)
+			var encoded bytes.Buffer
+			if err := png.Encode(&encoded, normalized); err != nil {
+				return nil, returned, fmt.Errorf("图像回复编码失败")
+			}
+			return encoded.Bytes(), returned, nil
+		}
+		return nil, returned, fmt.Errorf("图像服务返回的尺寸不对：请求 %s，返回 %d×%d", strings.ReplaceAll(size, "x", "×"), cfg.Width, cfg.Height)
+	}
+	return pngBytes, returned, nil
 }

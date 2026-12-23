@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -18,15 +19,17 @@ import (
 )
 
 type WornRequest struct {
-	UserID       int64
-	ModelID      int64
-	ProductID    int64
-	SourceAssets []int64
-	BodyPart     string
-	Framing      string
-	Size         string
-	Prompt       string
-	StyleRefs    []image.Image
+	UserID            int64
+	ModelID           int64
+	ReferenceID       int64
+	ProductID         int64
+	SourceAssets      []int64
+	BodyPart          string
+	Framing           string
+	FrozenComposition bool
+	Size              string
+	Prompt            string
+	StyleRefs         []image.Image
 }
 
 type WornError struct {
@@ -34,8 +37,64 @@ type WornError struct {
 	Message string
 }
 
+func WornReferenceID(ctx context.Context, c *core.Core, modelID, shopID int64, bodyPart, framing string) (int64, error) {
+	id, _, err := WornReferenceProfile(ctx, c, modelID, shopID, bodyPart, framing)
+	return id, err
+}
+
+// WornReferenceProfile selects the identity reference and description in the same read.
+func WornReferenceProfile(ctx context.Context, c *core.Core, modelID, shopID int64, bodyPart, framing string) (int64, string, error) {
+	preferred, secondary := bodyPart, bodyPart
+	if bodyPart == "head" {
+		secondary = "upper_body"
+	}
+	if framing == "half_body" && bodyPart != "head" {
+		preferred, secondary = "upper_body", "full_body"
+	}
+	var refID int64
+	var description string
+	err := c.DB.QueryRowContext(ctx, `SELECT r.id,m.description FROM model_references r JOIN shop_models m ON m.id=r.model_id
+		WHERE m.id=? AND (m.shop_id IS NULL OR m.shop_id=?) AND m.archived=0 AND r.deleted_at=''
+		ORDER BY (r.body_part=?) DESC,(r.body_part=?) DESC,(r.id=m.cover_reference_id) DESC,r.id LIMIT 1`,
+		modelID, shopID, preferred, secondary).Scan(&refID, &description)
+	return refID, description, err
+}
+
 func (e *WornError) Error() string               { return e.Message }
 func wornError(status int, message string) error { return &WornError{status, message} }
+
+// WornIdentityReference loads the exact selected identity for a listing's model edit.
+func WornIdentityReference(c *core.Core, u core.User, shopID, modelID, refID int64) (image.Image, string, error) {
+	if u.Disabled || u.Role.Scope == "shares" || !u.Has(core.ModelView) || !u.Has(core.AssetProcess) {
+		return nil, "", wornError(403, "没有模特或图片处理权限")
+	}
+	a := New(c)
+	m, err := a.getModel(u, modelID, true)
+	if err != nil || (m.ShopID != 0 && m.ShopID != shopID) {
+		return nil, "", wornError(404, "模特不存在或不属于当前店铺")
+	}
+	ref, err := a.reference(modelID, refID)
+	if err != nil {
+		return nil, "", wornError(404, "模特参考图不存在")
+	}
+	root, err := a.modelRoot(modelID)
+	if err != nil {
+		return nil, "", wornError(409, "模特参考图不可读取")
+	}
+	defer root.Close()
+	data, err := workbenchRead(root, ref.File)
+	if err != nil {
+		return nil, "", wornError(409, "模特参考图不可读取")
+	}
+	if _, _, err = imageConfig(data); err != nil {
+		return nil, "", wornError(409, "模特参考图不可读取")
+	}
+	im, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, "", wornError(409, "模特参考图不可读取")
+	}
+	return im, fmt.Sprintf("%x", sha256.Sum256(data)), nil
+}
 
 func GenerateWorn(ctx context.Context, c *core.Core, req WornRequest) ([]byte, core.Object, error) {
 	a := New(c)
@@ -90,15 +149,12 @@ func GenerateWorn(ctx context.Context, c *core.Core, req WornRequest) ([]byte, c
 	}
 	var rid int64
 	// 半身取人物身份照，局部取对应部位；不能让耳部裁切决定所有景别。
-	preferred := req.BodyPart
-	secondary := req.BodyPart
-	if req.BodyPart == "head" {
-		secondary = "upper_body"
+	if req.ReferenceID > 0 {
+		err = c.DB.QueryRowContext(ctx, `SELECT id FROM model_references WHERE id=? AND model_id=? AND deleted_at=''`,
+			req.ReferenceID, m.ID).Scan(&rid)
+	} else {
+		rid, err = WornReferenceID(ctx, c, m.ID, m.ShopID, req.BodyPart, req.Framing)
 	}
-	if req.Framing == "half_body" && req.BodyPart != "head" {
-		preferred, secondary = "upper_body", "full_body"
-	}
-	err = c.DB.QueryRowContext(ctx, `SELECT id FROM model_references WHERE model_id=? AND deleted_at='' ORDER BY (body_part=?) DESC,(body_part=?) DESC,(id=?) DESC,id LIMIT 1`, m.ID, preferred, secondary, m.CoverReferenceID).Scan(&rid)
 	if err != nil {
 		return nil, nil, wornError(400, "模特还没有固定参考图")
 	}
@@ -122,12 +178,7 @@ func GenerateWorn(ctx context.Context, c *core.Core, req WornRequest) ([]byte, c
 	actor := core.Actor(ctx)
 	actor.UserID = req.UserID
 	ctx = core.WithAIActor(ctx, actor)
-	framing := WornFramingPrompt(req.BodyPart, req.Framing)
-	prompt := req.Prompt
-	if !strings.Contains(prompt, framing) {
-		prompt += "\n" + framing
-	}
-	data, err := c.EditImageSize(ctx, prompt, refs, req.Size)
+	data, err := c.EditImageSize(ctx, req.GenerationPrompt(), refs, req.Size)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -144,12 +195,28 @@ func GenerateWorn(ctx context.Context, c *core.Core, req WornRequest) ([]byte, c
 		return nil, nil, wornError(404, "模特参考图不存在")
 	}
 	op := core.Object{"source_asset_ids": req.SourceAssets, "model_id": m.ID, "model_ref_ids": []int64{rid}, "model": c.Model(core.Actor(ctx).Feature, c.Cfg.ImageModel), "size": req.Size, "body_part": req.BodyPart, "framing": req.Framing}
+	if req.FrozenComposition {
+		op["framing_source"] = "brand_plan"
+	}
 	return data, op, nil
+}
+
+const wornIdentity = "The model reference establishes identity and skin tone, not a mandatory crop or pose. Keep ordinary adult anatomy, a relaxed chin and natural neck and shoulders; never copy exaggerated neck length or slimming from a reference. Preserve the product's actual metal color and material. "
+
+func (req WornRequest) GenerationPrompt() string {
+	guidance := WornFramingPrompt(req.BodyPart, req.Framing)
+	if req.FrozenComposition {
+		guidance = wornIdentity + "Use the confirmed composition for the shot and crop. Preserve the item's actual wearing position, visible construction, attachment, proportions and natural contact at the " + req.BodyPart + ". Keep visible anatomy and joints natural and connected. Preserve actual drape and support without inventing hidden hardware, changing the product's size or adding accessories."
+	}
+	if strings.Contains(req.Prompt, guidance) {
+		return req.Prompt
+	}
+	return req.Prompt + "\n" + guidance
 }
 
 // WornFramingPrompt 同时用于试戴、整套出图和复核，景别优先于参考图的裁切。
 func WornFramingPrompt(bodyPart, framing string) string {
-	common := "The model reference establishes identity and skin tone, not a mandatory crop or pose. Keep ordinary adult anatomy, a relaxed chin and natural neck and shoulders; never copy exaggerated neck length or slimming from a reference. Preserve the product's actual metal color and material. "
+	common := wornIdentity
 	if framing == "full_body" {
 		return common + "Shot framing: a full-length person with the complete head, face, hands and feet inside the frame. Show the product at its actual wearing position; do not enlarge it to compensate for a wider shot."
 	}

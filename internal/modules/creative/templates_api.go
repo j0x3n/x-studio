@@ -217,7 +217,7 @@ func (a *Module) shopGet(w http.ResponseWriter, r *http.Request) {
 	}
 	obj, err := a.one(r.Context(), "SELECT * FROM creative_shop_settings WHERE shop_id=?", core.ID(r, "id"))
 	if err != nil {
-		obj = core.Object{"shop_id": core.ID(r, "id"), "models": core.Object{}, "template_set": core.Object{}, "main_ratios": []string{}, "detail_width": 0, "about_text": ""}
+		obj = core.Object{"shop_id": core.ID(r, "id"), "models": core.Object{}, "template_set": core.Object{}, "main_ratios": []string{}, "detail_width": 0, "about_text": "", "brand_style": nil}
 	}
 	core.WriteJSON(w, 200, obj)
 }
@@ -237,7 +237,7 @@ func (a *Module) shopPut(w http.ResponseWriter, r *http.Request) {
 	}
 	merged, _ := typed[core.Object](current)
 	for key, value := range patch {
-		if !slices.Contains([]string{"models", "template_set", "main_ratios", "detail_width", "about_text"}, key) || value == nil {
+		if !slices.Contains([]string{"models", "template_set", "main_ratios", "detail_width", "about_text", "brand_style"}, key) || (value == nil && key != "brand_style") {
 			core.Fail(w, 400, "店铺出图设置字段不正确："+key)
 			return
 		}
@@ -282,7 +282,7 @@ func (a *Module) shopPut(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	_, err = a.DB.ExecContext(r.Context(), `INSERT INTO creative_shop_settings(shop_id,models,template_set,main_ratios,detail_width,about_text,updated_by,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(shop_id) DO UPDATE SET models=excluded.models,template_set=excluded.template_set,main_ratios=excluded.main_ratios,detail_width=excluded.detail_width,about_text=excluded.about_text,updated_by=excluded.updated_by,updated_at=excluded.updated_at`, id, core.JS(in.Models), core.JS(in.TemplateSet), core.JS(in.MainRatios), in.DetailWidth, in.AboutText, core.CurrentUser(r).ID, core.Now())
+	_, err = a.DB.ExecContext(r.Context(), `INSERT INTO creative_shop_settings(shop_id,models,template_set,main_ratios,detail_width,about_text,brand_style,updated_by,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(shop_id) DO UPDATE SET models=excluded.models,template_set=excluded.template_set,main_ratios=excluded.main_ratios,detail_width=excluded.detail_width,about_text=excluded.about_text,brand_style=excluded.brand_style,updated_by=excluded.updated_by,updated_at=excluded.updated_at`, id, core.JS(in.Models), core.JS(in.TemplateSet), core.JS(in.MainRatios), in.DetailWidth, in.AboutText, core.JS(in.BrandStyle), core.CurrentUser(r).ID, core.Now())
 	if err != nil {
 		fail(w, err)
 		return

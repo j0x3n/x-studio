@@ -1,0 +1,27 @@
+{
+  "key": "workbench_ivory_detail_d3",
+  "name": "珠面与耳针",
+  "kind": "detail",
+  "slot": "d3",
+  "categories": [
+    "pearl"
+  ],
+  "purpose": "连续细纹石面上的珠面与直针双视角示意",
+  "prompt": "Use a continuous pale warm-grey fine-grained stone surface, filling each macro view with no visible slab edge, curved rim or loose stone object. Design two large photographic studies rather than a centered full pair or a four-tile collage. The first is a close view of the real pearl surface and natural lustre; the second is a side close-up of the original post and its actual finish and color. Match the original post and its attachment geometry. Where the original post is straight, keep the shaft and its entry into the rear of the pearl in one continuous straight axis. Do not add a bend, bulky seat, invented backs, mounting hardware or stamps. No stone dish, small tray or other object below the jewelry. Keep the exact short captions and visible illustration label.",
+  "style_refs": [],
+  "texts": [],
+  "photo_codes": [],
+  "product_mode": "redraw",
+  "gen_size": "1024x1536",
+  "export": [
+    {
+      "name": "750",
+      "w": 750,
+      "h": 0
+    }
+  ],
+  "count": 1,
+  "wear": null,
+  "version": 3,
+  "enabled": true
+}

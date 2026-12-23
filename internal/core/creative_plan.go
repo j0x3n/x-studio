@@ -7,9 +7,26 @@ import (
 	"slices"
 )
 
+type MainVisualPlan struct {
+	Style         string   `json:"style"`
+	CoverSurface  string   `json:"cover_surface,omitempty"`
+	HeroItemID    int64    `json:"hero_item_id,omitempty"`
+	HeroListingID int64    `json:"hero_listing_id,omitempty"`
+	ColorOrder    []string `json:"color_order,omitempty"`
+}
+
+const CreamCeramicCover = "cream_ceramic"
+
 func (a *Core) ValidatePlanFields(ctx context.Context, u User, fields map[string]json.RawMessage) error {
 	for key, raw := range fields {
 		switch key {
+		case "main_visual":
+			var visual *MainVisualPlan
+			if json.Unmarshal(raw, &visual) != nil || (visual != nil && (visual.Style != "ivory_editorial" || visual.HeroItemID < 0 ||
+				visual.HeroListingID < 0 || (visual.HeroItemID > 0) != (visual.HeroListingID > 0) || len(visual.ColorOrder) > 6 ||
+				(visual.CoverSurface != "" && visual.CoverSurface != CreamCeramicCover))) {
+				return fmt.Errorf("主图组风格或首图编号不正确")
+			}
 		case "copy_blocks":
 			if err := a.ValidateCopyBlockRefs(ctx, u, raw); err != nil {
 				return err
@@ -53,6 +70,18 @@ func (a *Core) ValidatePlanFields(ctx context.Context, u User, fields map[string
 			if json.Unmarshal(raw, &id) != nil || id < 1 {
 				return fmt.Errorf("scene_id 必须是正整数或 null")
 			}
+		case "packaging_prop_id":
+			var id *int64
+			if json.Unmarshal(raw, &id) != nil || (id != nil && *id < 0) {
+				return fmt.Errorf("包装道具编号不正确")
+			}
+			if id == nil || *id == 0 {
+				continue
+			}
+			prop, err := a.PackagingProp(ctx, *id, false)
+			if err != nil || !a.CanUsePackagingProp(u, prop) {
+				return fmt.Errorf("包装道具不可用，请选择可见且已锁定主参考图的盒子托盘")
+			}
 		case "detail_layout":
 			var key string
 			if string(raw) == "null" || json.Unmarshal(raw, &key) != nil {
@@ -76,6 +105,39 @@ func (a *Core) ValidatePlanFields(ctx context.Context, u User, fields map[string
 		}
 	}
 	return nil
+}
+
+type PackagingProp struct {
+	ID           int64              `json:"prop_id"`
+	ShopID       *int64             `json:"shop_id,omitempty"`
+	Name         string             `json:"name"`
+	Description  string             `json:"description"`
+	RefID        int64              `json:"ref_id"`
+	Source       string             `json:"source"`
+	File         string             `json:"file"`
+	SizeCM       map[string]float64 `json:"size_cm,omitempty"`
+	Model        Object             `json:"model,omitempty"`
+	AppearanceID *int64             `json:"appearance_id,omitempty"`
+}
+
+func (a *Core) PackagingProp(ctx context.Context, id int64, allowArchived bool) (prop PackagingProp, err error) {
+	var size, model string
+	err = a.DB.QueryRowContext(ctx, `SELECT p.id,p.shop_id,p.name,p.description,r.id,r.source,r.file,p.size_cm,p.model_json,p.appearance_id
+FROM props p JOIN prop_refs r ON r.prop_id=p.id AND r.view='main' AND r.status='locked'
+WHERE p.id=? AND p.kind='container' AND (p.archived=0 OR ?)
+AND (p.shop_id IS NULL OR EXISTS(SELECT 1 FROM shops s WHERE s.id=p.shop_id AND s.archived=0))
+ORDER BY r.id DESC LIMIT 1`, id, allowArchived).Scan(&prop.ID, &prop.ShopID, &prop.Name, &prop.Description, &prop.RefID, &prop.Source, &prop.File, &size, &model, &prop.AppearanceID)
+	if err == nil {
+		err = json.Unmarshal([]byte(size), &prop.SizeCM)
+		if model != "" && model != "null" {
+			err = json.Unmarshal([]byte(model), &prop.Model)
+		}
+	}
+	return prop, err
+}
+
+func (a *Core) CanUsePackagingProp(u User, prop PackagingProp) bool {
+	return !u.Disabled && u.Role.Scope != "shares" && u.Has(ProductView) && (prop.ShopID == nil || a.CanShop(u, *prop.ShopID))
 }
 
 func (a *Core) VisibleModel(ctx context.Context, u User, id int64, active bool) bool {

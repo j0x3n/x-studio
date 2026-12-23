@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Archive, ArchiveRestore, Plus, Search } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { useCategories } from '../lib/categories'
@@ -9,11 +10,18 @@ import { Drawer, Empty, Field, Loading, Pill } from './ui'
 
 export function CopyBlocks() {
   const { me, can, isAdmin } = useAuth()
+  const [sp] = useSearchParams()
   const [items, setItems] = useState<CopyBlock[] | null>(null)
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
-  const [kind, setKind] = useState('')
-  const [shop, setShop] = useState('')
+  const [kind, setKind] = useState(() => {
+    const key = sp.get('kind') || ''
+    return Object.hasOwn(BLOCK_KINDS, key) ? key : ''
+  })
+  const [shop, setShop] = useState(() => {
+    const id = sp.get('shop_id')
+    return id && me?.shops.some(s => s.id === Number(id)) ? id : ''
+  })
   const [q, setQ] = useState('')
   const [archived, setArchived] = useState(false)
   const [editing, setEditing] = useState<CopyBlock | 'new' | null>(null)
@@ -38,19 +46,19 @@ export function CopyBlocks() {
       <div className="segmented"><button className={!archived ? 'active' : ''} onClick={() => { setArchived(false); setPage(1) }}>使用中</button><button className={archived ? 'active' : ''} onClick={() => { setArchived(true); setPage(1) }}>已归档</button></div>
     </div>
       {error && <div className="cr-warn">{error}<button className="btn btn-ghost btn-sm" onClick={load}>重试</button></div>}
-      {!items ? <Loading /> : !items.length ? <Empty title={archived ? '没有归档的文案段' : '还没有符合条件的文案段'} desc="保养、售后、关于我们、鉴别说明可保存一次，供多个商品引用。" /> : <div className="panel copy-block-table"><table className="table"><thead><tr><th>文案段</th><th>用途</th><th>范围</th><th>版本</th><th>更新</th></tr></thead><tbody>{items.map(b => <tr key={b.id} className="clickable" onClick={() => setEditing(b)}><td><div className="cell-title">{b.name}</div><div className="t3 fs-12 copy-block-excerpt">{b.body}</div></td><td>{BLOCK_KINDS[b.kind]}</td><td>{shopName(b.shop_id)}</td><td className="mono">v{b.version}</td><td className="t3 fs-12">{fmtAgo(b.updated_at)}</td></tr>)}</tbody></table></div>}
+      {!items ? <Loading /> : !items.length ? <Empty title={archived ? '没有归档的文案段' : '还没有符合条件的文案段'} desc="保养、售后、品牌介绍和鉴别说明可供多个商品引用。" /> : <div className="panel copy-block-table"><table className="table"><thead><tr><th>文案段</th><th>用途</th><th>范围</th><th>版本</th><th>更新</th></tr></thead><tbody>{items.map(b => <tr key={b.id} className="clickable" onClick={() => setEditing(b)}><td><div className="cell-title">{b.name}</div><div className="t3 fs-12 copy-block-excerpt">{b.body}</div></td><td>{BLOCK_KINDS[b.kind]}</td><td>{shopName(b.shop_id)}</td><td className="mono">v{b.version}</td><td className="t3 fs-12">{fmtAgo(b.updated_at)}</td></tr>)}</tbody></table></div>}
       {total > 200 && <div className="toolbar"><button className="btn btn-secondary btn-sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>上一页</button><span className="mono fs-12">{page} / {Math.ceil(total / 200)}</span><button className="btn btn-secondary btn-sm" disabled={page * 200 >= total} onClick={() => setPage(page + 1)}>下一页</button></div>}
     </main></div>
-    {editing && <BlockDrawer key={editing === 'new' ? 'new' : `${editing.id}-${editing.version}`} block={editing === 'new' ? undefined : editing} canEdit={edit && (editing === 'new' || editing.shop_id !== null || global)} onClose={() => setEditing(null)} onSaved={block => { setEditing(block); load() }} />}
+    {editing && <BlockDrawer key={editing === 'new' ? 'new' : `${editing.id}-${editing.version}`} block={editing === 'new' ? undefined : editing} initialKind={kind ? kind as BlockKind : 'care'} initialShop={Number(shop) || null} canEdit={edit && (editing === 'new' || editing.shop_id !== null || global)} onClose={() => setEditing(null)} onSaved={block => { setEditing(block); load() }} />}
   </div>
 }
 
-function BlockDrawer({ block, canEdit, onClose, onSaved }: { block?: CopyBlock; canEdit: boolean; onClose: () => void; onSaved: (block: CopyBlock) => void }) {
+function BlockDrawer({ block, initialKind, initialShop, canEdit, onClose, onSaved }: { block?: CopyBlock; initialKind: BlockKind; initialShop: number | null; canEdit: boolean; onClose: () => void; onSaved: (block: CopyBlock) => void }) {
   const { me, isAdmin } = useAuth()
   const { items: cats } = useCategories()
   const toast = useToast()
   const global = isAdmin || me?.role.scope === 'all'
-  const init: CopyBlockInput = { name: block?.name || '', kind: block?.kind || 'care', title: block?.title || '', body: block?.body || '', categories: block?.categories || [], shop_id: block ? block.shop_id : global ? null : me?.shops[0]?.id || null }
+  const init: CopyBlockInput = { name: block?.name || '', kind: block?.kind || initialKind, title: block?.title || '', body: block?.body || '', categories: block?.categories || [], shop_id: block ? block.shop_id : initialShop ?? (global ? null : me?.shops[0]?.id || null) }
   const [v, setV] = useState(init)
   const [busy, setBusy] = useState(false)
   const dirty = JSON.stringify(v) !== JSON.stringify(init)

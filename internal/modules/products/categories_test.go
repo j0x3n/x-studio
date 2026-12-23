@@ -153,7 +153,7 @@ func TestCategorySeedsFillOnlyEmptyAndSkipInvalid(t *testing.T) {
 		t.Fatal(e)
 	}
 	items, e := c.Categories(true)
-	if e != nil || len(items) != 2 {
+	if e != nil || len(items) != 7 {
 		t.Fatal(items, e)
 	}
 	if e = c.Close(); e != nil {
@@ -229,7 +229,14 @@ func TestCategoryPermissionsValidationCopyAndAudit(t *testing.T) {
 	} {
 		f.req(t, "POST", "/api/categories", body, 400)
 	}
-	for _, body := range []core.Object{{"disabled": true}, {"key": "newkey"}, {"slots": nil}} {
+	if _, err := f.c.DB.Exec("UPDATE categories SET disabled=1 WHERE key<>'pearl'"); err != nil {
+		t.Fatal(err)
+	}
+	f.req(t, "PATCH", "/api/categories/1", core.Object{"disabled": true}, 400)
+	if _, err := f.c.DB.Exec("UPDATE categories SET disabled=0 WHERE key<>'pearl'"); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []core.Object{{"key": "newkey"}, {"slots": nil}} {
 		f.req(t, "PATCH", "/api/categories/1", body, 400)
 	}
 	f.req(t, "PATCH", "/api/categories/1", core.Object{"rules": "管理员规则"}, 200)
@@ -238,13 +245,19 @@ func TestCategoryPermissionsValidationCopyAndAudit(t *testing.T) {
 		t.Fatal(copied)
 	}
 	f.req(t, "PATCH", "/api/categories/1", core.Object{"disabled": true}, 200)
-	if got := f.req(t, "GET", "/api/categories", nil, 200)["items"].([]any); len(got) != 1 {
+	if got := f.req(t, "GET", "/api/categories", nil, 200)["items"].([]any); len(got) != 6 {
 		t.Fatal(got)
 	}
-	if got := f.req(t, "GET", "/api/categories?all=1", nil, 200)["items"].([]any); len(got) != 2 {
+	if got := f.req(t, "GET", "/api/categories?all=1", nil, 200)["items"].([]any); len(got) != 7 {
 		t.Fatal(got)
 	}
-	f.req(t, "PATCH", "/api/categories/2", core.Object{"disabled": true}, 400)
+	if _, err := f.c.DB.Exec("UPDATE categories SET disabled=1 WHERE key<>'crystal'"); err != nil {
+		t.Fatal(err)
+	}
+	f.req(t, "PATCH", fmt.Sprintf("/api/categories/%.0f", copied["id"].(float64)), core.Object{"disabled": true}, 400)
+	if _, err := f.c.DB.Exec("UPDATE categories SET disabled=0 WHERE key NOT IN ('crystal','pearl')"); err != nil {
+		t.Fatal(err)
+	}
 	var n int
 	_ = f.c.DB.QueryRow("SELECT count(*) FROM audit_log WHERE action IN ('category.create','category.update') AND json_array_length(json_extract(detail,'$.fields'))>0").Scan(&n)
 	if n != 3 {
@@ -261,9 +274,14 @@ func TestCategoryPermissionsValidationCopyAndAudit(t *testing.T) {
 func TestCategoryProductsDefaultFilterInfoAndSwitch(t *testing.T) {
 	f := newCategoryFixture(t)
 	attrs := []core.CategoryAttr{{Key: "title", Label: "标题", Type: "text", Required: true}, {Key: "story", Label: "描述", Type: "textarea"}, {Key: "price", Label: "价格", Type: "number"}, {Key: "style", Label: "款式", Type: "select", Options: []string{"手链"}}, {Key: "colors", Label: "颜色", Type: "multi", Options: []string{"白"}}, {Key: "ready", Label: "就绪", Type: "bool"}, {Key: "custom", Label: "自选", Type: "select", Options: []string{"一"}, Free: true}}
-	f.req(t, "POST", "/api/categories", core.Object{"key": "crystal", "name": "水晶", "sort": -1, "attrs": attrs}, 201)
-	p := f.req(t, "POST", "/api/products", core.Object{"name": "水晶", "info": core.Object{"unknown": []any{"保持"}, "title": "", "price": nil, "custom": "其他", "colors": []any{"白"}}, "shop_ids": []int64{1}}, 201)["product"].(map[string]any)
-	if p["category_id"] != float64(2) || p["category"].(map[string]any)["name"] != "水晶" {
+	created := f.req(t, "POST", "/api/categories", core.Object{"key": "crystal", "name": "水晶", "sort": -1, "attrs": attrs}, 201)["category"].(map[string]any)
+	cid := int64(created["id"].(float64))
+	defaultProduct := f.req(t, "POST", "/api/products", core.Object{"name": "默认"}, 201)["product"].(map[string]any)
+	if defaultProduct["category"].(map[string]any)["key"] != "general" {
+		t.Fatal(defaultProduct)
+	}
+	p := f.req(t, "POST", "/api/products", core.Object{"name": "水晶", "category_id": cid, "info": core.Object{"unknown": []any{"保持"}, "title": "", "price": nil, "custom": "其他", "colors": []any{"白"}}, "shop_ids": []int64{1}}, 201)["product"].(map[string]any)
+	if p["category_id"] != float64(cid) || p["category"].(map[string]any)["name"] != "水晶" {
 		t.Fatal(p)
 	}
 	pid := int64(p["id"].(float64))
@@ -272,18 +290,18 @@ func TestCategoryProductsDefaultFilterInfoAndSwitch(t *testing.T) {
 		t.Fatal(p)
 	}
 	for _, info := range []core.Object{{"price": "10"}, {"ready": 1}, {"style": "项链"}, {"colors": []string{"黑"}}, {"title": strings.Repeat("长", 201)}, {"story": strings.Repeat("长", 2001)}} {
-		f.req(t, "POST", "/api/products", core.Object{"name": "错误", "category_id": 2, "info": info}, 400)
+		f.req(t, "POST", "/api/products", core.Object{"name": "错误", "category_id": cid, "info": info}, 400)
 		f.req(t, "PATCH", path, core.Object{"info": info}, 400)
 	}
 	f.req(t, "PATCH", path, core.Object{"info": core.Object{"title": nil, "price": "", "style": "", "ready": false, "story": "描述", "price2": "保留"}}, 200)
 	old := f.req(t, "POST", "/api/products", core.Object{"name": "珍珠", "category_id": 1, "info": core.Object{"style": "耳钉"}}, 201)["product"].(map[string]any)
-	switched := f.req(t, "PATCH", fmt.Sprintf("/api/products/%.0f", old["id"].(float64)), core.Object{"category_id": 2}, 200)["product"].(map[string]any)
+	switched := f.req(t, "PATCH", fmt.Sprintf("/api/products/%.0f", old["id"].(float64)), core.Object{"category_id": cid}, 200)["product"].(map[string]any)
 	if switched["info"].(map[string]any)["style"] != "耳钉" {
 		t.Fatal(switched)
 	}
 	f.req(t, "PATCH", fmt.Sprintf("/api/products/%.0f", old["id"].(float64)), core.Object{"category_id": 1}, 200)
 
-	if rows := f.req(t, "GET", "/api/products?category=2", nil, 200)["items"].([]any); len(rows) != 1 {
+	if rows := f.req(t, "GET", fmt.Sprintf("/api/products?category=%d", cid), nil, 200)["items"].([]any); len(rows) != 1 {
 		t.Fatal(rows)
 	}
 	var aid int64
@@ -298,12 +316,12 @@ func TestCategoryProductsDefaultFilterInfoAndSwitch(t *testing.T) {
 	if code != "X9" {
 		t.Fatal(code)
 	}
-	f.req(t, "PATCH", "/api/categories/2", core.Object{"disabled": true}, 200)
-	out := f.req(t, "POST", "/api/products", core.Object{"name": "停用", "category_id": 2}, 400)
+	f.req(t, "PATCH", fmt.Sprintf("/api/categories/%d", cid), core.Object{"disabled": true}, 200)
+	out := f.req(t, "POST", "/api/products", core.Object{"name": "停用", "category_id": cid}, 400)
 	if out["error"] != "这个品类已停用" {
 		t.Fatal(out)
 	}
-	f.req(t, "PATCH", path, core.Object{"category_id": 2}, 400)
+	f.req(t, "PATCH", path, core.Object{"category_id": cid}, 400)
 	f.req(t, "POST", "/api/products", core.Object{"name": "回退默认"}, 201)
 	f.req(t, "GET", path, nil, 200)
 	f.req(t, "PATCH", path, core.Object{"category_id": 9999}, 400)

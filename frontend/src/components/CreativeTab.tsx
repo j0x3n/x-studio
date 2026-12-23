@@ -1,45 +1,49 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Sparkles, Download, Eye, Play, Plus, Trash2, RefreshCw, Star, History, Smartphone } from 'lucide-react'
+import { Sparkles, Download, Eye, Play, Plus, Trash2, RefreshCw, Star, History, Smartphone, Square } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { useToast, errText } from '../lib/toast'
 import { ApiError } from '../lib/api'
 import type { Asset, Product } from '../lib/types'
 import { CreativeScenePicker } from './CreativeScenePicker'
 import { ListingPreview } from './ListingPreview'
+import { HeroLayoutPanel } from './HeroLayoutPanel'
 import { Pill, Loading, Empty, Drawer, Field } from './ui'
 import { ItemCard, CompareView, ReviewDetail, TextRows, JudgeBar } from './CreativeShared'
 import '../styles/creative.css'
-import { DETAIL_SLOTS, HERO_STYLE, MAIN_SLOTS, SET_STATUS, creativeApi, itemOk, mockOn, preflightMissing, slotName, compareDetailItems, type CreativeItem, type CreativeSet, type PreflightMissing, type SetParams } from '../lib/creative'
+import { DETAIL_SLOTS, HERO_CONCEPTS, HERO_LAYOUT, HERO_STYLE, MAIN_SLOTS, SET_STATUS, creativeApi, itemName, itemOk, mockOn, preflightMissing, compareDetailItems, type CreativeItem, type CreativeSet, type HeroConcept, type HeroLayout, type PreflightMissing, type SetParams } from '../lib/creative'
 
 // 商品详情「AI 出图」：每个店铺版本一套或多套 AI 主图和详情页，逐张复核后导出
-export function CreativeTab({ product, videos = [] }: { product: Product; videos?: Asset[] }) {
+export function CreativeTab({ product, videos = [], listingId, reviewMode = false, onPlan }: { product: Product; videos?: Asset[]; listingId?: number; reviewMode?: boolean; onPlan?: () => void }) {
   const { me } = useAuth()
   const listings = product.listings
-  const [lid, setLid] = useState(listings[0]?.id || 0)
+  const [localLid, setLid] = useState(listings[0]?.id || 0)
+  const lid = listingId ?? localLid
   const shopName = (id: number) => me?.shops.find(s => s.id === id)?.name || `店铺 ${id}`
   if (!listings.length) return <section className="panel"><Empty title="还没有店铺版本" desc="先在「店铺版本」里加一个店，再来出 AI 图。" /></section>
   return (
     <div className="stack">
-      {listings.length > 1 && <div className="segmented">{listings.map(l => <button key={l.id} className={l.id === lid ? 'active' : ''} onClick={() => setLid(l.id)}>{shopName(l.shop_id)}</button>)}</div>}
-      <ListingCreative key={lid} listingId={lid} product={product} videos={videos} />
+      {listingId === undefined && listings.length > 1 && <div className="segmented">{listings.map(l => <button key={l.id} className={l.id === lid ? 'active' : ''} onClick={() => setLid(l.id)}>{shopName(l.shop_id)}</button>)}</div>}
+      <ListingCreative key={lid} listingId={lid} product={product} videos={videos} reviewMode={reviewMode} onPlan={onPlan} />
     </div>
   )
 }
 
-function ListingCreative({ listingId, product, videos }: { listingId: number; product: Product; videos: Asset[] }) {
+function ListingCreative({ listingId, product, videos, reviewMode, onPlan }: { listingId: number; product: Product; videos: Asset[]; reviewMode: boolean; onPlan?: () => void }) {
   const { can, me } = useAuth()
   const [preview, setPreview] = useState(false)
   const toast = useToast()
   const [sets, setSets] = useState<CreativeSet[] | null>(null)
+  const [loadError, setLoadError] = useState('')
   const [setId, setSetId] = useState(0)
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [canceling, setCanceling] = useState(false)
   const [open, setOpen] = useState<number | null>(null)
   const [missing, setMissing] = useState<string[]>([])
   const load = useCallback(() => creativeApi.sets(listingId).then(r => {
-    setSets(r.items || [])
+    setLoadError(''); setSets(r.items || [])
     setSetId(id => (r.items || []).some(s => s.id === id) ? id : r.items?.[0]?.id || 0)
-  }).catch(e => { toast(errText(e), 'error'); setSets([]) }), [listingId, toast])
+  }).catch(e => { setLoadError(errText(e)); setSets(null) }), [listingId])
   useEffect(() => { load() }, [load])
   const set = sets?.find(s => s.id === setId)
   useEffect(() => { setMissing([]) }, [setId])
@@ -52,12 +56,14 @@ function ListingCreative({ listingId, product, videos }: { listingId: number; pr
     return () => clearInterval(t)
   }, [busy, load])
 
+  if (loadError) return <div className="status-note">成品加载失败：{loadError} <button className="btn btn-secondary btn-sm" onClick={load}>重试</button></div>
   if (!sets) return <Loading />
   const run = can('creative.run'), review = can('creative.review')
   if (!set) return (
     <section className="panel">
-      <Empty title="还没有 AI 出图" desc="按现有照片和资料生成主图、SKU 图和详情页；缺少依据的位置可自动略过。每张图都会复核，首图和 AI 示意要人看过才能用。">
-        {run && <button className="btn btn-primary" onClick={() => setCreating(true)}><Sparkles />开始 AI 出图</button>}
+      <Empty title="暂无生成结果" desc="确认内容方案后生成成品。">
+        {reviewMode && onPlan && <button className="btn btn-primary" onClick={onPlan}>返回内容方案</button>}
+        {run && !reviewMode && <button className="btn btn-primary" onClick={() => setCreating(true)}><Sparkles />开始 AI 出图</button>}
       </Empty>
       {creating && <CreateDrawer listingId={listingId} product={product} onClose={() => setCreating(false)} onCreated={s => { setCreating(false); setSetId(s.id); load() }} />}
     </section>
@@ -74,6 +80,16 @@ function ListingCreative({ listingId, product, videos }: { listingId: number; pr
   const failedJobShown = lastJob?.status === 'failed' && set.status !== 'paused_limit' && cur.some(i => !i.output_url && !i.error) ? lastJob : null
   const act = async (f: () => Promise<unknown>, msg: string) => {
     try { await f(); toast(msg, 'ok'); load() } catch (e) { toast(errText(e), 'error') }
+  }
+  const cancel = async () => {
+    if (!activeJobs || canceling || !confirm(`终止第 ${set.version} 套 AI 出图？已生成的图片会保留，未生成的图片不再继续。`)) return
+    setCanceling(true)
+    try {
+      await creativeApi.cancelSet(set.id)
+      toast('已终止出图，已生成的图片保留', 'ok')
+      await load()
+    } catch (e) { toast(errText(e), 'error') }
+    finally { setCanceling(false) }
   }
   const remove = async () => {
     if (activeJobs || deleting || !confirm(`删除第 ${set.version} 套 AI 出图？整套记录（含重画历史）将被删除，生成图片会标为旧版本。此操作不可撤销。`)) return
@@ -97,6 +113,7 @@ function ListingCreative({ listingId, product, videos }: { listingId: number; pr
       toast(errText(e), 'error')
     }
   }
+  const heroConcept = set.params.hero_concept && set.params.hero_concept !== 'scene' ? HERO_CONCEPTS[set.params.hero_concept] : undefined
   const item = set.items.find(i => i.id === open)
   const grid = (slots: string[]) => {
     const list = cur.filter(i => slots.includes(i.slot)).sort((a, b) => a.slot.startsWith('d') && b.slot.startsWith('d') ? compareDetailItems(a, b) : slots.indexOf(a.slot) - slots.indexOf(b.slot) || a.variant.localeCompare(b.variant) || a.seq - b.seq)
@@ -111,14 +128,16 @@ function ListingCreative({ listingId, product, videos }: { listingId: number; pr
             <div className="panel-title inline">AI 出图
               {sets.length > 1 ? <select className="input input-sm" style={{ width: 90 }} value={set.id} disabled={deleting} onChange={e => { setOpen(null); setPreview(false); setSetId(Number(e.target.value)) }}>{sets.map(s => <option key={s.id} value={s.id}>第 {s.version} 套</option>)}</select> : <span className="t3 fs-12">第 {set.version} 套</span>}
               <Pill kind={st.pill}>{st.label}</Pill>
+              {cur.some(i => i.template_snapshot?.main_visual?.demo || i.template_snapshot?.native_detail?.demo) && <Pill kind="pill-warning" dot={false}>含示例</Pill>}
             </div>
-            <div className="panel-sub">可用 {ok} / {cur.length} 张 · 待人工 {pending} 张{failed ? ` · 没出来 ${failed} 张` : ''} · 已生成 {set.images_used} / {set.images_allowance} 次{set.params.hero_color ? ` · 首图主推${set.params.hero_color}` : ''}{set.params.hero_style ? ` · 首屏${HERO_STYLE[set.params.hero_style]}` : ''}</div>
+            <div className="panel-sub">可用 {ok} / {cur.length} 张 · 待审核 {pending} 张{failed ? ` · 生成失败 ${failed} 张` : ''} · 已生成 {set.images_used} / {set.images_allowance} 次{heroConcept?.name ? ` · 首图 ${heroConcept.name}` : ''}{set.params.hero_color && !heroConcept?.multiColor ? ` · 首图主推${set.params.hero_color}` : ''}{set.params.hero_style ? ` · 首屏${HERO_STYLE[set.params.hero_style]}` : ''}</div>
           </div>
-          {run && <button className="btn btn-ghost btn-sm" disabled={deleting} onClick={() => setCreating(true)}><Plus />再出一套</button>}
+          {run && !reviewMode && <button className="btn btn-ghost btn-sm" disabled={deleting} onClick={() => setCreating(true)}><Plus />再出一套</button>}
           <button className="btn btn-secondary btn-sm" disabled={deleting} onClick={() => setPreview(true)} title="按店铺平台排出手机商品页，看整体效果"><Smartphone />预览商品页</button>
-          {review && !set.glanced_at && <button className="btn btn-secondary btn-sm" disabled={deleting} onClick={() => act(() => creativeApi.glance(set.id), '已记录整套过目')}><Eye />整套过目</button>}
+          {review && !set.glanced_at && <button className="btn btn-secondary btn-sm" disabled={deleting} onClick={() => act(() => creativeApi.glance(set.id), '已确认整套审核')}><Eye />确认整套审核</button>}
           {run && set.status === 'paused_limit' && <button className="btn btn-secondary btn-sm" disabled={deleting} onClick={() => { if (confirm(`这一套已经生成 ${set.images_used} 次，继续会再给一轮额度。确定继续？`)) act(() => creativeApi.cont(set.id), '已继续生成') }}><Play />确认继续</button>}
-          {run && <button className="btn btn-ghost btn-sm danger-text" disabled={activeJobs || deleting} onClick={remove} title={activeJobs ? '套图正在处理中，任务结束后可删除' : `删除第 ${set.version} 套 AI 出图`}><Trash2 />{deleting ? '删除中…' : '删除这套'}</button>}
+          {run && activeJobs && <button className="btn btn-secondary btn-sm danger-text" disabled={canceling || deleting} onClick={cancel}><Square />{canceling ? '终止中…' : '终止出图'}</button>}
+          {run && <button className="btn btn-ghost btn-sm danger-text" disabled={activeJobs || deleting || canceling} onClick={remove} title={activeJobs ? '套图正在处理中，可终止后删除' : `删除第 ${set.version} 套 AI 出图`}><Trash2 />{deleting ? '删除中…' : '删除这套'}</button>}
           {run && can('export.run') && <button className="btn btn-primary btn-sm" disabled={!!busy || deleting} onClick={doExport}><Download />{set.exported_at ? '重新导出' : '导出'}</button>}
           {set.export_file && <a className="btn btn-secondary btn-sm" href={`/api/creative/sets/${set.id}/export`}><Download />下载 zip</a>}
         </div>
@@ -133,7 +152,7 @@ function ListingCreative({ listingId, product, videos }: { listingId: number; pr
           {set.status === 'paused_limit' && <div className="cr-warn">已达每套 {set.images_allowance} 次生成上限，暂停了。看过已有的图再决定要不要继续。</div>}
           {missing.length > 0 && <div className="cr-warn">还不能导出：<ul>{missing.map((m, i) => <li key={i}>{m}</li>)}</ul></div>}
           {skipped.length > 0 && <details className="fs-12 t3"><summary>按现有素材生成，已略过 {skipped.length} 个位置</summary><ul>{skipped.map(m => <li key={m.slot}>{m.label}：{m.reason}</li>)}</ul><span>略过的位置不影响其余图片的复核、预览和导出；补齐素材后可以再出一套。</span></details>}
-          {set.glanced_at && <div className="fs-12 t3">整套已过目 · {new Date(set.glanced_at).toLocaleString('zh-CN')}</div>}
+          {set.glanced_at && <div className="fs-12 t3">整套审核已确认 · {new Date(set.glanced_at).toLocaleString('zh-CN')}</div>}
           <div className="stack" style={{ gap: 8 }}><div className="sub-title">主图</div>{grid(MAIN_SLOTS)}</div>
           <div className="stack" style={{ gap: 8 }}><div className="sub-title">详情页</div>{grid(DETAIL_SLOTS)}</div>
         </div>
@@ -150,25 +169,28 @@ function ItemDrawer({ it, history, onClose, onChanged }: { it: CreativeItem; his
   const [note, setNote] = useState('')
   const [old, setOld] = useState<CreativeItem | null>(null)
   const show = old || it
+  const mainVisual = it.template_snapshot?.main_visual
+  const fixedDirection = mainVisual || it.template_snapshot?.brand_plan
   const redraw = async () => {
-    try { await creativeApi.redraw(it.id, note.trim()); toast('已开始重画', 'ok'); setNote(''); onChanged() } catch (e) { toast(errText(e), 'error') }
+    try { await creativeApi.redraw(it.id, fixedDirection ? '' : note.trim()); toast('已开始重画', 'ok'); setNote(''); onChanged() } catch (e) { toast(errText(e), 'error') }
   }
   const chooseA = async () => {
     try { await creativeApi.choose(it.id); toast('已设为 A 版（首图）', 'ok'); onChanged() } catch (e) { toast(errText(e), 'error') }
   }
   return (
-    <Drawer title={<span className="inline">{slotName(it.slot)}{it.variant ? ` ${it.variant} 版` : ''}{it.seq > 1 ? ` · 第 ${it.seq} 张` : ''}{old && <span className="tag tag-gray">看的是第 {old.attempt} 次</span>}</span>} width={760} onClose={onClose}
+    <Drawer title={<span className="inline">{itemName(it)}{it.variant ? ` ${it.variant} 版` : ''}{it.seq > 1 ? ` · 第 ${it.seq} 张` : ''}{old && <span className="tag tag-gray">看的是第 {old.attempt} 次</span>}</span>} width={760} onClose={onClose}
       foot={!old && can('creative.review') && !it.human && !it.superseded ? <div className="grow"><JudgeBar it={it} onDone={() => { onChanged(); onClose() }} hotkeys /></div> : undefined}>
       <div className="stack" style={{ gap: 16 }}>
         <CompareView it={show} />
+        {!show.template_snapshot?.brand_plan && <HeroLayoutPanel key={show.id} item={show} canEdit={!old && can('creative.run') && !it.superseded} onApplied={() => { onChanged(); onClose() }} />}
         <ReviewDetail it={show} />
         <TextRows it={show} canEdit={!old && can('creative.run')} onDone={onChanged} />
         {show.human && <div className="fs-12 t3">人工判断：{show.human === 'pass' ? '通过' : show.human === 'redraw' ? '要求重画' : '弃用'}{show.human_note ? ` · ${show.human_note}` : ''}</div>}
-        {!old && can('creative.run') && (
+        {!old && can('creative.run') && !mainVisual?.reuse_item_id && (
           <div className="stack" style={{ gap: 6 }}>
             <div className="sub-title">单张重画</div>
             <div className="row" style={{ gap: 6 }}>
-              <input className="input grow" placeholder="补一句要求，比如：商品再小一点、光从左边来" value={note} onChange={e => setNote(e.target.value)} />
+              {!fixedDirection && <input className="input grow" placeholder="补一句要求，比如：商品再小一点、光从左边来" value={note} onChange={e => setNote(e.target.value)} />}
               <button className="btn btn-secondary" onClick={redraw}><RefreshCw />重画这张</button>
             </div>
             <span className="fs-12 t4">重画占这套的生成次数，不占自动重画次数。</span>
@@ -197,7 +219,10 @@ function CreateDrawer({ listingId, product, onClose, onCreated }: { listingId: n
   const [missing, setMissing] = useState<PreflightMissing[]>([]) // 预检缺的位置；改了选项就清掉重新检查
   const colors = Array.isArray(product.info.colors) ? [...new Set(product.info.colors.filter((c): c is string => typeof c === 'string').map(c => c.trim()).filter(Boolean))] : []
   const autoColor = colors.find(c => c === '白' || c === '白色') || colors[0] || ''
-  useEffect(() => setMissing([]), [parts, p.hero_b, p.sizes, p.skip_missing, p.scene_id, p.hero_style, p.hero_color])
+  const heroConcept = p.hero_concept || 'scene'
+  const heroConceptDetails = HERO_CONCEPTS[heroConcept]
+  const customHero = parts.main && heroConcept !== 'scene'
+  useEffect(() => setMissing([]), [parts, p.hero_b, p.sizes, p.skip_missing, p.scene_id, p.hero_style, p.hero_color, p.hero_concept, p.hero_layout])
   // 预填尺寸：info.size（如「8–9」「8-9mm」）
   useEffect(() => {
     const s = String(product.info?.size || '').trim()
@@ -213,7 +238,13 @@ function CreateDrawer({ listingId, product, onClose, onCreated }: { listingId: n
     if (sizes.some(s => !s.label.trim() || !(s.mm > 0))) return toast('尺寸要写名称和毫米数', 'error')
     setBusy(true)
     try {
-      const r = await creativeApi.create(listingId, { parts: list, params: { ...p, note: p.note?.trim(), skip_missing: skip || !!p.skip_missing } })
+      const r = await creativeApi.create(listingId, { parts: list, params: {
+        ...p, note: p.note?.trim(), skip_missing: skip || !!p.skip_missing,
+        hero_concept: customHero ? heroConcept : undefined,
+        hero_b: customHero ? false : p.hero_b,
+        hero_color: parts.main && !heroConceptDetails.multiColor ? p.hero_color : undefined,
+        hero_layout: parts.main ? p.hero_layout : undefined,
+      } })
       const skippedCount = new Set((r.set.params.skipped || []).map(m => m.slot)).size
       toast(skippedCount ? `已开始生成，${skippedCount} 个缺少依据的位置已略过` : '已开始生成，一套大约 10–20 分钟', 'ok')
       onCreated(r.set)
@@ -243,15 +274,25 @@ function CreateDrawer({ listingId, product, onClose, onCreated }: { listingId: n
             <label><input type="checkbox" className="check" checked={parts.detail} onChange={e => setParts({ ...parts, detail: e.target.checked })} />详情页（按素材生成）</label>
           </div>
         </Field>
-        {parts.main && <label className="row fs-13"><input type="checkbox" className="check" checked={!!p.hero_b} onChange={e => setP({ ...p, hero_b: e.target.checked })} />首图多出一张 B 版（换角度，留着做点击率对比）</label>}
-        {parts.main && <Field label="静物首图设计" hint="主推色单款放大为主体，其余颜色作为小图辅助；颜色说明本地排版，不暗示多件合售。适用于「首图·静物」模板。">
-          <label className="fs-12 t3" htmlFor="hero-color">首图主推颜色</label>
-          <select id="hero-color" className="input" value={p.hero_color || ''} onChange={e => setP({ ...p, hero_color: e.target.value })}>
-            <option value="">{autoColor ? `自动（${autoColor}）` : '按原图中已确认颜色'}</option>
-            {colors.map(color => <option key={color} value={color}>{color}</option>)}
-          </select>
-          {colors.length > 1 && <span className="fs-12 t3">本款已填 {colors.length} 色；所有颜色都需要在参考原图中有依据。主推款占画面宽约 60–75%。</span>}
-        </Field>}
+        {parts.main && <>
+          <Field label="首图风格" hint={heroConceptDetails.description ? `${heroConceptDetails.description}其他图片沿用所选场景。` : '适用于「首图·静物」模板。'}>
+            <select className="input" aria-label="首图风格" value={heroConcept} disabled={busy} onChange={e => setP({ ...p, hero_concept: e.target.value as HeroConcept })}>
+              {Object.entries(HERO_CONCEPTS).filter(([, design]) => !design.branded).map(([key, { name }]) => <option key={key} value={key}>{name}</option>)}
+            </select>
+          </Field>
+          <Field label="首图主推颜色">
+            <select className="input" value={heroConceptDetails.multiColor ? '' : p.hero_color || ''} disabled={busy || heroConceptDetails.multiColor} onChange={e => setP({ ...p, hero_color: e.target.value })}>
+              <option value="">{heroConceptDetails.multiColor ? '并列展示有原图的颜色' : !customHero && autoColor ? `自动（${autoColor}）` : '自动选择'}</option>
+              {!heroConceptDetails.multiColor && colors.map(color => <option key={color} value={color}>{color}</option>)}
+            </select>
+          </Field>
+          <Field label="首图文字排版">
+            <select className="input" value={p.hero_layout || 'editorial'} disabled={busy} onChange={e => setP({ ...p, hero_layout: e.target.value as HeroLayout })}>
+              {Object.entries(HERO_LAYOUT).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </Field>
+          {!customHero && <label className="row fs-13"><input type="checkbox" className="check" checked={!!p.hero_b} onChange={e => setP({ ...p, hero_b: e.target.checked })} />首图多出一张 B 版（换角度，留着做点击率对比）</label>}
+        </>}
         <CreativeScenePicker listingId={listingId} product={product} value={p.scene_id || 0} onChange={scene_id => setP({ ...p, scene_id })} />
         {parts.detail && (
           <Field label="详情首屏排版">
@@ -273,7 +314,7 @@ function CreateDrawer({ listingId, product, onClose, onCreated }: { listingId: n
         </Field>
         <div className="stack" style={{ gap: 6 }}>
           <label className="row fs-13"><input type="checkbox" className="check" checked={p.use_scene_plate !== false} onChange={e => setP({ ...p, use_scene_plate: e.target.checked })} />静物图复用场景里已锁定的定场图</label>
-          <div className="fs-12 t3">仅用于尺寸一致的无字静物图，在商品框内放入商品，保留框外背景和道具。没有定场图时照常生成；需要改变背景、光线或机位时关闭此项。</div>
+          <div className="fs-12 t3">用于尺寸一致的无字静物图，在商品框内放入商品，保留框外背景和道具。没有定场图时照常生成。{!customHero && '需要改变背景、光线或机位时关闭此项。'}</div>
         </div>
         <Field label="补充要求" hint="会拼进每张图的提示词；复用定场图时保留原背景和光线"><textarea className="input" rows={3} value={p.note} onChange={e => setP({ ...p, note: e.target.value })} placeholder="比如：这款偏冷白，别拍暖了" /></Field>
         <label className="row fs-13"><input type="checkbox" className="check" checked={!!p.skip_missing} onChange={e => setP({ ...p, skip_missing: e.target.checked })} />缺少依据的位置自动略过，先出可用的图</label>

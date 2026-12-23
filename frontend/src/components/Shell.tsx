@@ -18,18 +18,16 @@ type Item = { to: string; label: string; icon: LucideIcon; perm?: string; anyPer
 const GROUPS: { label?: string; items: Item[] }[] = [
   { items: [
     { to: '/', label: '今天', icon: Sun, badge: 'todo' },
-    { to: '/tasks', label: '任务', icon: ListTodo, perm: 'task.view', badge: 'tasks' }
+    { to: '/tasks', label: '任务', icon: ListTodo, perm: 'task.view', badge: 'tasks' },
+    { to: '/products', label: '商品', icon: Package, perm: 'product.view', also: ['/assets', '/process'] }
   ] },
-  { label: '素材', items: [
-    { to: '/products', label: '商品库', icon: Package, perm: 'product.view', also: ['/assets', '/process'], step: 1 },
-    { to: '/models', label: '模特库', icon: UserRound, perm: 'model.view', internal: true, also: ['/tryon'], step: 2 },
-    { to: '/props', label: '道具库', icon: Armchair, perm: 'product.view', internal: true, step: 3 },
-    { to: '/scenes', label: '场景库', icon: Mountain, perm: 'product.view', internal: true, step: 4 }
-  ] },
-  { label: '制作', items: [
-    { to: '/templates', label: '模板库', icon: LayoutTemplate, perm: 'product.view', step: 5 },
-    { to: '/copy', label: '文案库', icon: PenLine, perm: 'copy.view', step: 6 },
-    { to: '/creative/review', label: '出图队列', icon: ScanEye, perm: 'creative.review', internal: true, step: 7 }
+  { label: '资源库', items: [
+    { to: '/models', label: '模特库', icon: UserRound, perm: 'model.view', internal: true, also: ['/tryon'] },
+    { to: '/props', label: '道具库', icon: Armchair, perm: 'product.view', internal: true },
+    { to: '/scenes', label: '场景库', icon: Mountain, perm: 'product.view', internal: true },
+    { to: '/templates', label: '模板库', icon: LayoutTemplate, perm: 'product.view' },
+    { to: '/copy', label: '文案库', icon: PenLine, perm: 'copy.view' },
+    { to: '/creative/review', label: '出图队列', icon: ScanEye, perm: 'creative.review', internal: true }
   ] },
   { label: '经营', items: [
     { to: '/market', label: '数据', icon: LineChart, perm: 'market.view', internal: true },
@@ -62,7 +60,7 @@ function ShellInner() {
   // 分组手风琴：一次只展开一组，记在本机浏览器；进入某个页面时自动切到它所在的组
   const [expanded, setExpanded] = useState<Set<string>>(() => {
     // 第一次默认展开「素材」；之后按用户自己的展开收起记住
-    try { return new Set((JSON.parse(localStorage.getItem('nav-expanded') || '["素材"]') as string[]).slice(0, 1)) } catch { return new Set(['素材']) }
+    try { return new Set((JSON.parse(localStorage.getItem('nav-expanded') || '["资源库"]') as string[]).slice(0, 1)) } catch { return new Set(['资源库']) }
   })
   const toggleGroup = (label: string) => setExpanded(old => {
     const next = new Set(old)
@@ -124,7 +122,7 @@ function ShellInner() {
             const items = g.items.filter(it => (!it.internal || me?.role.scope !== 'shares') && (it.allPerm ? it.allPerm.every(can) : it.anyPerm ? it.anyPerm.some(can) : !it.perm || can(it.perm)))
             if (!items.length) return null
             const isOpen = !g.label || expanded.has(g.label)
-            const GroupIcon = g.label === '素材' ? Package : g.label === '制作' ? LayoutTemplate : g.label === '工具' ? Wand2 : Boxes
+            const GroupIcon = g.label === '资源库' ? LayoutTemplate : g.label === '工具' ? Wand2 : Boxes
             return (
               <nav key={i} className="nav-group" aria-label={g.label || '常用'}>
                 {g.label && <button className={'nav-section-toggle' + (isOpen ? ' expanded' : '')} aria-expanded={isOpen} aria-controls={`nav-section-${i}`} title={g.label} onClick={() => toggleGroup(g.label!)}><GroupIcon className="rail-group-icon" /><span className="hide-rail">{g.label}</span><ChevronDown className="nav-section-chevron hide-rail" /></button>}

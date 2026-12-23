@@ -18,12 +18,20 @@ import (
 
 const propImageSize = "1024x1024"
 
+func activePropJob(ctx context.Context, q modelQuery, propID int64) (bool, error) {
+	var active bool
+	err := q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM jobs WHERE target_type='prop' AND target_id=? AND status IN ('queued','running'))", propID).Scan(&active)
+	return active, err
+}
+
 type generateParams struct {
-	Count int    `json:"count"`
-	Extra string `json:"extra"`
+	Count      int    `json:"count"`
+	Extra      string `json:"extra"`
+	AIProvider string `json:"ai_provider,omitempty"`
 }
 type viewParams struct {
-	Views []string `json:"views"`
+	Views      []string `json:"views"`
+	AIProvider string   `json:"ai_provider,omitempty"`
 }
 
 func (module *Module) generate(writer http.ResponseWriter, request *http.Request) {
@@ -35,8 +43,16 @@ func (module *Module) generate(writer http.ResponseWriter, request *http.Request
 		core.Fail(writer, 409, "道具已归档")
 		return
 	}
+	if prop.Model != nil {
+		core.Fail(writer, 409, "模型参考图由当前模型生成，请编辑模型")
+		return
+	}
 	var in generateParams
 	if !core.Decode(writer, request, &in) {
+		return
+	}
+	if err := module.ValidateProviderRef(in.AIProvider); err != nil {
+		core.Fail(writer, 400, err.Error())
 		return
 	}
 	in.Extra = strings.TrimSpace(in.Extra)
@@ -59,8 +75,16 @@ func (module *Module) views(writer http.ResponseWriter, request *http.Request) {
 		core.Fail(writer, 409, "道具已归档")
 		return
 	}
+	if prop.Model != nil {
+		core.Fail(writer, 409, "模型参考图由当前模型生成，请编辑模型")
+		return
+	}
 	var in viewParams
 	if !core.Decode(writer, request, &in) {
+		return
+	}
+	if err := module.ValidateProviderRef(in.AIProvider); err != nil {
+		core.Fail(writer, 400, err.Error())
 		return
 	}
 	if len(in.Views) < 1 || len(in.Views) > 5 {
@@ -97,6 +121,10 @@ func (module *Module) enqueue(writer http.ResponseWriter, request *http.Request,
 		return
 	}
 	defer tx.Rollback()
+	if err = checkLegacyPropRefs(request.Context(), tx, propID); err != nil {
+		fail(writer, err)
+		return
+	}
 	result, err := tx.ExecContext(request.Context(), "INSERT INTO jobs(kind,target_type,target_id,user_id,params,status,steps,created_at) VALUES(?,'prop',?,?,?,'queued',?,?)", kind, propID, core.CurrentUser(request).ID, core.JS(params), kind, core.Now())
 	if busy(err) {
 		core.Fail(writer, 409, "这个道具已经有进行中的任务")
@@ -126,7 +154,7 @@ func (module *Module) enqueue(writer http.ResponseWriter, request *http.Request,
 }
 func (module *Module) runGenerate(ctx context.Context, job core.Job) error {
 	var params generateParams
-	if err := json.Unmarshal([]byte(core.JS(job.Params)), &params); err != nil || params.Count < 1 || params.Count > 4 {
+	if err := json.Unmarshal([]byte(core.JS(job.Params)), &params); err != nil || params.Count < 1 || params.Count > 4 || module.ValidateProviderRef(params.AIProvider) != nil {
 		return fmt.Errorf("任务参数不正确")
 	}
 	prop, err := get(ctx, module.DB, job.TargetID)
@@ -136,6 +164,9 @@ func (module *Module) runGenerate(ctx context.Context, job core.Job) error {
 	if prop.Archived {
 		return fmt.Errorf("道具已归档")
 	}
+	if prop.Model != nil {
+		return fmt.Errorf("模型参考图由当前模型生成，请编辑模型")
+	}
 	prompt, err := module.fillPrompt("道具-生成.md", map[string]string{
 		"kind": kindName(prop.Kind), "description": prop.Description, "size": sizePhrase(prop.SizeCM), "extra": params.Extra,
 	})
@@ -143,6 +174,9 @@ func (module *Module) runGenerate(ctx context.Context, job core.Job) error {
 		return err
 	}
 	callCtx := core.WithFeature(ctx, "prop_generate")
+	if params.AIProvider != "" {
+		callCtx = core.WithImageProvider(callCtx, params.AIProvider)
+	}
 	files := []Ref{}
 	committed := false
 	defer func() {
@@ -182,7 +216,7 @@ func (module *Module) runGenerate(ctx context.Context, job core.Job) error {
 }
 func (module *Module) runViews(ctx context.Context, job core.Job) error {
 	var params viewParams
-	if err := json.Unmarshal([]byte(core.JS(job.Params)), &params); err != nil || len(params.Views) == 0 {
+	if err := json.Unmarshal([]byte(core.JS(job.Params)), &params); err != nil || len(params.Views) == 0 || module.ValidateProviderRef(params.AIProvider) != nil {
 		return fmt.Errorf("任务参数不正确")
 	}
 	prop, err := get(ctx, module.DB, job.TargetID)
@@ -191,6 +225,9 @@ func (module *Module) runViews(ctx context.Context, job core.Job) error {
 	}
 	if prop.Archived {
 		return fmt.Errorf("道具已归档")
+	}
+	if prop.Model != nil {
+		return fmt.Errorf("模型参考图由当前模型生成，请编辑模型")
 	}
 	var file string
 	err = module.DB.QueryRowContext(ctx, "SELECT file FROM prop_refs WHERE prop_id=? AND view='main' AND status='locked' ORDER BY id DESC LIMIT 1", prop.ID).Scan(&file)
@@ -206,6 +243,9 @@ func (module *Module) runViews(ctx context.Context, job core.Job) error {
 		return fmt.Errorf("正面参考图无法读取")
 	}
 	callCtx := core.WithFeature(ctx, "prop_views")
+	if params.AIProvider != "" {
+		callCtx = core.WithImageProvider(callCtx, params.AIProvider)
+	}
 	files := []Ref{}
 	committed := false
 	defer func() {
@@ -255,6 +295,9 @@ func (module *Module) saveGenerated(ctx context.Context, job core.Job, propID in
 		return err
 	}
 	defer tx.Rollback()
+	if err = checkLegacyPropRefs(ctx, tx, propID); err != nil {
+		return err
+	}
 	ids := []int64{}
 	for _, ref := range files {
 		result, execErr := tx.ExecContext(ctx, "INSERT INTO prop_refs(prop_id,view,source,status,file,width,height,prompt,model,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)", propID, ref.View, source, "candidate", ref.File, ref.Width, ref.Height, ref.Prompt, ref.Model, job.UserID, core.Now())

@@ -51,7 +51,10 @@ type Core struct {
 	dummyHash       []byte
 	aiMu            sync.Mutex
 	inflight        map[string]int
+	secretMu        sync.RWMutex
+	secretKeys      map[string]struct{}
 	jobHandlers     map[string]JobHandler
+	jobCancels      map[int64]context.CancelFunc
 	closers         []func()
 	moves           [][2]string
 
@@ -91,7 +94,7 @@ func New(c Config, web fs.FS, slots []byte) (*Core, error) {
 		return nil, e
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	a := &Core{Cfg: c, DB: db, Slots: slots, web: web, mux: http.NewServeMux(), ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), failures: map[string][]time.Time{}, inflight: map[string]int{}, Client: &http.Client{Timeout: 120 * time.Second}, jobHandlers: map[string]JobHandler{}}
+	a := &Core{Cfg: c, DB: db, Slots: slots, web: web, mux: http.NewServeMux(), ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), failures: map[string][]time.Time{}, inflight: map[string]int{}, secretKeys: map[string]struct{}{}, Client: &http.Client{Timeout: 120 * time.Second}, jobHandlers: map[string]JobHandler{}, jobCancels: map[int64]context.CancelFunc{}}
 	a.dummyHash, _ = bcrypt.GenerateFromPassword([]byte("invalid-password-placeholder"), bcrypt.DefaultCost)
 	return a, nil
 }
@@ -101,6 +104,7 @@ func (a *Core) Start(modules ...Module) error {
 	if e := a.Migrate(modules); e != nil {
 		return fmt.Errorf("数据库迁移失败：%w", e)
 	}
+	_ = a.RefreshSecretKeys()
 	for _, m := range modules {
 		if hook, ok := m.(interface{ AfterMigrate() error }); ok {
 			if e := hook.AfterMigrate(); e != nil {

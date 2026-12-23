@@ -3,12 +3,14 @@ import { Check, RefreshCw, Ban, Type, AlertTriangle } from 'lucide-react'
 import { Pill } from './ui'
 import { useLightbox } from './Lightbox'
 import { useToast, errText } from '../lib/toast'
-import { CHECK_NAME, MODE, WEAR, creativeApi, criticalFail, itemState, minScore, slotName, type CreativeItem, type Review, type Verdict } from '../lib/creative'
+import { CHECK_NAME, HERO_COPY_LABELS, MODE, WEAR, PACKAGING_DISPLAY_KEY, creativeApi, criticalFail, itemName, itemState, minScore, type CreativeItem, type Review, type Verdict } from '../lib/creative'
 
 // 一张生成图的缩略卡：位置、版本、结论、分数，点开看详情
 export function ItemCard({ it, onOpen, active, idle }: { it: CreativeItem; onOpen: () => void; active?: boolean; idle?: boolean }) {
   const st = itemState(it)
   const score = minScore(it)
+  const packagingDisplay = it.template_key === PACKAGING_DISPLAY_KEY
+  const mainVisual = it.template_snapshot?.main_visual
   return (
     <button type="button" className={'cr-card' + (active ? ' active' : '') + (it.superseded ? ' old' : '')} onClick={onOpen}>
       <div className="cr-img">
@@ -17,11 +19,11 @@ export function ItemCard({ it, onOpen, active, idle }: { it: CreativeItem; onOpe
         {criticalFail(it) && <span className="cr-flag" title="参数文字比对没过，改字前不能导出"><AlertTriangle />字不对</span>}
       </div>
       <div className="cr-meta">
-        <span className="cell-title">{it.template_key === 'detail_variants' ? '颜色／款式对照' : slotName(it.slot)}{it.seq > 1 ? ` · ${it.seq}` : ''}</span>
+        <span className="cell-title">{itemName(it)}{it.seq > 1 ? ` · ${it.seq}` : ''}</span>
         <span className="grow" />
         {score !== null && <span className={'mono fs-12 ' + (score >= 90 ? 't2' : score >= 60 ? 'cr-mid' : 'cr-low')}>{score}</span>}
       </div>
-      <div className="cr-meta"><Pill kind={st.pill}>{st.label}</Pill>{it.template_snapshot?.inferred && <span className="t3 fs-12">AI 示意</span>}{it.attempt > 1 && <span className="t4 fs-12">第 {it.attempt} 次</span>}</div>
+      <div className="cr-meta"><Pill kind={st.pill}>{st.label}</Pill>{(mainVisual?.demo || it.template_snapshot?.native_detail?.demo) && <Pill kind="pill-warning" dot={false}>示例</Pill>}{mainVisual?.reuse_item_id ? <span className="t3 fs-12">复用首图</span> : it.template_snapshot?.inferred && !packagingDisplay && <span className="t3 fs-12">AI 示意</span>}{it.attempt > 1 && <span className="t4 fs-12">第 {it.attempt} 次</span>}</div>
     </button>
   )
 }
@@ -45,7 +47,7 @@ export function CompareView({ it }: { it: CreativeItem }) {
       <figure>
         <figcaption className="row between">{composed ? <div className="segmented"><button type="button" className={!raw ? 'active' : ''} onClick={() => setRaw(false)}>排版成品</button><button type="button" className={raw ? 'active' : ''} onClick={() => setRaw(true)}>无字图</button></div> : '生成图'}{issues.length > 0 && (!composed || raw) && <label className="row fs-12 t3"><input type="checkbox" className="check" checked={show} onChange={e => setShow(e.target.checked)} />框出问题</label>}</figcaption>
         <div className="cr-out">
-          {output ? <img src={output} alt="" onClick={() => lightbox([{ src: output, title: slotName(it.slot), download: '' }], 0)} /> : <div className="cr-none t4 fs-12">{it.error || '还没有生成'}</div>}
+          {output ? <img src={output} alt="" onClick={() => lightbox([{ src: output, title: itemName(it), download: '' }], 0)} /> : <div className="cr-none t4 fs-12">{it.error || '还没有生成'}</div>}
           {show && (!composed || raw) && issues.map((x, i) => (
             <span key={i} className="cr-box" style={{ left: `${x.box[0] * 100}%`, top: `${x.box[1] * 100}%`, width: `${x.box[2] * 100}%`, height: `${x.box[3] * 100}%` }}><em>{i + 1}</em></span>
           ))}
@@ -63,6 +65,10 @@ export function ReviewDetail({ it }: { it: CreativeItem }) {
   const a = it.review_a, b = it.review_b
   const issues = [...(a?.issues || []), ...(b?.issues || [])]
   const h = it.hard
+  const hero = it.template_snapshot?.hero_design
+  const demo = it.template_snapshot?.main_visual?.demo || it.template_snapshot?.native_detail?.demo
+  const brandPlan = it.template_snapshot?.brand_plan
+  const visibleColors = hero?.visible_colors?.join('、')
   return (
     <div className="stack" style={{ gap: 12 }}>
       <div className="fs-12 t3 inline">
@@ -70,9 +76,19 @@ export function ReviewDetail({ it }: { it: CreativeItem }) {
         <span className="sep" /><span className="mono">{it.template_key} v{it.template_version}</span><span className="sep" />第 {it.attempt} 次生成
       </div>
       {it.route_reasons.length > 0 && <div className="inline">{it.route_reasons.map(r => <span key={r} className="tag tag-blue">{r}</span>)}</div>}
+      {demo && <div className="inline"><Pill kind="pill-warning" dot={false}>示例资料待确认</Pill></div>}
       {it.error && <div className="cr-warn">{it.error}</div>}
       {!!it.template_snapshot?.detail_layout?.copy_blocks?.length && <div className="fs-12 t3">公共文案快照：{it.template_snapshot.detail_layout.copy_blocks.map(b => `${b.name} v${b.version}`).join('；')}</div>}
-      {it.template_snapshot?.hero_design && <div className="fs-12 t3">首图设计：{it.template_snapshot.hero_design.primary_color || '已确认颜色'}一对为大主体{it.template_snapshot.hero_design.colors.length > 1 ? '，其他颜色小图辅助；下方为颜色选择说明，各色分别选购。' : '，请核对商品占比和颜色。'}</div>}
+      {hero && <div className="fs-12 t3" style={{ overflowWrap: 'anywhere' }}>
+        {hero.display === 'single' ? <>首图要求 · 仅展示主推色{visibleColors ? `（${visibleColors}）` : ''}。</>
+          : hero.display === 'all' ? <>首图要求 · {visibleColors ? `${visibleColors}按原图相对尺寸展示。` : '按原图展示商品尺寸和款式。'}</>
+            : <>历史构图 · {hero.primary_color || '已确认颜色'}一对为主体{hero.colors.length > 1 ? '，其余颜色为辅助小图。' : '。'}</>}
+      </div>}
+      {brandPlan?.direction && <div className="stack fs-12 t3" style={{ gap: 4, overflowWrap: 'anywhere' }}>
+        {brandPlan.style?.name && <strong>品牌风格 · {brandPlan.style.name}</strong>}
+        <span>{brandPlan.direction.composition}</span>
+        <span>{[brandPlan.direction.scene, brandPlan.direction.surface, brandPlan.direction.prop].filter(Boolean).join(' · ')}</span>
+      </div>}
       {h?.layout && it.product_mode === 'none' ? <div className="fs-12 t3">{it.template_key === 'detail_variants' ? '使用已锁定的各规格实拍与名称排版；同画框不代表实物等大，请人工核对颜色和款式。' : '纯文字屏由程序排版，检查文字完整性与画布范围，未调用 AI 复核。'}</div> : !a && !b ? <div className="fs-12 t3">还没有 AI 复核结果</div> : <table className="table cr-checks">
         <thead><tr><th>检查</th><th>第 1 次</th><th>第 2 次（换顺序）</th></tr></thead>
         <tbody>
@@ -82,10 +98,15 @@ export function ReviewDetail({ it }: { it: CreativeItem }) {
         </tbody>
       </table>}
       {issues.length > 0 && <ol className="cr-issues">{issues.map((x, i) => <li key={i}><span className="tag tag-gray">{CHECK_NAME[x.check] || x.check}</span>{x.reason}</li>)}</ol>}
+      {!!h?.warnings?.length && <div className="inline fs-12">
+        <Pill kind="pill-warning" dot={false}>词语警告</Pill>
+        <span className="t3" style={{ overflowWrap: 'anywhere' }}>{h.warnings.join('、')} · {it.human === 'pass' ? '已人工确认' : '待人工核对'}</span>
+      </div>}
       {h && (
         <div className="stack" style={{ gap: 6 }}>
           <div className="sub-title">程序硬检查</div>
           <div className="inline fs-12">
+            {h.layout?.mobile_min_font && <span>手机文字 <Pill kind="pill-success" dot={false}>180px 缩略图 · {h.layout.mobile_min_font.toFixed(1)}px</Pill></span>}
             {h.layout && <span>文字排版 <Pill kind={h.layout.pass ? 'pill-success' : 'pill-danger'} dot={false}>{h.layout.name} · {h.layout.pass ? '完整' : '待处理'}</Pill></span>}
             {h.cutout && <span title="抠图识别出的商品区域占实拍画面的比例">抠图 <Pill kind={h.cutout.mode === 'rembg' ? 'pill-neutral' : 'pill-warning'} dot={false}>{h.cutout.code} · {h.cutout.mode === 'rembg' ? 'rembg' : '兜底算法'} · {Math.round(h.cutout.coverage * 100)}%</Pill></span>}
             {h.scene_plate && <span>定场图 <Pill kind={h.scene_plate.applied ? 'pill-success' : 'pill-neutral'} dot={false}>{h.scene_plate.applied ? '已复用' : '未复用'}</Pill></span>}
@@ -108,6 +129,10 @@ export function TextRows({ it, canEdit, onDone }: { it: CreativeItem; canEdit: b
   const [val, setVal] = useState('')
   const [busy, setBusy] = useState(false)
   const rows = it.texts.map(t => ({ ...t, r: it.hard?.text?.find(x => x.key === t.key) }))
+  const hero = it.template_snapshot?.hero_design
+  const nativeGroup = it.template_snapshot?.main_visual || it.template_snapshot?.native_detail || it.template_snapshot?.brand_plan
+  const marketingHero = hero?.version === 4
+  const editable = canEdit && !it.superseded && it.template_key !== PACKAGING_DISPLAY_KEY && !marketingHero && hero?.version !== 5 && !hero?.brand && !nativeGroup
   if (!rows.length) return null
   const save = async (key: string) => {
     setBusy(true)
@@ -115,11 +140,11 @@ export function TextRows({ it, canEdit, onDone }: { it: CreativeItem; canEdit: b
   }
   return (
     <div className="stack" style={{ gap: 6 }}>
-      <div className="sub-title">{it.hard?.layout ? '文字排版（可直接修改）' : '图上的字'}</div>
+      <div className="sub-title">{marketingHero || nativeGroup ? '文字核对' : it.hard?.layout ? editable ? '文字排版（可直接修改）' : '文字排版' : '图上的字'}</div>
       {rows.map(t => (
         <div key={t.key} className="cr-text">
           <div className="grow stack" style={{ gap: 2, minWidth: 0 }}>
-            <div className="inline"><span className="mono fs-12 t3">{t.key}</span>{(t.critical || t.r?.critical) && <span className="tag tag-red">参数</span>}
+            <div className="inline">{!nativeGroup && <span className={marketingHero ? 'fs-12 t3' : 'mono fs-12 t3'}>{marketingHero ? HERO_COPY_LABELS[t.key] || t.key : t.key}</span>}{!marketingHero && !nativeGroup && (t.critical || t.r?.critical) && <span className="tag tag-red">参数</span>}
               {t.r ? (t.r.pass ? <Pill kind="pill-success" dot={false}>一致</Pill> : t.r.warn ? <Pill kind="pill-warning" dot={false}>不一致（装饰字）</Pill> : <Pill kind="pill-danger" dot={false}>不一致，不能导出</Pill>) : <Pill kind="pill-neutral" dot={false}>未核对</Pill>}
             </div>
             <div className="fs-13">应写：{t.text}</div>
@@ -132,7 +157,7 @@ export function TextRows({ it, canEdit, onDone }: { it: CreativeItem; canEdit: b
               </div>
             )}
           </div>
-          {canEdit && edit !== t.key && <button className="btn btn-ghost btn-sm" onClick={() => { setEdit(t.key); setVal(t.text) }}><Type />改字</button>}
+          {editable && edit !== t.key && <button className="btn btn-ghost btn-sm" onClick={() => { setEdit(t.key); setVal(t.text) }}><Type />改字</button>}
         </div>
       ))}
     </div>

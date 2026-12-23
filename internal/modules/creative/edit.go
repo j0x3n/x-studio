@@ -18,7 +18,7 @@ func (a *Module) outputImage(item Item) (*image.NRGBA, error) {
 	return loadImage(a.Dir(ph.ProductID), ph.File)
 }
 func (a *Module) savedPixelCheck(item Item, output *image.NRGBA) (PixelCheck, error) {
-	if scenePlateApplied(item) {
+	if scenePlateApplied(item) || packagingGeometryApplied(item) {
 		plate, err := a.savedScenePlate(item)
 		if err != nil {
 			return PixelCheck{}, err
@@ -49,18 +49,49 @@ func (a *Module) inspect(ctx context.Context, item *Item, output *image.NRGBA, u
 		if err != nil {
 			return err
 		}
+		ctx = a.applySetProviders(ctx, set.Params)
 	}
 	refs := []image.Image{}
-	for _, id := range item.SourceAssetIDs {
-		ph, err := core.ScanPhoto(a.DB.QueryRowContext(ctx, "SELECT "+core.PhotoColumns+" FROM assets WHERE id=? AND product_id=?", id, product.ID))
+	if item.TemplateKey == packagingTemplate {
+		u, err := a.User(uid)
+		if err != nil || !u.Has(core.ProductView) {
+			return problem(403, "当前账号无法使用包装道具")
+		}
+		refs, item.SourceAssetIDs, err = a.packagingImages(ctx, product, *item, false)
 		if err != nil {
 			return err
 		}
-		im, err := a.sourceImage(ph)
+		ctx = a.ensureWorkbenchProviders(ctx)
+	} else if item.TemplateSnapshot.NativeDetail != nil || item.TemplateSnapshot.BrandPlan != nil {
+		ctx = a.ensureWorkbenchProviders(ctx)
+		photos, err := a.selectedItemPhotos(product, *item, true)
 		if err != nil {
 			return err
 		}
-		refs = append(refs, im)
+		for _, photo := range photos {
+			im, err := a.sourceImage(photo)
+			if err != nil {
+				return err
+			}
+			refs = append(refs, im)
+		}
+	} else {
+		if sku := item.TemplateSnapshot.SKUReference; sku != nil {
+			if _, err := a.frozenSKUPhoto(product, sku); err != nil {
+				return err
+			}
+		}
+		for _, id := range item.SourceAssetIDs {
+			ph, err := core.ScanPhoto(a.DB.QueryRowContext(ctx, "SELECT "+core.PhotoColumns+" FROM assets WHERE id=? AND product_id=?", id, product.ID))
+			if err != nil {
+				return err
+			}
+			im, err := a.sourceImage(ph)
+			if err != nil {
+				return err
+			}
+			refs = append(refs, im)
+		}
 	}
 	pixel, err := a.savedPixelCheck(*item, output)
 	if err != nil {
@@ -78,7 +109,7 @@ func (a *Module) inspect(ctx context.Context, item *Item, output *image.NRGBA, u
 		if _, layoutErr := a.composedImage(*item); layoutErr != nil {
 			return layoutErr
 		}
-		item.Hard.Banned, err = a.detailBanned(product, item.Hard.OCR, item.Texts)
+		err = a.applyWordChecks(product, &item.Hard, item.Texts)
 	}
 	item.Error = ""
 	if err != nil {
@@ -175,7 +206,7 @@ func textEditMask(item Item, key string, width, height int) (*image.Alpha, error
 	return mask, nil
 }
 func (a *Module) retextItem(ctx context.Context, old Item, job core.Job) error {
-	if localTypography(old) {
+	if localTypography(old) || job.Params["hero_copy_texts"] != nil {
 		return a.retextDetailLayout(ctx, old, job)
 	}
 	if old.SetID != nil {

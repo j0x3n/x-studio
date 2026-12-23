@@ -50,6 +50,12 @@ export function PlanFields({ value, onChange, options, categories, disabled }: {
         <option value="">店铺默认</option>{options.layouts.map(t => <option key={t.key} value={t.key}>{t.name}</option>)}
       </select></Field>
     </div>
+    <Field label="主图组风格">
+      <select className="input" value={value.main_visual?.style || ''} disabled={disabled} onChange={e => onChange({ ...value, main_visual: e.target.value ? { style: 'ivory_editorial' } : null })}>
+        <option value="">沿用店铺设置</option>
+        <option value="ivory_editorial">浅色画册</option>
+      </select>
+    </Field>
     <BlockReferences value={value.copy_blocks || {}} onChange={copy_blocks => onChange({ ...value, copy_blocks })} blocks={options.blocks} categories={categories} disabled={disabled} />
     <div className="sub-title">每个位置用哪个模板</div>
     <div className="form-row plan-slots">
@@ -74,7 +80,7 @@ function ModelPicker({ models, value, onChange, disabled }: { models: ShopModel[
 }
 
 // 商品覆盖：每一项可以「沿用方案」或单独指定；模板和模特按位置覆盖，场景和版式整项覆盖
-export function OverrideFields({ base, value, onChange, options, categories, disabled }: { base: PlanConfig; value: PlanOverrides; onChange: (v: PlanOverrides) => void; options: PlanOptions; categories?: string[]; disabled?: boolean }) {
+export function OverrideFields({ base, value, onChange, options, categories, disabled, hideAbout }: { base: PlanConfig; value: PlanOverrides; onChange: (v: PlanOverrides) => void; options: PlanOptions; categories?: string[]; disabled?: boolean; hideAbout?: boolean }) {
   const tpls = (slot: string) => options.templates.filter(t => t.slot === slot && t.enabled && (!categories?.length || !t.categories.length || t.categories.some(c => categories.includes(c))))
   const tplName = (key?: string) => options.templates.find(t => t.key === key)?.name || key || '按店铺设置'
   const sceneName = (id: number | null) => id ? options.scenes.find(s => s.id === id)?.name || `场景 #${id}` : '店铺默认场景'
@@ -84,7 +90,7 @@ export function OverrideFields({ base, value, onChange, options, categories, dis
   const ms = value.models || {}
   const setTs = (slot: string, key: string | null) => { const next = { ...ts }; if (key === null) delete next[slot]; else next[slot] = key; onChange({ ...value, template_set: next }) }
   const setMs = (k: ModelSlotKey, ids: number[] | null) => { const next = { ...ms }; if (ids === null) delete next[k]; else next[k] = ids; onChange({ ...value, models: next }) }
-  const drop = (k: 'scene_id' | 'detail_layout') => { const next = { ...value }; delete next[k]; onChange(next) }
+  const drop = (k: 'scene_id' | 'detail_layout' | 'main_visual') => { const next = { ...value }; delete next[k]; onChange(next) }
   return <div className="stack">
     <div className="sub-title">模特</div>
     {(Object.keys(MODEL_SLOTS) as ModelSlotKey[]).map(k => {
@@ -105,7 +111,14 @@ export function OverrideFields({ base, value, onChange, options, categories, dis
         <option value="">店铺默认</option>{options.layouts.map(t => <option key={t.key} value={t.key}>{t.name}</option>)}
       </select></Field>
     </div>
-    <BlockReferences value={value.copy_blocks || {}} base={base.copy_blocks || {}} onChange={copy_blocks => onChange({ ...value, copy_blocks })} blocks={options.blocks} categories={categories} disabled={disabled} />
+    <Field label="主图组风格" hint={value.main_visual?.hero_item_id ? '首图使用已选成品。' : undefined}>
+      <select className="input" value={'main_visual' in value ? value.main_visual?.style || '' : 'inherit'} disabled={disabled} onChange={e => e.target.value === 'inherit' ? drop('main_visual') : onChange({ ...value, main_visual: e.target.value ? { style: 'ivory_editorial' } : null })}>
+        <option value="inherit">沿用方案{base.main_visual ? '（浅色画册）' : ''}</option>
+        <option value="">停用主图组风格</option>
+        <option value="ivory_editorial">浅色画册</option>
+      </select>
+    </Field>
+    <BlockReferences value={value.copy_blocks || {}} base={base.copy_blocks || {}} onChange={copy_blocks => onChange({ ...value, copy_blocks })} blocks={options.blocks} categories={categories} disabled={disabled} hideAbout={hideAbout} />
     <div className="sub-title">模板</div>
     <div className="form-row plan-slots">
       {SLOTS.filter(s => tpls(s).length > 0).map(s => <Field key={s} label={slotLabel(s)}>
@@ -118,13 +131,13 @@ export function OverrideFields({ base, value, onChange, options, categories, dis
   </div>
 }
 
-function BlockReferences({ value, base, onChange, blocks, categories, disabled }: { value: Partial<Record<BlockKind, number>>; base?: Partial<Record<BlockKind, number>>; onChange: (v: Partial<Record<BlockKind, number>>) => void; blocks: CopyBlock[]; categories?: string[]; disabled?: boolean }) {
+function BlockReferences({ value, base, onChange, blocks, categories, disabled, hideAbout }: { value: Partial<Record<BlockKind, number>>; base?: Partial<Record<BlockKind, number>>; onChange: (v: Partial<Record<BlockKind, number>>) => void; blocks: CopyBlock[]; categories?: string[]; disabled?: boolean; hideAbout?: boolean }) {
   const { me, can } = useAuth()
   const label = (id: number) => blocks.find(b => b.id === id)?.name || `文案 #${id}（不可用或无权查看）`
   return <div className="stack" style={{ gap: 8 }}>
     <div className="row"><div className="sub-title">公共文案段</div><span className="grow" />{can('copy.view') && <Link className="link fs-12" to="/copy?mode=blocks">管理文案段</Link>}</div>
     <div className="form-row">
-      {(Object.keys(BLOCK_KINDS) as BlockKind[]).map(kind => {
+      {(Object.keys(BLOCK_KINDS) as BlockKind[]).filter(kind => !hideAbout || kind !== 'about').map(kind => {
         const effective = kind in value ? value[kind] || 0 : base?.[kind] || 0
         const selected = blocks.find(b => b.id === effective)
         const choices = blocks.filter(b => b.kind === kind && !b.archived && (!categories?.length || !b.categories.length || categories.some(c => b.categories.includes(c))))
