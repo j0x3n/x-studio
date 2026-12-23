@@ -20,10 +20,10 @@ export const STATUS_LABEL: Record<string, string> = {
 }
 
 export const STATUS_PILL: Record<string, string> = {
-  pending: 'neutral',
-  quoted: 'info',
-  taken: 'success',
-  skip: 'danger',
+  pending: 'pill-neutral',
+  quoted: 'pill-info',
+  taken: 'pill-success',
+  skip: 'pill-danger',
 }
 
 export const LINK_KIND_LABEL: Record<string, string> = {
@@ -335,10 +335,10 @@ export function fmtDateTime(iso: string | undefined): string {
 }
 
 export function priorityKind(it: Pick<SourcingItem, 'pool' | 'priority'>): string {
-  if (it.pool === 'eliminated') return 'danger'
-  if (it.priority.startsWith('P0')) return 'warning'
-  if (it.pool === 'backup') return 'purple'
-  return 'info'
+  if (it.pool === 'eliminated') return 'pill-danger'
+  if (it.priority.startsWith('P0')) return 'pill-warning'
+  if (it.pool === 'backup') return 'pill-purple'
+  return 'pill-info'
 }
 
 export function coverMedia(it: Pick<SourcingItem, 'media'>): ItemMedia | null {

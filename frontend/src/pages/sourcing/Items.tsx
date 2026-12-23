@@ -146,12 +146,10 @@ export function SourcingItems() {
           />
 
           <div className="page-tools">
-            <div className="sc-row" style={{ flex: 1, minWidth: 0 }}>
-              <div className="input-wrap" style={{ position: 'relative', flex: '1 1 160px', maxWidth: 320 }}>
-                <Search style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', width: 14, height: 14, color: 'var(--text-3)' }} />
+            <div className="sc-tools-bar">
+              <div className="field sc-search-field">
+                <Search />
                 <input
-                  className="input"
-                  style={{ width: '100%', paddingLeft: 28 }}
                   placeholder="搜编号、款名、档口、备注…"
                   value={searchInput}
                   onChange={e => setSearchInput(e.target.value)}
@@ -192,8 +190,9 @@ export function SourcingItems() {
               >
                 <SlidersHorizontal />筛选{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
               </button>
+
+              <span className="sc-sub mono sc-tools-count">{items.length} 款</span>
             </div>
-            <span className="sc-sub mono">{items.length} 款</span>
           </div>
 
           {error && (
@@ -237,7 +236,7 @@ export function SourcingItems() {
                       </div>
                       {it.pool !== 'eliminated' && (
                         <span className="sc-item-status">
-                          <Pill kind={STATUS_PILL[it.status] || 'neutral'}>
+                          <Pill kind={STATUS_PILL[it.status] || 'pill-neutral'}>
                             {STATUS_LABEL[it.status] || it.status}
                           </Pill>
                         </span>
@@ -248,9 +247,9 @@ export function SourcingItems() {
                     </div>
                     <div className="sc-item-body">
                       <div className="sc-row" style={{ gap: 4 }}>
-                        <Pill kind="neutral" dot={false}>{it.category}</Pill>
-                        {supQuoted && <Pill kind="teal" dot={false}>商家已报 {fmtOptRange(it.supplier_quote_low, it.supplier_quote_high)}</Pill>}
-                        {it.is_over_budget && <Pill kind="danger" dot={false}>超预算</Pill>}
+                        <Pill kind="pill-neutral" dot={false}>{it.category}</Pill>
+                        {supQuoted && <Pill kind="pill-teal" dot={false}>商家已报 {fmtOptRange(it.supplier_quote_low, it.supplier_quote_high)}</Pill>}
+                        {it.is_over_budget && <Pill kind="pill-danger" dot={false}>超预算</Pill>}
                       </div>
                       <div className="sc-item-title">{it.cn_name}</div>
                       {it.pool === 'eliminated' ? (

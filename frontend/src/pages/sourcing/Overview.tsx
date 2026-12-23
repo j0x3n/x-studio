@@ -111,7 +111,7 @@ export function SourcingOverview() {
                     <h2 className="sc-card-title">{settings?.title || '选品拿样工作台'}</h2>
                     <div className="sc-hero-meta" style={{ marginTop: 4 }}>
                       {settings?.launch_date && (
-                        <Pill kind={launchDays !== null && launchDays <= 14 ? 'warning' : 'info'} dot={false}>
+                        <Pill kind={launchDays !== null && launchDays <= 14 ? 'pill-warning' : 'pill-info'} dot={false}>
                           上新目标 {settings.launch_date}
                           {launchDays !== null && Number.isFinite(launchDays)
                             ? launchDays >= 0 ? ` · 剩 ${launchDays} 天` : ` · 已过 ${-launchDays} 天`
@@ -121,7 +121,7 @@ export function SourcingOverview() {
                       {settings?.reserve_note && <span className="sc-sub">{settings.reserve_note}</span>}
                     </div>
                   </div>
-                  <Pill kind={summary.over_cap_high ? 'danger' : 'success'}>
+                  <Pill kind={summary.over_cap_high ? 'pill-danger' : 'pill-success'}>
                     {summary.over_cap_high
                       ? (summary.over_cap_mid ? '中位已超预算上限' : '最高档略超预算上限')
                       : `余量 ¥${fmtMoney(Math.max(0, summary.budget_cap - summary.grand_total_high))}`}
@@ -234,7 +234,7 @@ export function SourcingOverview() {
                       >
                         <div className="sc-gap-top">
                           <span className="sc-gap-cat">{g.category}</span>
-                          <Pill kind={need ? 'warning' : 'neutral'} dot={false}>
+                          <Pill kind={need ? 'pill-warning' : 'pill-neutral'} dot={false}>
                             {Math.round(g.target_share * 100)}%
                           </Pill>
                         </div>

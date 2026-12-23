@@ -474,7 +474,7 @@ export function SourcingItemDetail() {
         title={item ? `${item.slot} ${item.cn_name}` : '款式详情'}
       >
         {item && (
-          <Pill kind={STATUS_PILL[item.status] || 'neutral'}>
+          <Pill kind={STATUS_PILL[item.status] || 'pill-neutral'}>
             {STATUS_LABEL[item.status] || item.status}
           </Pill>
         )}
@@ -541,8 +541,8 @@ export function SourcingItemDetail() {
                 <div className="sc-row">
                   <span className="sc-slot-chip">{item.slot}</span>
                   <Pill kind={priorityKind(item)} dot={false}>{item.priority}</Pill>
-                  <Pill kind="neutral" dot={false}>{POOL_LABEL[item.pool] || item.pool}</Pill>
-                  <Pill kind="neutral" dot={false}>{item.category}</Pill>
+                  <Pill kind="pill-neutral" dot={false}>{POOL_LABEL[item.pool] || item.pool}</Pill>
+                  <Pill kind="pill-neutral" dot={false}>{item.category}</Pill>
                 </div>
 
                 {canEdit && (
@@ -841,6 +841,7 @@ export function SourcingItemDetail() {
                           <button
                             type="button"
                             className="btn btn-secondary"
+                            style={{ flexShrink: 0 }}
                             onClick={async () => { if (await handleAddNote(noteInput)) setNoteInput('') }}
                           >
                             追记
@@ -888,6 +889,7 @@ export function SourcingItemDetail() {
                         <button
                           type="button"
                           className="btn btn-secondary"
+                          style={{ flexShrink: 0 }}
                           onClick={async () => {
                             try { await navigator.clipboard.writeText(form.title_template); toast('已复制标题模板', 'ok') } catch { toast('复制失败', 'error') }
                           }}
@@ -1030,7 +1032,7 @@ export function SourcingItemDetail() {
                                   <td>{c.shop_name}</td>
                                   <td className="mono">¥{fmtMoney(c.price_cny)}</td>
                                   <td>{c.sales_text}</td>
-                                  <td><Pill kind={c.material_label.includes('真') ? 'success' : c.material_label.includes('仿') ? 'danger' : 'neutral'} dot={false}>{c.material_label}</Pill></td>
+                                  <td><Pill kind={c.material_label.includes('真') ? 'pill-success' : c.material_label.includes('仿') ? 'pill-danger' : 'pill-neutral'} dot={false}>{c.material_label}</Pill></td>
                                   <td>{c.is_match}</td>
                                 </tr>
                               ))}
@@ -1063,7 +1065,7 @@ export function SourcingItemDetail() {
                           if (!gate) return null
                           return (
                             <div key={key} className="sc-audit-gate">
-                              <Pill kind={gate.status === 'PASS' ? 'success' : gate.status === 'FAIL' ? 'danger' : 'warning'} dot={false}>
+                              <Pill kind={gate.status === 'PASS' ? 'pill-success' : gate.status === 'FAIL' ? 'pill-danger' : 'pill-warning'} dot={false}>
                                 {gate.status || '-'}
                               </Pill>
                               <div>

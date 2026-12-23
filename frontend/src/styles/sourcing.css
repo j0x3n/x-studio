@@ -242,8 +242,12 @@
 .sc-gap-card.need .sc-gap-diff { color: var(--warning-text); font-weight: 600; }
 
 /* ---------- 在选列表 /sourcing/items ---------- */
+.sc-tools-bar { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-width: 0; }
+.sc-search-field { flex: 1 1 200px; max-width: 280px; min-width: 140px; cursor: text; }
 .sc-mobile-filter-btn { display: none; }
-.sc-desktop-filters { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.sc-desktop-filters { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: nowrap; flex-shrink: 0; }
+.sc-desktop-filters .select { width: 112px; flex: 0 0 auto; }
+.sc-tools-count { margin-left: auto; white-space: nowrap; flex-shrink: 0; }
 .sc-items-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -296,6 +300,8 @@
   font-weight: 600;
 }
 .sc-item-status { position: absolute; top: 8px; right: 8px; }
+.sc-item-badges-tl .pill,
+.sc-item-status .pill { box-shadow: 0 1px 4px var(--overlay); }
 .sc-item-imgcnt {
   position: absolute;
   right: 8px;
@@ -606,8 +612,9 @@
   .sc-target-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sc-form-grid-2,
   .sc-form-grid-3 { grid-template-columns: 1fr; }
+  .sc-search-field { flex: 1 1 auto; max-width: none; min-width: 0; }
   .sc-desktop-filters { display: none; }
-  .sc-mobile-filter-btn { display: inline-flex; min-height: 36px; }
+  .sc-mobile-filter-btn { display: inline-flex; min-height: 36px; flex-shrink: 0; }
   .sc-items-grid { grid-template-columns: 1fr; }
   .sc-calc-bar { grid-template-columns: 1fr; }
   .sc-status-seg button { min-height: 44px; }

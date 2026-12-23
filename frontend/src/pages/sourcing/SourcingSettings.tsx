@@ -229,7 +229,7 @@ export function SourcingSettings() {
               <section className="sc-card">
                 <div className="sc-card-head">
                   <h2 className="sc-card-title">六大品类目标占比 (%)</h2>
-                  <Pill kind={targetValid ? 'success' : 'danger'} dot={false}>
+                  <Pill kind={targetValid ? 'pill-success' : 'pill-danger'} dot={false}>
                     合计 {targetSumPct}%
                   </Pill>
                 </div>
