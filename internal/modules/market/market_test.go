@@ -190,6 +190,38 @@ func TestTokens(t *testing.T) {
 	}
 }
 
+func TestTokenScopes(t *testing.T) {
+	f := boot(t)
+	f.exec("INSERT INTO roles(key, name, builtin, scope, perms, created_at) VALUES('buyer','选品',0,'all',?,?)", core.JS([]string{core.SourcingView, core.SourcingEdit}), core.Now())
+	f.user("buyer1", "buyer")
+	f.login("buyer1")
+	// 仅有 sourcing.edit 不可申请 market.ingest，默认 scope 也不通过
+	f.call("POST", "/api/market/tokens", []byte(`{"name":"越权"}`), "", 403)
+	f.call("POST", "/api/market/tokens", []byte(`{"name":"越权2","scopes":["market.ingest"]}`), "", 403)
+	f.call("POST", "/api/market/tokens", []byte(`{"name":"非法","scopes":["admin.all"]}`), "", 400)
+	created := f.call("POST", "/api/market/tokens", []byte(`{"name":"选品脚本","scopes":["sourcing.agent","sourcing.agent"]}`), "", 201)
+	tok := created["token"].(string)
+	if _, err := f.m.authenticateToken(tok, core.SourcingAgent); err != nil {
+		t.Fatalf("sourcing.agent auth failed: %v", err)
+	}
+	if _, err := f.m.authenticateToken(tok, core.MarketIngest); err == nil {
+		t.Fatal("sourcing.agent token must not authorize market.ingest")
+	}
+	// 无权限角色被拒绝
+	f.user("des1", "designer")
+	f.login("des1")
+	f.call("GET", "/api/market/tokens", nil, "", 403)
+	f.call("POST", "/api/market/tokens", []byte(`{"name":"拒绝","scopes":["sourcing.agent"]}`), "", 403)
+	// operator 有 market.import 但默认无 sourcing.edit
+	f.user("op_scope", "operator")
+	f.login("op_scope")
+	f.call("POST", "/api/market/tokens", []byte(`{"name":"越权选品","scopes":["sourcing.agent"]}`), "", 403)
+	def := f.call("POST", "/api/market/tokens", []byte(`{"name":"默认采集"}`), "", 201)
+	if _, err := f.m.authenticateToken(def["token"].(string), core.MarketIngest); err != nil {
+		t.Fatalf("default token should grant market.ingest: %v", err)
+	}
+}
+
 func TestIngestDuplicateOverwriteUnitsLimitAndRate(t *testing.T) {
 	f := boot(t)
 	shop := f.shop()

@@ -47,9 +47,9 @@ func (m *Module) Routes(r *core.Router) {
 	r.Handle("GET /api/market/snapshots/{id}", core.MarketView, g(m.getSnapshot))
 	r.Handle("GET /api/market/shops/{id}/settings", core.MarketView, g(m.getShopSettings))
 	r.Handle("PUT /api/market/shops/{id}/settings", core.MarketImport, g(m.putShopSettings))
-	r.Handle("GET /api/market/tokens", core.MarketImport, g(m.listTokens))
-	r.Handle("POST /api/market/tokens", core.MarketImport, g(m.createToken))
-	r.Handle("DELETE /api/market/tokens/{id}", core.MarketImport, g(m.revokeToken))
+	r.Handle("GET /api/market/tokens", core.Scoped, g(m.listTokens))
+	r.Handle("POST /api/market/tokens", core.Scoped, g(m.createToken))
+	r.Handle("DELETE /api/market/tokens/{id}", core.Scoped, g(m.revokeToken))
 }
 
 func (m *Module) guard(h http.HandlerFunc) http.HandlerFunc {

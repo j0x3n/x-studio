@@ -244,12 +244,16 @@ function Import({ shopId }: { shopId: number }) {
 }
 
 function Collect({ shopId }: { shopId: number }) {
+  const { can } = useAuth()
   const toast = useToast()
+  const canIngest = can('market.import')
+  const canSourcingEdit = can('sourcing.edit')
   const [tokens, setTokens] = useState<Token[] | null>(null)
   const [snaps, setSnaps] = useState<Snapshot[] | null>(null)
   const [budget, setBudget] = useState('')
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
+  const [scopes, setScopes] = useState<string[]>(() => (canIngest ? ['market.ingest'] : ['sourcing.agent']))
   const [plain, setPlain] = useState('')
   const loadTokens = useCallback(() => marketApi.tokens().then(r => setTokens(r.items || [])).catch(e => { toast(errText(e), 'error'); setTokens([]) }), [toast])
   useEffect(() => { loadTokens() }, [loadTokens])
@@ -257,12 +261,14 @@ function Collect({ shopId }: { shopId: number }) {
     marketApi.snapshots({ shop_id: shopId }).then(r => setSnaps(r.items || [])).catch(() => setSnaps([]))
     marketApi.shop(shopId).then(r => setBudget(r.daily_budget_cents === null ? '' : String(r.daily_budget_cents / 100))).catch(() => setBudget(''))
   }, [shopId])
+  const toggleScope = (s: string) => setScopes(prev => (prev.includes(s) ? prev.filter(x => x !== s) : [...prev, s]))
   const create = async () => {
     if (!name.trim()) return toast('给令牌起个名字，比如「办公室 Chrome」', 'error')
-    try { const r = await marketApi.createToken(name.trim()); setPlain(r.token); setName(''); loadTokens() } catch (e) { toast(errText(e), 'error') }
+    if (scopes.length === 0) return toast('请至少勾选一个令牌范围', 'error')
+    try { const r = await marketApi.createToken(name.trim(), scopes); setPlain(r.token); setName(''); loadTokens() } catch (e) { toast(errText(e), 'error') }
   }
   const revoke = async (t: Token) => {
-    if (!confirm(`吊销「${t.name}」？用这个令牌的采集助手会马上失效。`)) return
+    if (!confirm(`吊销「${t.name}」？使用这个令牌的脚本会马上失效。`)) return
     try { await marketApi.revokeToken(t.id); loadTokens() } catch (e) { toast(errText(e), 'error') }
   }
   const saveBudget = async () => {
@@ -276,15 +282,15 @@ function Collect({ shopId }: { shopId: number }) {
       <div className="stack">
         <section className="panel">
           <div className="panel-head">
-            <div className="titles"><div className="panel-title">采集令牌</div><div className="panel-sub">采集助手用它把数据发回来，只能调「发送数据」这一个接口；每人最多 10 个</div></div>
-            <button className="btn btn-secondary btn-sm" disabled={active.length >= 10} onClick={() => { setCreating(true); setPlain('') }}><Plus />新建令牌</button>
+            <div className="titles"><div className="panel-title">采集与脚本令牌</div><div className="panel-sub">按范围授权：<code>market.ingest</code> 供采集助手，<code>sourcing.agent</code> 供选品/拍立淘脚本；每人最多 10 个</div></div>
+            <button className="btn btn-secondary btn-sm" disabled={active.length >= 10} onClick={() => { setCreating(true); setPlain(''); setScopes(canIngest ? ['market.ingest'] : ['sourcing.agent']) }}><Plus />新建令牌</button>
           </div>
-          {!tokens ? <Loading /> : !tokens.length ? <Empty title="还没有令牌" desc="新建一个，填进浏览器里的采集助手。" /> : (
+          {!tokens ? <Loading /> : !tokens.length ? <Empty title="还没有令牌" desc="新建一个，填进浏览器采集助手或本机脚本环境变量。" /> : (
             <div className="list">{tokens.map(t => (
               <div key={t.id} className="list-item">
                 <KeyRound className="t3" size={16} />
                 <span className="grow stack" style={{ gap: 2, minWidth: 0 }}>
-                  <span className="cell-title inline">{t.name}<span className="mono t4 fs-12">{t.prefix}…</span>{t.revoked_at && <span className="tag tag-gray">已吊销</span>}</span>
+                  <span className="cell-title inline">{t.name}<span className="mono t4 fs-12">{t.prefix}…</span>{(t.scopes || []).map(sc => <Pill key={sc} kind={sc === 'sourcing.agent' ? 'pill-purple' : 'pill-info'} dot={false}>{sc === 'sourcing.agent' ? '选品脚本' : '数据采集'}</Pill>)}{t.revoked_at && <span className="tag tag-gray">已吊销</span>}</span>
                   <span className="fs-12 t3">建于 {fmtDate(t.created_at)} · {t.last_used_at ? `最近使用 ${fmtAgo(t.last_used_at)}` : '还没用过'}</span>
                 </span>
                 {!t.revoked_at && <button className="btn btn-ghost btn-sm" onClick={() => revoke(t)}><Trash2 />吊销</button>}
@@ -327,7 +333,27 @@ function Collect({ shopId }: { shopId: number }) {
               <div className="status-note">令牌只显示这一次，关掉就再也看不到了。马上复制到采集助手里。</div>
               <div className="row" style={{ gap: 6 }}><input className="input mono grow" readOnly value={plain} onFocus={e => e.target.select()} /><button className="btn btn-secondary" onClick={() => navigator.clipboard?.writeText(plain).then(() => toast('已复制', 'ok'))}><Copy />复制</button></div>
             </div>
-          ) : <Field label="名字" hint="用在哪台电脑、哪个浏览器，方便以后吊销"><input className="input" autoFocus value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Enter' && create()} /></Field>}
+          ) : (
+            <div className="stack">
+              <Field label="名字" hint="用在哪台电脑、哪个脚本，方便以后吊销"><input className="input" autoFocus value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Enter' && create()} /></Field>
+              <Field label="授权范围">
+                <div className="stack" style={{ gap: 8 }}>
+                  {canIngest && (
+                    <label className="row" style={{ gap: 8, cursor: 'pointer' }}>
+                      <input type="checkbox" checked={scopes.includes('market.ingest')} onChange={() => toggleScope('market.ingest')} />
+                      <span>数据采集 <span className="mono t3 fs-12">market.ingest</span></span>
+                    </label>
+                  )}
+                  {canSourcingEdit && (
+                    <label className="row" style={{ gap: 8, cursor: 'pointer' }}>
+                      <input type="checkbox" checked={scopes.includes('sourcing.agent')} onChange={() => toggleScope('sourcing.agent')} />
+                      <span>选品脚本 <span className="mono t3 fs-12">sourcing.agent</span></span>
+                    </label>
+                  )}
+                </div>
+              </Field>
+            </div>
+          )}
         </Drawer>
       )}
     </div>

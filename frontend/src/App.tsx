@@ -37,6 +37,12 @@ import { DocumentImport } from './pages/DocumentImport'
 import { CreativeReview } from './pages/CreativeReview'
 import { Market } from './pages/Market'
 import { Advice } from './pages/Advice'
+import { SourcingOverview } from './pages/sourcing/Overview'
+import { SourcingInbox } from './pages/sourcing/Inbox'
+import { SourcingItems } from './pages/sourcing/Items'
+import { SourcingItemDetail } from './pages/sourcing/ItemDetail'
+import { SourcingFeed } from './pages/sourcing/Feed'
+import { SourcingSettings } from './pages/sourcing/SourcingSettings'
 
 // 占位页（目前只用于地址不存在）
 function Soon({ title, desc }: { title: string; desc: string }) {
@@ -72,6 +78,12 @@ export function App() {
         <Route path="creative/review" element={<CreativeReview />} />
         <Route path="market" element={<Market />} />
         <Route path="advice" element={<Advice />} />
+        <Route path="sourcing" element={<SourcingOverview />} />
+        <Route path="sourcing/inbox" element={<SourcingInbox />} />
+        <Route path="sourcing/items" element={<SourcingItems />} />
+        <Route path="sourcing/items/:id" element={<SourcingItemDetail />} />
+        <Route path="sourcing/feed" element={<SourcingFeed />} />
+        <Route path="sourcing/settings" element={<SourcingSettings />} />
         <Route path="tasks/:id?" element={<Tasks />} />
         <Route path="guide" element={<Navigate to="/kb/shooting-guide" replace />} />
         <Route path="inventory" element={<Inventory />} />

@@ -88,6 +88,7 @@ compose 为受限的容器内核设置 `CHROME_NO_SANDBOX=1`，Chrome 因而关�
 | `CHROME_PATH` | 自动寻找 Chrome / Chromium，最后尝试 Edge |
 | `WORKERS` | `2`，可设 1–32；同一款只允许一个排队或运行中的任务 |
 | `COOKIE_SECURE` | `0`；HTTPS 反向代理部署设 `1` |
+| `QUOTE_HOST` | 默认空（不启用商家端）；设独立主机名（如 `quote.xcc.im`、本机 `quote.localhost`）时该 Host 直达免登录选品报价页，主域不暴露商家端接口 |
 | `CHROME_NO_SANDBOX` | 默认未设置；仅受限运行环境确有需要时设 `1` |
 
 文本/看图每次请求限时 120 秒，图像请求使用 `IMAGE_TIMEOUT`；失败重试一次。所有测试只用 `httptest` 假 AI，不访问真实模型。缺少 `分拣.md`、`文案.md` 或 `违禁词.txt` 时，对应 AI 步骤返回中文错误；缺少 `补图.md` 时 enhance 记录提示并继续处理原图。违禁词表兼容“一行一个词”和 `级别<TAB>词<TAB>说明`，也兼容字面 `\t` 分隔。

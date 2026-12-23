@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -94,7 +95,51 @@ type Router struct {
 
 // TokenRoutes 是可以用个人令牌（Authorization: Bearer）调用的接口，值是令牌必须带的范围。
 // 其他接口只认登录会话，带了令牌也不算登录。
-var TokenRoutes = map[string]string{"POST /api/market/ingest": MarketIngest}
+var TokenRoutes = map[string]string{
+	"POST /api/market/ingest":           MarketIngest,
+	"GET /api/sourcing/agent/known":     SourcingAgent,
+	"GET /api/sourcing/agent/feed":      SourcingAgent,
+	"POST /api/sourcing/agent/feed-status": SourcingAgent,
+	"POST /api/sourcing/agent/candidates":  SourcingAgent,
+	"POST /api/sourcing/agent/media":    SourcingAgent,
+	"GET /api/sourcing/agent/media":     SourcingAgent,
+	"GET /api/sourcing/agent/queue":     SourcingAgent,
+	"POST /api/sourcing/agent/pailitao": SourcingAgent,
+}
+
+func NormalizeHost(h string) string {
+	h = strings.TrimSpace(strings.ToLower(h))
+	if host, _, err := net.SplitHostPort(h); err == nil {
+		return host
+	}
+	return h
+}
+
+func (a *Core) RegisterHost(host string, h http.Handler) {
+	key := NormalizeHost(host)
+	if key == "" || h == nil {
+		return
+	}
+	a.hostMu.Lock()
+	defer a.hostMu.Unlock()
+	if a.hostHandlers == nil {
+		a.hostHandlers = map[string]http.Handler{}
+	}
+	a.hostHandlers[key] = h
+}
+
+func (a *Core) hostHandler(host string) http.Handler {
+	key := NormalizeHost(host)
+	if key == "" {
+		return nil
+	}
+	a.hostMu.RLock()
+	defer a.hostMu.RUnlock()
+	if a.hostHandlers == nil {
+		return nil
+	}
+	return a.hostHandlers[key]
+}
 
 const Public = "@public"
 const LoggedIn = "@login"
@@ -131,6 +176,10 @@ func (a *Core) serve(w http.ResponseWriter, r *http.Request) {
 			Fail(w, 500, "服务器处理异常")
 		}
 	}()
+	if h := a.hostHandler(r.Host); h != nil {
+		h.ServeHTTP(w, r)
+		return
+	}
 	if r.Method != "GET" && r.Method != "HEAD" && r.Header.Get("X-Requested-With") != "fetch" {
 		Fail(w, 403, "缺少 X-Requested-With: fetch 请求头")
 		return

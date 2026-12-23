@@ -10,6 +10,7 @@ services:
     environment:
       # 不用 rembg 抠图服务（都走 GPT），像素锁定抠图用普通方式
       REMBG_URL: ""
+      # 选品商家报价独立域名（如 quote.xcc.im）从 .env 传入 QUOTE_HOST，留空则不启用商家端
     volumes:
       - xs-data:/app/data
     ports:
