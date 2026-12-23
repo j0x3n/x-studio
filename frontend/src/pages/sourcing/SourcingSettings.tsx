@@ -23,10 +23,6 @@ export function SourcingSettings() {
   const [quoteUrl, setQuoteUrl] = useState('')
 
   const [title, setTitle] = useState('')
-  const [launchDate, setLaunchDate] = useState('')
-  const [budgetCap, setBudgetCap] = useState('')
-  const [pkgBudget, setPkgBudget] = useState('')
-  const [reserveNote, setReserveNote] = useState('')
   const [targets, setTargets] = useState<Record<string, string>>({})
   const [blacklistText, setBlacklistText] = useState('')
 
@@ -50,10 +46,6 @@ export function SourcingSettings() {
       setQuoteHost(resp.quote_host)
       setQuoteUrl(resp.quote_url)
       setTitle(s.title)
-      setLaunchDate(s.launch_date)
-      setBudgetCap(String(s.budget_cap_cny))
-      setPkgBudget(String(s.pkg_budget_cny))
-      setReserveNote(s.reserve_note)
       const pctMap: Record<string, string> = {}
       const keys = new Set([...CATEGORIES, ...Object.keys(s.category_targets || {})])
       for (const k of keys) {
@@ -107,10 +99,6 @@ export function SourcingSettings() {
         .filter(Boolean)
       await patchSettings({
         title: title.trim(),
-        launch_date: launchDate.trim(),
-        budget_cap_cny: Number(budgetCap || 0),
-        pkg_budget_cny: Number(pkgBudget || 0),
-        reserve_note: reserveNote.trim(),
         category_targets,
         leak_blacklist,
       })
@@ -204,25 +192,9 @@ export function SourcingSettings() {
               </section>
 
               <section className="sc-card">
-                <h2 className="sc-card-title">基础预算与目标</h2>
-                <div className="sc-form-grid-2">
-                  <Field label="工作台标题">
-                    <input className="input" value={title} onChange={e => setTitle(e.target.value)} />
-                  </Field>
-                  <Field label="上新目标日期">
-                    <input className="input" type="date" value={launchDate} onChange={e => setLaunchDate(e.target.value)} />
-                  </Field>
-                </div>
-                <div className="sc-form-grid-2">
-                  <Field label="拿样总预算上限 (¥)">
-                    <input className="input" type="number" inputMode="decimal" value={budgetCap} onChange={e => setBudgetCap(e.target.value)} />
-                  </Field>
-                  <Field label="包材预留预算 (¥)">
-                    <input className="input" type="number" inputMode="decimal" value={pkgBudget} onChange={e => setPkgBudget(e.target.value)} />
-                  </Field>
-                </div>
-                <Field label="预算说明备注">
-                  <input className="input" value={reserveNote} onChange={e => setReserveNote(e.target.value)} />
+                <h2 className="sc-card-title">基础信息</h2>
+                <Field label="工作台标题">
+                  <input className="input" value={title} onChange={e => setTitle(e.target.value)} />
                 </Field>
               </section>
 

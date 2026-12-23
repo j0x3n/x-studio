@@ -156,14 +156,28 @@ export type CategoryGap = {
   gap: number
 }
 
+export type RecentSupplierQuote = {
+  id: number
+  slot: string
+  cn_name: string
+  category: string
+  quote_low: number | null
+  quote_high: number | null
+  note: string
+  updated_at: string
+}
+
 export type BudgetSummary = {
   main_count: number
   backup_count: number
   eliminated_count: number
   active_count: number
   p0_count: number
+  p0_pending_count: number
   taken_count: number
   quoted_count: number
+  pending_quote_count: number
+  quoted_not_taken_count: number
   supplier_quoted_count: number
   skip_count: number
   earrings_main: number
@@ -173,7 +187,23 @@ export type BudgetSummary = {
   gaps: CategoryGap[]
   inbox_count: number
   queued_count: number
+  feed_pending_count: number
   early_trend_due: number
+  week_start: string
+  week_items_added: number
+  month_items_added: number
+  week_candidates_added: number
+  week_taken: number
+  week_supplier_quoted: number
+  week_products_created: number
+  last_sourcing_at: string
+  days_since_sourcing: number | null
+  last_listing_at: string
+  days_since_listing: number | null
+  last_listing_source: '' | 'published' | 'product'
+  last_supplier_quote_at: string
+  days_since_supplier_quote: number | null
+  recent_supplier_quotes: RecentSupplierQuote[]
   planned_low: number
   planned_mid: number
   planned_high: number

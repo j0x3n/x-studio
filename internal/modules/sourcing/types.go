@@ -225,44 +225,75 @@ type CategoryGap struct {
 	Gap         float64 `json:"gap"`
 }
 
+// RecentSupplierQuote 为最新商家报价动态条目。
+type RecentSupplierQuote struct {
+	ID        int64    `json:"id"`
+	Slot      string   `json:"slot"`
+	CNName    string   `json:"cn_name"`
+	Category  string   `json:"category"`
+	QuoteLow  *float64 `json:"quote_low"`
+	QuoteHigh *float64 `json:"quote_high"`
+	Note      string   `json:"note"`
+	UpdatedAt string   `json:"updated_at"`
+}
+
 // BudgetSummary 为选品总览汇总。
 type BudgetSummary struct {
-	MainCount           int            `json:"main_count"`
-	BackupCount         int            `json:"backup_count"`
-	EliminatedCount     int            `json:"eliminated_count"`
-	ActiveCount         int            `json:"active_count"`
-	P0Count             int            `json:"p0_count"`
-	TakenCount          int            `json:"taken_count"`
-	QuotedCount         int            `json:"quoted_count"`
-	SupplierQuotedCount int            `json:"supplier_quoted_count"`
-	SkipCount           int            `json:"skip_count"`
-	EarringsMain        int            `json:"earrings_main"`
-	BraceletsMain       int            `json:"bracelets_main"`
-	NecklacesMain       int            `json:"necklaces_main"`
-	CategoryCounts      map[string]int `json:"category_counts"`
-	Gaps                []CategoryGap  `json:"gaps"`
-	InboxCount          int            `json:"inbox_count"`
-	QueuedCount         int            `json:"queued_count"`
-	EarlyTrendDue       int            `json:"early_trend_due"`
-	PlannedLow          float64        `json:"planned_low"`
-	PlannedMid          float64        `json:"planned_mid"`
-	PlannedHigh         float64        `json:"planned_high"`
-	EffectiveLow        float64        `json:"effective_low"`
-	EffectiveMid        float64        `json:"effective_mid"`
-	EffectiveHigh       float64        `json:"effective_high"`
-	FreightTotal        float64        `json:"freight_total"`
-	PkgBudget           float64        `json:"pkg_budget"`
-	GrandTotalLow       float64        `json:"grand_total_low"`
-	GrandTotalMid       float64        `json:"grand_total_mid"`
-	GrandTotalHigh      float64        `json:"grand_total_high"`
-	BudgetCap           float64        `json:"budget_cap"`
-	BulkMainLow         float64        `json:"bulk_main_low"`
-	BulkMainMid         float64        `json:"bulk_main_mid"`
-	BulkMainHigh        float64        `json:"bulk_main_high"`
-	BackupPlannedLow    float64        `json:"backup_planned_low"`
-	BackupPlannedHigh   float64        `json:"backup_planned_high"`
-	OverCapHigh         bool           `json:"over_cap_high"`
-	OverCapMid          bool           `json:"over_cap_mid"`
+	MainCount              int                   `json:"main_count"`
+	BackupCount            int                   `json:"backup_count"`
+	EliminatedCount        int                   `json:"eliminated_count"`
+	ActiveCount            int                   `json:"active_count"`
+	P0Count                int                   `json:"p0_count"`
+	P0PendingCount         int                   `json:"p0_pending_count"`
+	TakenCount             int                   `json:"taken_count"`
+	QuotedCount            int                   `json:"quoted_count"`
+	PendingQuoteCount      int                   `json:"pending_quote_count"`
+	QuotedNotTakenCount    int                   `json:"quoted_not_taken_count"`
+	SupplierQuotedCount    int                   `json:"supplier_quoted_count"`
+	SkipCount              int                   `json:"skip_count"`
+	EarringsMain           int                   `json:"earrings_main"`
+	BraceletsMain          int                   `json:"bracelets_main"`
+	NecklacesMain          int                   `json:"necklaces_main"`
+	CategoryCounts         map[string]int        `json:"category_counts"`
+	Gaps                   []CategoryGap         `json:"gaps"`
+	InboxCount             int                   `json:"inbox_count"`
+	QueuedCount            int                   `json:"queued_count"`
+	FeedPendingCount       int                   `json:"feed_pending_count"`
+	EarlyTrendDue          int                   `json:"early_trend_due"`
+	WeekStart              string                `json:"week_start"`
+	WeekItemsAdded         int                   `json:"week_items_added"`
+	MonthItemsAdded        int                   `json:"month_items_added"`
+	WeekCandidatesAdded    int                   `json:"week_candidates_added"`
+	WeekTaken              int                   `json:"week_taken"`
+	WeekSupplierQuoted     int                   `json:"week_supplier_quoted"`
+	WeekProductsCreated    int                   `json:"week_products_created"`
+	LastSourcingAt         string                `json:"last_sourcing_at"`
+	DaysSinceSourcing      *int                  `json:"days_since_sourcing"`
+	LastListingAt          string                `json:"last_listing_at"`
+	DaysSinceListing       *int                  `json:"days_since_listing"`
+	LastListingSource      string                `json:"last_listing_source"`
+	LastSupplierQuoteAt    string                `json:"last_supplier_quote_at"`
+	DaysSinceSupplierQuote *int                  `json:"days_since_supplier_quote"`
+	RecentSupplierQuotes   []RecentSupplierQuote `json:"recent_supplier_quotes"`
+	PlannedLow             float64               `json:"planned_low"`
+	PlannedMid             float64               `json:"planned_mid"`
+	PlannedHigh            float64               `json:"planned_high"`
+	EffectiveLow           float64               `json:"effective_low"`
+	EffectiveMid           float64               `json:"effective_mid"`
+	EffectiveHigh          float64               `json:"effective_high"`
+	FreightTotal           float64               `json:"freight_total"`
+	PkgBudget              float64               `json:"pkg_budget"`
+	GrandTotalLow          float64               `json:"grand_total_low"`
+	GrandTotalMid          float64               `json:"grand_total_mid"`
+	GrandTotalHigh         float64               `json:"grand_total_high"`
+	BudgetCap              float64               `json:"budget_cap"`
+	BulkMainLow            float64               `json:"bulk_main_low"`
+	BulkMainMid            float64               `json:"bulk_main_mid"`
+	BulkMainHigh           float64               `json:"bulk_main_high"`
+	BackupPlannedLow       float64               `json:"backup_planned_low"`
+	BackupPlannedHigh      float64               `json:"backup_planned_high"`
+	OverCapHigh            bool                  `json:"over_cap_high"`
+	OverCapMid             bool                  `json:"over_cap_mid"`
 }
 
 // ShareItem 商家端严格白名单结构：恰好 8 个字段，UpdatedAt 不可加 omitempty。

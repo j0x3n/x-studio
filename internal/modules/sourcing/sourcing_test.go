@@ -351,3 +351,71 @@ func TestMediaUploadWebP2KAndPermissions(t *testing.T) {
 	// 删除 admin 备注
 	f.req(t, "DELETE", fmt.Sprintf("/api/sourcing/notes/%d", noteID), nil, 200)
 }
+
+func TestSummaryCadenceAndFreshness(t *testing.T) {
+	f := boot(t)
+	loc := chinaLocation()
+	now := time.Date(2026, 12, 23, 15, 0, 0, 0, loc) // 周三，本周一为 2026-12-21
+
+	insItem := func(slot, pool, cat, prio, status, created, updated, supAt string, supLo *float64, supNote string) {
+		t.Helper()
+		_, err := f.c.DB.Exec(`
+INSERT INTO sourcing_items(slot, pool, category, cn_name, priority, status, supplier_quote_low, supplier_note, supplier_updated_at, created_at, updated_at)
+VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+			slot, pool, cat, slot+" 款", prio, status, nullFloatPtr(supLo), supNote, supAt, created, updated)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	q1, q2, q3, q4, q5, q6 := 10.0, 20.0, 30.0, 40.0, 50.0, 60.0
+	insItem("E1", "main", "耳饰", "P0 必拿", "quoted", "2026-12-21T10:00:00+08:00", "2026-12-22T10:00:00+08:00", "2026-12-22T10:00:00+08:00", &q1, "n1")
+	insItem("E2", "main", "耳饰", "P0 必拿", "pending", "2026-12-10T10:00:00+08:00", "2026-12-10T10:00:00+08:00", "", nil, "")
+	insItem("E3", "main", "耳饰", "P1 优选", "taken", "2026-12-22T09:00:00+08:00", "2026-12-23T09:00:00+08:00", "2026-12-22T11:00:00+08:00", &q2, "n2")
+	insItem("B1", "backup", "手链", "P1 替补", "quoted", "2026-12-20T23:59:00+08:00", "2026-12-22T12:00:00+08:00", "2026-12-22T12:00:00+08:00", &q3, "n3")
+	insItem("B2", "main", "手链", "P1 优选", "quoted", "2026-12-01T10:00:00+08:00", "2026-12-22T13:00:00+08:00", "2026-12-22T13:00:00+08:00", &q4, "n4")
+	insItem("B3", "main", "手链", "P1 优选", "quoted", "2026-11-01T10:00:00+08:00", "2026-12-22T14:00:00+08:00", "2026-12-22T14:00:00+08:00", &q5, "n5")
+	insItem("N1", "main", "项链", "P1 优选", "quoted", "2026-11-01T10:00:00+08:00", "2026-12-22T15:00:00+08:00", "2026-12-22T15:00:00+08:00", &q6, "n6")
+
+	// 1. 尚无 published listing，回退到 products.created_at（2026-12-03 -> 距今 20 天）
+	_, err := f.c.DB.Exec(`INSERT INTO products(name, created_by, created_at, updated_at) VALUES('测试商品', 1, '2026-12-03T12:00:00+08:00', '2026-12-03T12:00:00+08:00')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := loadItems(f.c.DB, "all", "", "", "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, _ := loadSettings(f.c.DB)
+	sum := ComputeSummary(items, st)
+	f.m.fillActivitySummaryAt(&sum, items, now)
+
+	if sum.WeekStart != "2026-12-21" || sum.WeekItemsAdded != 2 || sum.WeekTaken != 1 || sum.WeekSupplierQuoted != 6 {
+		t.Fatalf("unexpected week stats: start=%s added=%d taken=%d sq=%d", sum.WeekStart, sum.WeekItemsAdded, sum.WeekTaken, sum.WeekSupplierQuoted)
+	}
+	if sum.P0PendingCount != 2 || sum.PendingQuoteCount != 1 || sum.QuotedNotTakenCount != 5 {
+		t.Fatalf("unexpected funnel: p0Pending=%d pendingQ=%d qNotTaken=%d", sum.P0PendingCount, sum.PendingQuoteCount, sum.QuotedNotTakenCount)
+	}
+	if sum.DaysSinceSourcing == nil || *sum.DaysSinceSourcing != 1 {
+		t.Fatalf("expected days_since_sourcing=1, got %v", sum.DaysSinceSourcing)
+	}
+	if sum.LastListingSource != "product" || sum.DaysSinceListing == nil || *sum.DaysSinceListing != 20 {
+		t.Fatalf("expected product fallback 20d, got src=%s days=%v", sum.LastListingSource, sum.DaysSinceListing)
+	}
+	if len(sum.RecentSupplierQuotes) != 5 || sum.RecentSupplierQuotes[0].Slot != "N1" || sum.RecentSupplierQuotes[4].Slot != "E3" {
+		t.Fatalf("unexpected recent quotes: %+v", sum.RecentSupplierQuotes)
+	}
+
+	// 2. 增加已上架 listing（2026-12-21 -> 距今 2 天），应优先采用 published
+	var pid int64
+	_ = f.c.DB.QueryRow(`SELECT id FROM products LIMIT 1`).Scan(&pid)
+	var sid int64
+	_ = f.c.DB.QueryRow(`SELECT id FROM shops LIMIT 1`).Scan(&sid)
+	if _, err := f.c.DB.Exec(`INSERT INTO listings(product_id, shop_id, status, created_by, created_at, updated_at) VALUES(?, ?, 'published', 1, '2026-12-21T10:00:00+08:00', '2026-12-21T10:00:00+08:00')`, pid, sid); err != nil {
+		t.Fatal(err)
+	}
+	sum2 := ComputeSummary(items, st)
+	f.m.fillActivitySummaryAt(&sum2, items, now)
+	if sum2.LastListingSource != "published" || sum2.DaysSinceListing == nil || *sum2.DaysSinceListing != 2 {
+		t.Fatalf("expected published 2d, got src=%s days=%v", sum2.LastListingSource, sum2.DaysSinceListing)
+	}
+}

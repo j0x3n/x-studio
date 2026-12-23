@@ -624,8 +624,8 @@ export function SourcingItemDetail() {
                     {liveCalc && (
                       <div className="sc-calc-bar">
                         <div>
-                          <div className="lbl">有效成本区间{liveCalc.over ? '（超预算）' : ''}</div>
-                          <div className={'val' + (liveCalc.over ? ' danger' : '')}>{fmtRange(liveCalc.effLow, liveCalc.effHigh)}</div>
+                          <div className="lbl">有效成本区间</div>
+                          <div className="val">{fmtRange(liveCalc.effLow, liveCalc.effHigh)}</div>
                         </div>
                         <div>
                           <div className="lbl">自然净赚区间</div>
@@ -714,10 +714,10 @@ export function SourcingItemDetail() {
                     </div>
 
                     <div className="sc-form-grid-2">
-                      <Field label="计划拿样低价 (¥)">
+                      <Field label="预估拿样低价 (¥)">
                         <input className="input" type="number" inputMode="decimal" disabled={!canEdit} value={form.sample_cost_low} onChange={e => setForm({ ...form, sample_cost_low: e.target.value })} />
                       </Field>
-                      <Field label="计划拿样高价 (¥)">
+                      <Field label="预估拿样高价 (¥)">
                         <input className="input" type="number" inputMode="decimal" disabled={!canEdit} value={form.sample_cost_high} onChange={e => setForm({ ...form, sample_cost_high: e.target.value })} />
                       </Field>
                     </div>

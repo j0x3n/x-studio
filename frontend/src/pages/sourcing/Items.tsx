@@ -218,8 +218,8 @@ export function SourcingItems() {
                 const cover = coverMedia(it)
                 const supQuoted = hasSupplierQuote(it)
                 const effLabel = it.actual_quote_low != null || it.actual_quote_high != null
-                  ? '实录区间'
-                  : supQuoted ? '商家报价' : '计划区间'
+                  ? '实录报价'
+                  : supQuoted ? '商家报价' : '预估拿样'
                 return (
                   <Link key={it.id} className="sc-item-card" to={`/sourcing/items/${it.id}`}>
                     <div className="sc-item-media">
@@ -249,7 +249,6 @@ export function SourcingItems() {
                       <div className="sc-row" style={{ gap: 4 }}>
                         <Pill kind="pill-neutral" dot={false}>{it.category}</Pill>
                         {supQuoted && <Pill kind="pill-teal" dot={false}>商家已报 {fmtOptRange(it.supplier_quote_low, it.supplier_quote_high)}</Pill>}
-                        {it.is_over_budget && <Pill kind="pill-danger" dot={false}>超预算</Pill>}
                       </div>
                       <div className="sc-item-title">{it.cn_name}</div>
                       {it.pool === 'eliminated' ? (
@@ -260,7 +259,7 @@ export function SourcingItems() {
                         <div className="sc-item-metrics">
                           <div>
                             <div className="lbl">{effLabel}</div>
-                            <div className={'val' + (it.is_over_budget ? ' danger' : '')}>
+                            <div className="val">
                               {fmtRange(it.effective_low, it.effective_high)}
                             </div>
                           </div>

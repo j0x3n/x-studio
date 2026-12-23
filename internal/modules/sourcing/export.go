@@ -174,7 +174,7 @@ func (m *Module) ExportJSON() ([]byte, error) {
 		return nil, err
 	}
 	sum := ComputeSummary(items, st)
-	m.fillCandidateSummary(&sum)
+	m.fillActivitySummary(&sum, items)
 	payload := map[string]any{
 		"settings": st,
 		"summary":  sum,

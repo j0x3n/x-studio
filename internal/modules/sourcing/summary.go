@@ -2,20 +2,23 @@ package sourcing
 
 import (
 	"math"
+	"sort"
 	"strings"
 	"time"
 )
 
 func ComputeSummary(items []Item, st Settings) BudgetSummary {
 	sum := BudgetSummary{
-		BudgetCap:      st.BudgetCapCNY,
-		PkgBudget:      st.PkgBudgetCNY,
-		CategoryCounts: map[string]int{},
+		BudgetCap:            st.BudgetCapCNY,
+		PkgBudget:            st.PkgBudgetCNY,
+		CategoryCounts:       map[string]int{},
+		RecentSupplierQuotes: []RecentSupplierQuote{},
 	}
 	for _, c := range CategoryOrder {
 		sum.CategoryCounts[c] = 0
 	}
 	for _, it := range items {
+		hasQuote := hasActualOrSupplierQuote(it)
 		switch it.Pool {
 		case "main":
 			sum.MainCount++
@@ -31,6 +34,9 @@ func ComputeSummary(items []Item, st Settings) BudgetSummary {
 			}
 			if strings.HasPrefix(it.Priority, "P0") {
 				sum.P0Count++
+				if it.Status != "taken" && it.Status != "skip" {
+					sum.P0PendingCount++
+				}
 			}
 			if it.Status == "skip" {
 				sum.SkipCount++
@@ -43,6 +49,11 @@ func ComputeSummary(items []Item, st Settings) BudgetSummary {
 				sum.TakenCount++
 			} else if it.Status == "quoted" {
 				sum.QuotedCount++
+			}
+			if it.Status == "pending" && !hasQuote {
+				sum.PendingQuoteCount++
+			} else if (hasQuote || it.Status == "quoted") && it.Status != "taken" {
+				sum.QuotedNotTakenCount++
 			}
 			q := float64(it.Qty)
 			if q <= 0 {
@@ -62,6 +73,9 @@ func ComputeSummary(items []Item, st Settings) BudgetSummary {
 			sum.BackupCount++
 			sum.ActiveCount++
 			sum.CategoryCounts[it.Category]++
+			if strings.HasPrefix(it.Priority, "P0") && it.Status != "taken" && it.Status != "skip" {
+				sum.P0PendingCount++
+			}
 			if it.Status != "skip" && (it.SupplierQuoteLow != nil || it.SupplierQuoteHigh != nil) {
 				sum.SupplierQuotedCount++
 			}
@@ -75,6 +89,12 @@ func ComputeSummary(items []Item, st Settings) BudgetSummary {
 				sum.EffectiveHigh += it.EffectiveHigh * q
 				sum.EffectiveMid += ((it.EffectiveLow + it.EffectiveHigh) / 2) * q
 				sum.FreightTotal += it.FreightCNY
+			} else if it.Status != "skip" {
+				if it.Status == "pending" && !hasQuote {
+					sum.PendingQuoteCount++
+				} else if hasQuote || it.Status == "quoted" {
+					sum.QuotedNotTakenCount++
+				}
 			}
 			sum.BackupPlannedLow += it.SampleCostLow
 			sum.BackupPlannedHigh += it.SampleCostHigh
@@ -122,16 +142,250 @@ func ComputeSummary(items []Item, st Settings) BudgetSummary {
 	return sum
 }
 
+func hasActualOrSupplierQuote(it Item) bool {
+	return it.ActualQuoteLow != nil || it.ActualQuoteHigh != nil || it.SupplierQuoteLow != nil || it.SupplierQuoteHigh != nil
+}
+
 func round1(v float64) float64 {
 	return math.Round(v*10) / 10
 }
 
-func (m *Module) fillCandidateSummary(sum *BudgetSummary) {
-	today := time.Now().Format("2006-01-02")
+func chinaLocation() *time.Location {
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		return time.Local
+	}
+	return loc
+}
+
+func parseFlexTime(raw string, loc *time.Location) (time.Time, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return time.Time{}, false
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02 15:04:05"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.In(loc), true
+		}
+	}
+	if t, err := time.ParseInLocation("2006-01-02", s, loc); err == nil {
+		return t, true
+	}
+	return time.Time{}, false
+}
+
+func startOfWeekMonday(now time.Time, loc *time.Location) time.Time {
+	local := now.In(loc)
+	y, m, d := local.Date()
+	offset := (int(local.Weekday()) + 6) % 7 // 周一=0, 周日=6
+	return time.Date(y, m, d, 0, 0, 0, 0, loc).AddDate(0, 0, -offset)
+}
+
+func daysBetween(from, now time.Time, loc *time.Location) int {
+	fy, fm, fd := from.In(loc).Date()
+	ny, nm, nd := now.In(loc).Date()
+	fromDay := time.Date(fy, fm, fd, 0, 0, 0, 0, loc)
+	nowDay := time.Date(ny, nm, nd, 0, 0, 0, 0, loc)
+	diff := int(nowDay.Sub(fromDay).Hours() / 24)
+	if diff < 0 {
+		return 0
+	}
+	return diff
+}
+
+func pickLater(cur time.Time, okCur bool, candRaw string, loc *time.Location) (time.Time, bool) {
+	t, ok := parseFlexTime(candRaw, loc)
+	if !ok {
+		return cur, okCur
+	}
+	if !okCur || t.After(cur) {
+		return t, true
+	}
+	return cur, true
+}
+
+func computeActivity(sum *BudgetSummary, items []Item, now time.Time, loc *time.Location) {
+	weekStart := startOfWeekMonday(now, loc)
+	monthStart := now.In(loc).AddDate(0, 0, -30)
+	sum.WeekStart = weekStart.Format("2006-01-02")
+
+	var lastSourcing time.Time
+	var hasSourcing bool
+	var lastSup time.Time
+	var hasSup bool
+
+	type quoteEntry struct {
+		t time.Time
+		q RecentSupplierQuote
+	}
+	quotes := make([]quoteEntry, 0)
+
+	for _, it := range items {
+		isActive := it.Pool == "main" || it.Pool == "backup"
+		if isActive {
+			addedRaw := it.BatchDate
+			if addedRaw == "" {
+				addedRaw = it.CreatedAt
+			}
+			if addedRaw == "" {
+				addedRaw = it.UpdatedAt
+			}
+			if t, ok := parseFlexTime(addedRaw, loc); ok {
+				if !t.Before(weekStart) {
+					sum.WeekItemsAdded++
+				}
+				if !t.Before(monthStart) {
+					sum.MonthItemsAdded++
+				}
+				if !hasSourcing || t.After(lastSourcing) {
+					lastSourcing = t
+					hasSourcing = true
+				}
+			}
+			if it.Status == "taken" {
+				if t, ok := parseFlexTime(it.UpdatedAt, loc); ok && !t.Before(weekStart) {
+					sum.WeekTaken++
+				}
+			}
+			if it.SupplierQuoteLow != nil || it.SupplierQuoteHigh != nil || strings.TrimSpace(it.SupplierNote) != "" {
+				if t, ok := parseFlexTime(it.SupplierUpdatedAt, loc); ok {
+					if !t.Before(weekStart) {
+						sum.WeekSupplierQuoted++
+					}
+					if !hasSup || t.After(lastSup) {
+						lastSup = t
+						hasSup = true
+					}
+					quotes = append(quotes, quoteEntry{
+						t: t,
+						q: RecentSupplierQuote{
+							ID:        it.ID,
+							Slot:      it.Slot,
+							CNName:    it.CNName,
+							Category:  it.Category,
+							QuoteLow:  it.SupplierQuoteLow,
+							QuoteHigh: it.SupplierQuoteHigh,
+							Note:      it.SupplierNote,
+							UpdatedAt: it.SupplierUpdatedAt,
+						},
+					})
+				} else {
+					quotes = append(quotes, quoteEntry{
+						q: RecentSupplierQuote{
+							ID:        it.ID,
+							Slot:      it.Slot,
+							CNName:    it.CNName,
+							Category:  it.Category,
+							QuoteLow:  it.SupplierQuoteLow,
+							QuoteHigh: it.SupplierQuoteHigh,
+							Note:      it.SupplierNote,
+							UpdatedAt: it.SupplierUpdatedAt,
+						},
+					})
+				}
+			}
+		}
+	}
+
+	sort.Slice(quotes, func(i, j int) bool {
+		if !quotes[i].t.Equal(quotes[j].t) {
+			return quotes[i].t.After(quotes[j].t)
+		}
+		return quotes[i].q.ID > quotes[j].q.ID
+	})
+	limit := min(5, len(quotes))
+	sum.RecentSupplierQuotes = make([]RecentSupplierQuote, 0, limit)
+	for i := 0; i < limit; i++ {
+		sum.RecentSupplierQuotes = append(sum.RecentSupplierQuotes, quotes[i].q)
+	}
+
+	if hasSourcing {
+		sum.LastSourcingAt = lastSourcing.Format(time.RFC3339)
+		d := daysBetween(lastSourcing, now, loc)
+		sum.DaysSinceSourcing = &d
+	}
+	if hasSup {
+		sum.LastSupplierQuoteAt = lastSup.Format(time.RFC3339)
+		d := daysBetween(lastSup, now, loc)
+		sum.DaysSinceSupplierQuote = &d
+	}
+}
+
+func (m *Module) fillActivitySummary(sum *BudgetSummary, items []Item) {
+	m.fillActivitySummaryAt(sum, items, time.Now())
+}
+
+func (m *Module) fillActivitySummaryAt(sum *BudgetSummary, items []Item, now time.Time) {
+	loc := chinaLocation()
+	computeActivity(sum, items, now, loc)
+
+	today := now.In(loc).Format("2006-01-02")
+	weekStart := startOfWeekMonday(now, loc)
+
 	_ = m.DB.QueryRow(`SELECT COUNT(*) FROM sourcing_candidates WHERE state='inbox'`).Scan(&sum.InboxCount)
 	_ = m.DB.QueryRow(`SELECT COUNT(*) FROM sourcing_candidates WHERE state='queued'`).Scan(&sum.QueuedCount)
+	_ = m.DB.QueryRow(`SELECT COUNT(*) FROM sourcing_feed_links WHERE status='pending'`).Scan(&sum.FeedPendingCount)
+
 	var itemDue, candDue int
 	_ = m.DB.QueryRow(`SELECT COUNT(*) FROM sourcing_items WHERE pool IN ('main','backup') AND trend_stage='EARLY_TREND' AND recheck_due_on<>'' AND recheck_due_on<=?`, today).Scan(&itemDue)
 	_ = m.DB.QueryRow(`SELECT COUNT(*) FROM sourcing_candidates WHERE state IN ('inbox','queued','inspiration') AND trend_stage='EARLY_TREND' AND recheck_due_on<>'' AND recheck_due_on<=?`, today).Scan(&candDue)
 	sum.EarlyTrendDue = itemDue + candDue
+
+	// 候选池本周新增与最近选品时间
+	lastSourcing, hasSourcing := parseFlexTime(sum.LastSourcingAt, loc)
+	if rows, err := m.DB.Query(`SELECT batch_date, created_at FROM sourcing_candidates WHERE state!='dismissed'`); err == nil {
+		for rows.Next() {
+			var batchDate, createdAt string
+			if err := rows.Scan(&batchDate, &createdAt); err == nil {
+				raw := batchDate
+				if raw == "" {
+					raw = createdAt
+				}
+				if t, ok := parseFlexTime(raw, loc); ok && !t.Before(weekStart) {
+					sum.WeekCandidatesAdded++
+				}
+				lastSourcing, hasSourcing = pickLater(lastSourcing, hasSourcing, createdAt, loc)
+				lastSourcing, hasSourcing = pickLater(lastSourcing, hasSourcing, batchDate, loc)
+			}
+		}
+		rows.Close()
+	}
+	if hasSourcing {
+		sum.LastSourcingAt = lastSourcing.Format(time.RFC3339)
+		d := daysBetween(lastSourcing, now, loc)
+		sum.DaysSinceSourcing = &d
+	}
+
+	// 只读查询商品库上新节奏（优先 listings WHERE status='published'，无则回退 products 最新 created_at）
+	var pubRaw string
+	if err := m.DB.QueryRow(`SELECT COALESCE(MAX(updated_at), '') FROM listings WHERE status='published'`).Scan(&pubRaw); err == nil && pubRaw != "" {
+		if t, ok := parseFlexTime(pubRaw, loc); ok {
+			sum.LastListingAt = t.Format(time.RFC3339)
+			sum.LastListingSource = "published"
+			d := daysBetween(t, now, loc)
+			sum.DaysSinceListing = &d
+		}
+	}
+	if sum.LastListingAt == "" {
+		var prodRaw string
+		if err := m.DB.QueryRow(`SELECT COALESCE(MAX(created_at), '') FROM products`).Scan(&prodRaw); err == nil && prodRaw != "" {
+			if t, ok := parseFlexTime(prodRaw, loc); ok {
+				sum.LastListingAt = t.Format(time.RFC3339)
+				sum.LastListingSource = "product"
+				d := daysBetween(t, now, loc)
+				sum.DaysSinceListing = &d
+			}
+		}
+	}
+	if rows, err := m.DB.Query(`SELECT created_at FROM products`); err == nil {
+		for rows.Next() {
+			var ca string
+			if err := rows.Scan(&ca); err == nil {
+				if t, ok := parseFlexTime(ca, loc); ok && !t.Before(weekStart) {
+					sum.WeekProductsCreated++
+				}
+			}
+		}
+		rows.Close()
+	}
 }

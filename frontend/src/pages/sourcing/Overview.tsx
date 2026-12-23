@@ -4,14 +4,24 @@ import { Copy, ListChecks, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { useAuth } from '../../lib/auth'
 import { useToast, errText } from '../../lib/toast'
 import {
-  fmtMoney,
-  fmtRange,
+  fmtDateTime,
+  fmtOptRange,
   getSettings,
   getSummary,
   type BudgetSummary,
   type SourcingSettingsResp,
 } from '../../lib/sourcing'
 import { Empty, Loading, Pill, Topbar } from '../../components/ui'
+
+function formatDaysAgo(days: number | null | undefined): string {
+  if (days == null) return '暂无'
+  if (days <= 0) return '今天'
+  return `${days} 天`
+}
+
+function shortDate(iso: string | undefined): string {
+  return iso ? iso.slice(0, 10) : ''
+}
 
 export function SourcingOverview() {
   const { can } = useAuth()
@@ -64,17 +74,31 @@ export function SourcingOverview() {
     }
   }
 
-  const settings = settingsResp?.settings
-  const cap = Math.max(summary?.budget_cap || 1, 1)
-  const lowPct = summary ? Math.min(100, (summary.grand_total_low / cap) * 100) : 0
-  const highPct = summary ? Math.min(100, (summary.grand_total_high / cap) * 100) : 0
-  const launchDays = settings?.launch_date
-    ? Math.ceil((new Date(settings.launch_date + 'T00:00:00').getTime() - Date.now()) / 86400000)
-    : null
+  const listingDays = summary?.days_since_listing ?? null
+  const listingTone = listingDays == null ? '' : listingDays >= 30 ? 'danger' : listingDays >= 14 ? 'warn' : 'ok'
+  const listingBadge = listingDays == null
+    ? null
+    : listingDays >= 30
+      ? { kind: 'pill-danger', label: '久未上新' }
+      : listingDays >= 14
+        ? { kind: 'pill-warning', label: '该上新了' }
+        : { kind: 'pill-success', label: '节奏正常' }
+
+  const sourcingDays = summary?.days_since_sourcing ?? null
+  const sourcingTone = sourcingDays == null ? '' : sourcingDays >= 14 ? 'danger' : sourcingDays >= 7 ? 'warn' : ''
+  const sourcingBadge = sourcingDays == null
+    ? null
+    : sourcingDays >= 14
+      ? { kind: 'pill-danger', label: '久未选品' }
+      : sourcingDays >= 7
+        ? { kind: 'pill-warning', label: '待补新款' }
+        : { kind: 'pill-success', label: '保持活跃' }
+
+  const recentQuotes = summary?.recent_supplier_quotes || []
 
   return (
     <>
-      <Topbar crumbs={['选品', '总览']} sub="实时汇总拿样区间预算、商家报价进展、六大品类缺口与待审/早鸟计数。">
+      <Topbar crumbs={['选品', '总览']} sub="跟踪选品与上新节奏、本周新增、报价拿样漏斗、六大品类缺口与最新商家报价。">
         {settingsResp?.quote_url && (
           <button type="button" className="btn btn-secondary" onClick={copyQuoteUrl}>
             <Copy />复制报价链接
@@ -108,70 +132,80 @@ export function SourcingOverview() {
               <section className="sc-card">
                 <div className="sc-card-head">
                   <div>
-                    <h2 className="sc-card-title">{settings?.title || '选品拿样工作台'}</h2>
-                    <div className="sc-hero-meta" style={{ marginTop: 4 }}>
-                      {settings?.launch_date && (
-                        <Pill kind={launchDays !== null && launchDays <= 14 ? 'pill-warning' : 'pill-info'} dot={false}>
-                          上新目标 {settings.launch_date}
-                          {launchDays !== null && Number.isFinite(launchDays)
-                            ? launchDays >= 0 ? ` · 剩 ${launchDays} 天` : ` · 已过 ${-launchDays} 天`
-                            : ''}
-                        </Pill>
-                      )}
-                      {settings?.reserve_note && <span className="sc-sub">{settings.reserve_note}</span>}
-                    </div>
+                    <h2 className="sc-card-title">{settingsResp?.settings?.title || '选品工作台'}</h2>
+                    <span className="sc-sub">
+                      本周（{summary.week_start} 起）选品与上新节奏提醒
+                    </span>
                   </div>
-                  <Pill kind={summary.over_cap_high ? 'pill-danger' : 'pill-success'}>
-                    {summary.over_cap_high
-                      ? (summary.over_cap_mid ? '中位已超预算上限' : '最高档略超预算上限')
-                      : `余量 ¥${fmtMoney(Math.max(0, summary.budget_cap - summary.grand_total_high))}`}
-                  </Pill>
-                </div>
-
-                <div className="sc-meter-track" aria-label="预算区间进度条">
-                  <div className={'sc-meter-low' + (summary.over_cap_mid ? ' over' : '')} style={{ width: `${lowPct}%` }} />
-                  <div
-                    className={'sc-meter-range' + (summary.over_cap_high ? ' over' : '')}
-                    style={{ left: `${lowPct}%`, width: `${Math.max(0, highPct - lowPct)}%` }}
-                  />
-                </div>
-                <div className="sc-meter-legend">
-                  <span>
-                    有效总计（含运费 ¥{fmtMoney(summary.freight_total)} + 包材 ¥{fmtMoney(summary.pkg_budget)}）：
-                    <strong className="mono">{fmtRange(summary.grand_total_low, summary.grand_total_high)}</strong>
-                  </span>
-                  <span className="mono">预算上限 ¥{fmtMoney(summary.budget_cap)}</span>
+                  {summary.last_supplier_quote_at && (
+                    <Pill kind="pill-teal" dot={false}>
+                      最近商家报价 {formatDaysAgo(summary.days_since_supplier_quote)}
+                    </Pill>
+                  )}
                 </div>
 
                 <div className="sc-kpi-grid">
-                  <div className="sc-kpi">
-                    <span className="sc-kpi-label">计划拿样区间</span>
-                    <span className="sc-kpi-val">{fmtRange(summary.planned_low, summary.planned_high)}</span>
-                    <span className="sc-sub">不含包材与运费</span>
-                  </div>
-                  <div className="sc-kpi">
-                    <span className="sc-kpi-label">当前有效区间</span>
-                    <span className="sc-kpi-val">{fmtRange(summary.effective_low, summary.effective_high)}</span>
-                    <span className="sc-sub">实录优先，其次商家报价</span>
-                  </div>
-                  <div className="sc-kpi">
-                    <span className="sc-kpi-label">运费 + 包材</span>
-                    <span className="sc-kpi-val">¥{fmtMoney(summary.freight_total + summary.pkg_budget)}</span>
-                    <span className="sc-sub">运费 ¥{fmtMoney(summary.freight_total)} / 包材 ¥{fmtMoney(summary.pkg_budget)}</span>
-                  </div>
-                  <div className="sc-kpi">
-                    <span className="sc-kpi-label">总计 vs 上限</span>
-                    <span className={'sc-kpi-val' + (summary.over_cap_high ? ' danger' : ' success')}>
-                      {fmtRange(summary.grand_total_low, summary.grand_total_high)}
+                  <Link to="/products" className={'sc-kpi' + (listingTone ? ` ${listingTone}` : '')}>
+                    <div className="sc-kpi-head">
+                      <span className="sc-kpi-label">距上次上新</span>
+                      {listingBadge && <Pill kind={listingBadge.kind} dot={false}>{listingBadge.label}</Pill>}
+                    </div>
+                    <span className={'sc-kpi-val' + (listingTone === 'danger' ? ' danger' : listingTone === 'warn' ? ' warn' : listingTone === 'ok' ? ' success' : '')}>
+                      {formatDaysAgo(listingDays)}
                     </span>
-                    <span className="sc-sub">上限 ¥{fmtMoney(summary.budget_cap)}</span>
+                    <span className="sc-sub">
+                      {summary.last_listing_at
+                        ? summary.last_listing_source === 'published'
+                          ? `上次上架 ${shortDate(summary.last_listing_at)}`
+                          : `最近建款 ${shortDate(summary.last_listing_at)} · 尚无已上架`
+                        : '商品库暂无记录'}
+                    </span>
+                  </Link>
+
+                  <Link to="/sourcing/items?pool=active&sort=updated_desc" className={'sc-kpi' + (sourcingTone ? ` ${sourcingTone}` : '')}>
+                    <div className="sc-kpi-head">
+                      <span className="sc-kpi-label">距上次选品</span>
+                      {sourcingBadge && <Pill kind={sourcingBadge.kind} dot={false}>{sourcingBadge.label}</Pill>}
+                    </div>
+                    <span className={'sc-kpi-val' + (sourcingTone === 'danger' ? ' danger' : sourcingTone === 'warn' ? ' warn' : '')}>
+                      {formatDaysAgo(sourcingDays)}
+                    </span>
+                    <span className="sc-sub">
+                      {summary.last_sourcing_at ? `最近 ${shortDate(summary.last_sourcing_at)} · ` : ''}近 30 天新增 {summary.month_items_added} 款
+                    </span>
+                  </Link>
+
+                  <div className="sc-kpi">
+                    <div className="sc-kpi-head">
+                      <span className="sc-kpi-label">本周选品</span>
+                      {summary.week_products_created > 0 && (
+                        <Pill kind="pill-info" dot={false}>建款 +{summary.week_products_created}</Pill>
+                      )}
+                    </div>
+                    <span className="sc-kpi-val">+{summary.week_items_added} 款</span>
+                    <span className="sc-sub">
+                      商家新报 +{summary.week_supplier_quoted} · 拿样 +{summary.week_taken} · 待审 +{summary.week_candidates_added}
+                    </span>
                   </div>
+
+                  <Link to="/sourcing/items?pool=active&status=quoted" className="sc-kpi">
+                    <div className="sc-kpi-head">
+                      <span className="sc-kpi-label">已报价待拿样</span>
+                      {summary.p0_pending_count > 0 && (
+                        <Pill kind="pill-warning" dot={false}>P0 未拿 {summary.p0_pending_count}</Pill>
+                      )}
+                    </div>
+                    <span className="sc-kpi-val">{summary.quoted_not_taken_count} 款</span>
+                    <span className="sc-sub">
+                      待报价 {summary.pending_quote_count} 款 · 已拿样 {summary.taken_count} 款
+                    </span>
+                  </Link>
                 </div>
               </section>
 
               <section className="sc-card">
                 <div className="sc-card-head">
-                  <h2 className="sc-card-title">选品池与进度</h2>
+                  <h2 className="sc-card-title">选品池与推进漏斗</h2>
                   <span className="sc-sub">点击卡片直达对应筛选</span>
                 </div>
                 <div className="sc-stat-grid">
@@ -189,11 +223,11 @@ export function SourcingOverview() {
                   </Link>
                   <Link className="sc-stat-tile" to="/sourcing/items?pool=active&priority=P0">
                     <span className="num">{summary.p0_count}</span>
-                    <span className="lbl">P0 必拿</span>
+                    <span className="lbl">P0 必拿（未拿 {summary.p0_pending_count}）</span>
                   </Link>
-                  <Link className="sc-stat-tile" to="/sourcing/items?pool=active&status=taken">
-                    <span className="num">{summary.taken_count}</span>
-                    <span className="lbl">已拿样</span>
+                  <Link className="sc-stat-tile" to="/sourcing/items?pool=active&status=pending">
+                    <span className="num">{summary.pending_quote_count}</span>
+                    <span className="lbl">待报价</span>
                   </Link>
                   <Link className="sc-stat-tile" to="/sourcing/items?pool=active&status=quoted">
                     <span className="num">{summary.quoted_count}</span>
@@ -203,13 +237,21 @@ export function SourcingOverview() {
                     <span className="num">{summary.supplier_quoted_count}</span>
                     <span className="lbl">商家已报价</span>
                   </Link>
-                  <Link className="sc-stat-tile" to="/sourcing/items?pool=active&status=skip">
-                    <span className="num">{summary.skip_count}</span>
-                    <span className="lbl">已放弃</span>
+                  <Link className="sc-stat-tile" to="/sourcing/items?pool=active&status=taken">
+                    <span className="num">{summary.taken_count}</span>
+                    <span className="lbl">已拿样</span>
                   </Link>
                   <div className="sc-stat-tile" style={{ cursor: 'default' }}>
                     <span className="num">{summary.inbox_count}</span>
                     <span className="lbl">待审池（P5 开放）</span>
+                  </div>
+                  <div className="sc-stat-tile" style={{ cursor: 'default' }}>
+                    <span className="num">{summary.queued_count}</span>
+                    <span className="lbl">待拍立淘（P5 开放）</span>
+                  </div>
+                  <div className="sc-stat-tile" style={{ cursor: 'default' }}>
+                    <span className="num">{summary.feed_pending_count}</span>
+                    <span className="lbl">待抓投喂（P5 开放）</span>
                   </div>
                   <div className="sc-stat-tile" style={{ cursor: 'default' }}>
                     <span className="num">{summary.early_trend_due}</span>
@@ -248,6 +290,41 @@ export function SourcingOverview() {
                     )
                   })}
                 </div>
+              </section>
+
+              <section className="sc-card">
+                <div className="sc-card-head">
+                  <h2 className="sc-card-title">最新商家报价动态</h2>
+                  {recentQuotes.length > 0 && (
+                    <span className="sc-sub">最近 {recentQuotes.length} 条</span>
+                  )}
+                </div>
+                {recentQuotes.length === 0 ? (
+                  <div className="sc-row" style={{ justifyContent: 'space-between' }}>
+                    <span className="sc-sub">暂无商家报价，可把报价链接发给档口直接填价。</span>
+                    {settingsResp?.quote_url && (
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={copyQuoteUrl}>
+                        <Copy />复制报价链接
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="sc-quote-feed">
+                    {recentQuotes.map(q => (
+                      <Link key={q.id} to={`/sourcing/items/${q.id}`} className="sc-quote-row">
+                        <span className="sc-slot-chip">{q.slot}</span>
+                        <div className="sc-quote-row-main">
+                          <div className="sc-quote-row-title">{q.cn_name} <span className="sc-sub">· {q.category}</span></div>
+                          {q.note && <div className="sc-quote-row-note">{q.note}</div>}
+                        </div>
+                        <div className="sc-quote-row-right">
+                          <span className="sc-quote-row-price">{fmtOptRange(q.quote_low, q.quote_high) || '仅备注'}</span>
+                          <span className="sc-sub">{fmtDateTime(q.updated_at)}</span>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                )}
               </section>
             </>
           ) : null}
