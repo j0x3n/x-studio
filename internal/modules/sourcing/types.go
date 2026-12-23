@@ -313,3 +313,70 @@ type ShareItem struct {
 type ShareImg struct {
 	FilePath string `json:"file_path"`
 }
+
+// CandidateMedia 为待审候选款关联的图片记录。
+type CandidateMedia struct {
+	ID          int64  `json:"id"`
+	CandidateID int64  `json:"candidate_id"`
+	Kind        string `json:"kind"`
+	File        string `json:"-"`
+	FilePath    string `json:"file_path"`
+	DownloadURL string `json:"download_url,omitempty"`
+	DHash       string `json:"dhash"`
+	AHash       string `json:"ahash"`
+	Width       int    `json:"width"`
+	Height      int    `json:"height"`
+	SortOrder   int    `json:"sort_order"`
+	CreatedAt   string `json:"created_at"`
+}
+
+// Candidate 为待审池候选款结构（与在选表物理隔离，商家端不可达）。
+type Candidate struct {
+	ID             int64            `json:"id"`
+	BatchDate      string           `json:"batch_date"`
+	State          string           `json:"state"`
+	Channel        string           `json:"channel"`
+	Platform       string           `json:"platform"`
+	SourceURL      string           `json:"source_url"`
+	URLNorm        string           `json:"url_norm"`
+	NoteID         string           `json:"note_id"`
+	Title          string           `json:"title"`
+	Category       string           `json:"category"`
+	PriceHint      *float64         `json:"price_hint"`
+	CJKStyleTag    string           `json:"cjk_style_tag"`
+	CJKFitScore    float64          `json:"cjk_fit_score"`
+	CJKFitDetail   map[string]any   `json:"cjk_fit_detail,omitempty"`
+	CraftGrade     string           `json:"craft_grade"`
+	AdaptNote      string           `json:"adapt_note"`
+	TrendStage     string           `json:"trend_stage"`
+	RecheckDueOn   string           `json:"recheck_due_on"`
+	XHSMetrics     *XHSMetrics      `json:"xhs_metrics,omitempty"`
+	DedupInfo      map[string]any   `json:"dedup_info,omitempty"`
+	PailitaoStatus string           `json:"pailitao_status"`
+	PailitaoResult map[string]any   `json:"pailitao_result,omitempty"`
+	Competitors    []Competitor     `json:"competitors,omitempty"`
+	PromotedItemID *int64           `json:"promoted_item_id,omitempty"`
+	PromotedSlot   string           `json:"promoted_slot,omitempty"`
+	TriagedBy      *int64           `json:"triaged_by,omitempty"`
+	TriagedAt      string           `json:"triaged_at"`
+	PrevState      string           `json:"prev_state"`
+	Media          []CandidateMedia `json:"media"`
+	CreatedAt      string           `json:"created_at"`
+	UpdatedAt      string           `json:"updated_at"`
+}
+
+// FeedLink 为随手投喂链接记录。
+type FeedLink struct {
+	ID          int64  `json:"id"`
+	URL         string `json:"url"`
+	URLNorm     string `json:"url_norm"`
+	Channel     string `json:"channel"`
+	Note        string `json:"note"`
+	Status      string `json:"status"`
+	CandidateID *int64 `json:"candidate_id,omitempty"`
+	Error       string `json:"error"`
+	CreatedBy   *int64 `json:"created_by,omitempty"`
+	AuthorName  string `json:"author_name,omitempty"`
+	CreatedAt   string `json:"created_at"`
+	FetchedAt   string `json:"fetched_at"`
+}

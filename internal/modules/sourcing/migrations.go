@@ -21,6 +21,7 @@ func (m *Module) Migrations() []core.Migration {
 	return []core.Migration{
 		{Version: 1, Up: migrateV1},
 		{Version: 2, Up: migrateV2},
+		{Version: 3, Up: migrateV3},
 	}
 }
 
@@ -345,6 +346,41 @@ SELECT item_id, created_at FROM sourcing_item_links WHERE legacy_id IS NOT NULL`
 			if _, err := tx.Exec(`UPDATE sourcing_items SET created_at=? WHERE id=?`, ct.raw, it.id); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+func migrateV3(tx *sql.Tx) error {
+	cols := map[string]bool{}
+	rows, err := tx.Query(`PRAGMA table_info(sourcing_item_media)`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, ctype string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		cols[name] = true
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if !cols["dhash"] {
+		if _, err := tx.Exec(`ALTER TABLE sourcing_item_media ADD COLUMN dhash TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
+	if !cols["ahash"] {
+		if _, err := tx.Exec(`ALTER TABLE sourcing_item_media ADD COLUMN ahash TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
 		}
 	}
 	return nil

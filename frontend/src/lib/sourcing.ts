@@ -529,3 +529,256 @@ export const importBundle = (file: File) => {
 
 export const importSelection = (jsonBody: unknown) =>
   api<SelectionImportResult>('/api/sourcing/import/selection', { method: 'POST', body: jsonBody })
+
+// ---------- P5: 待审池（Candidates）与随手投喂（Feed） ----------
+export type CandidateState = 'inbox' | 'queued' | 'inspiration' | 'dismissed' | 'promoted'
+export type PailitaoStatus = 'none' | 'queued' | 'done' | 'failed'
+export type FeedStatus = 'pending' | 'fetched' | 'failed' | 'ignored'
+
+export const CANDIDATE_STATES: { value: CandidateState; label: string }[] = [
+  { value: 'inbox', label: '待审' },
+  { value: 'queued', label: '待拍立淘' },
+  { value: 'inspiration', label: '灵感' },
+  { value: 'dismissed', label: '已跳过' },
+  { value: 'promoted', label: '已转正' },
+]
+
+export const CANDIDATE_STATE_LABEL: Record<CandidateState, string> = {
+  inbox: '待审',
+  queued: '待拍立淘',
+  inspiration: '灵感',
+  dismissed: '已跳过',
+  promoted: '已转正',
+}
+
+export const CHANNELS: { value: string; label: string }[] = [
+  { value: 'xhs', label: '小红书' },
+  { value: 'jp', label: '日本' },
+  { value: 'kr', label: '韩国' },
+  { value: 'cn', label: '国内' },
+]
+
+export const CHANNEL_LABEL: Record<string, string> = {
+  xhs: '小红书',
+  jp: '日本',
+  kr: '韩国',
+  cn: '国内',
+}
+
+export const CHANNEL_PILL: Record<string, string> = {
+  xhs: 'pill-danger',
+  jp: 'pill-info',
+  kr: 'pill-purple',
+  cn: 'pill-warning',
+}
+
+export const TREND_STAGES: Record<string, { label: string; kind: string }> = {
+  EARLY_TREND: { label: '早鸟趋势', kind: 'pill-warning' },
+  PROVEN_HOT: { label: '已验证爆款', kind: 'pill-success' },
+  NEW_ARRIVAL: { label: '新品初筛', kind: 'pill-info' },
+}
+
+export const CRAFT_GRADES: Record<string, { label: string; kind: string }> = {
+  A: { label: '工艺 A · 现成易做', kind: 'pill-success' },
+  B: { label: '工艺 B · 轻改可做', kind: 'pill-info' },
+  C: { label: '工艺 C · 复杂慎选', kind: 'pill-danger' },
+}
+
+export const PAILITAO_STATUS_MAP: Record<PailitaoStatus, { label: string; kind: string }> = {
+  none: { label: '未排拍立淘', kind: 'pill-neutral' },
+  queued: { label: '待跑拍立淘', kind: 'pill-warning' },
+  done: { label: '拍立淘已完成', kind: 'pill-success' },
+  failed: { label: '拍立淘失败', kind: 'pill-danger' },
+}
+
+export const FEED_STATUSES: { value: FeedStatus | 'all'; label: string }[] = [
+  { value: 'all', label: '全部' },
+  { value: 'pending', label: '待抓' },
+  { value: 'fetched', label: '已抓' },
+  { value: 'failed', label: '失败' },
+  { value: 'ignored', label: '忽略' },
+]
+
+export const FEED_STATUS_MAP: Record<FeedStatus, { label: string; kind: string }> = {
+  pending: { label: '待抓', kind: 'pill-warning' },
+  fetched: { label: '已抓', kind: 'pill-success' },
+  failed: { label: '失败', kind: 'pill-danger' },
+  ignored: { label: '忽略', kind: 'pill-neutral' },
+}
+
+export const CJK_DIM_LABELS: { key: string; label: string; max: number }[] = [
+  { key: 'asian_tone', label: '显白适配', max: 20 },
+  { key: 'daily_wear', label: '日常百搭', max: 20 },
+  { key: 'pearl_focus', label: '珍珠表现', max: 20 },
+  { key: 'craft_simple', label: '工艺落地', max: 15 },
+  { key: 'visual_hook', label: '视觉钩子', max: 15 },
+  { key: 'price_fit', label: '价格带', max: 10 },
+]
+
+export type CandidateMedia = {
+  id: number
+  candidate_id: number
+  kind: 'source' | 'zh_png' | 'rx_png'
+  file_path: string
+  download_url?: string
+  dhash: string
+  ahash: string
+  width: number
+  height: number
+  sort_order: number
+  created_at: string
+}
+
+export type Candidate = {
+  id: number
+  batch_date: string
+  state: CandidateState
+  channel: string
+  platform: string
+  source_url: string
+  url_norm: string
+  note_id: string
+  title: string
+  category: string
+  price_hint: number | null
+  cjk_style_tag: string
+  cjk_fit_score: number
+  cjk_fit_detail?: Record<string, unknown>
+  craft_grade: string
+  adapt_note: string
+  trend_stage: string
+  recheck_due_on: string
+  xhs_metrics?: XHSMetrics
+  dedup_info?: Record<string, unknown>
+  pailitao_status: PailitaoStatus
+  pailitao_result?: Record<string, unknown>
+  competitors?: Competitor[]
+  promoted_item_id?: number
+  promoted_slot?: string
+  triaged_by?: number
+  triaged_at: string
+  prev_state: string
+  media: CandidateMedia[]
+  created_at: string
+  updated_at: string
+}
+
+export type CandidateListResp = {
+  items: Candidate[]
+  total: number
+  page: number
+  page_size: number
+  state_counts: Record<CandidateState, number>
+  batches: string[]
+}
+
+export type FeedLink = {
+  id: number
+  url: string
+  url_norm: string
+  channel: string
+  note: string
+  status: FeedStatus
+  candidate_id?: number
+  error: string
+  created_by?: number
+  author_name?: string
+  created_at: string
+  fetched_at: string
+}
+
+export type FeedListResp = {
+  items: FeedLink[]
+  total: number
+  counts: Record<FeedStatus, number>
+}
+
+export type FeedInsertOutcome = {
+  url: string
+  url_norm?: string
+  duplicate: boolean
+  reason?: string
+  candidate_id?: number
+  item_id?: number
+  slot?: string
+  item?: FeedLink
+  error?: string
+}
+
+export type FeedSubmitResp = {
+  results: FeedInsertOutcome[]
+  created: number
+  duplicates: number
+}
+
+export function extractUrlsFromText(text: string): string[] {
+  const re = /https?:\/\/[^\s"'<>，。；、！？”’（）【】《》\]）]+/gi
+  const seen = new Set<string>()
+  const out: string[] = []
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text)) !== null) {
+    const cleaned = m[0].replace(/[.,;:!?)\]]+$/, '')
+    if (cleaned && !seen.has(cleaned)) {
+      seen.add(cleaned)
+      out.push(cleaned)
+    }
+  }
+  return out
+}
+
+export const listCandidates = (params: {
+  state?: string
+  category?: string
+  channel?: string
+  batch?: string
+  trend_stage?: string
+  page?: number
+  page_size?: number
+}) => {
+  const sp = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && String(v) !== '') sp.set(k, String(v))
+  }
+  const q = sp.toString()
+  return api<CandidateListResp>('/api/sourcing/candidates' + (q ? '?' + q : ''))
+}
+
+export const getCandidate = (id: number) => api<Candidate>(`/api/sourcing/candidates/${id}`)
+
+export const triageCandidate = (id: number, body: { state?: string; undo?: boolean }) =>
+  api<{ candidate: Candidate; summary: BudgetSummary }>(`/api/sourcing/candidates/${id}/triage`, {
+    method: 'POST',
+    body,
+  })
+
+export const batchTriageCandidates = (body: { ids: number[]; state: string; undo?: boolean }) =>
+  api<{ updated: number; skipped: number; summary: BudgetSummary }>('/api/sourcing/candidates/triage', {
+    method: 'POST',
+    body,
+  })
+
+export const promotePreview = (id: number, pool: 'main' | 'backup', category?: string) => {
+  const sp = new URLSearchParams({ pool })
+  if (category) sp.set('category', category)
+  return api<{ next_slot: string; pool: string; category: string }>(`/api/sourcing/candidates/${id}/promote-preview?${sp.toString()}`)
+}
+
+export const promoteCandidate = (id: number, body: { pool: 'main' | 'backup'; category?: string; cn_name?: string; priority?: string }) =>
+  api<{ slot: string; item: SourcingItem; candidate: Candidate; summary: BudgetSummary }>(`/api/sourcing/candidates/${id}/promote`, {
+    method: 'POST',
+    body,
+  })
+
+export const listFeed = (status?: string) => {
+  const sp = status && status !== 'all' ? `?status=${encodeURIComponent(status)}` : ''
+  return api<FeedListResp>('/api/sourcing/feed' + sp)
+}
+
+export const submitFeed = (urls: string[], note?: string) =>
+  api<FeedSubmitResp>('/api/sourcing/feed', {
+    method: 'POST',
+    body: { urls, note: note || '' },
+  })
+
+export const deleteFeed = (id: number) =>
+  api<{ ok: boolean }>(`/api/sourcing/feed/${id}`, { method: 'DELETE' })

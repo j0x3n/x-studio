@@ -1,5 +1,5 @@
 import { NavLink, useLocation } from 'react-router-dom'
-import { ScanSearch, ListChecks, SlidersHorizontal } from 'lucide-react'
+import { ScanSearch, Inbox, ListChecks, Link2 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 
 // 仅在 /sourcing/* 且非款式详情页的窄屏（≤720px）显示，避免与详情页底部操作条重叠。
@@ -16,16 +16,18 @@ export function SourcingTabbar() {
         <ScanSearch />
         <span>总览</span>
       </NavLink>
+      <NavLink to="/sourcing/inbox" className={({ isActive }) => 'st-item' + (isActive ? ' active' : '')}>
+        <Inbox />
+        <span>待审</span>
+      </NavLink>
       <NavLink to="/sourcing/items" className={({ isActive }) => 'st-item' + (isActive ? ' active' : '')}>
         <ListChecks />
         <span>在选</span>
       </NavLink>
-      {can('sourcing.admin') && (
-        <NavLink to="/sourcing/settings" className={({ isActive }) => 'st-item' + (isActive ? ' active' : '')}>
-          <SlidersHorizontal />
-          <span>设置</span>
-        </NavLink>
-      )}
+      <NavLink to="/sourcing/feed" className={({ isActive }) => 'st-item' + (isActive ? ' active' : '')}>
+        <Link2 />
+        <span>投喂</span>
+      </NavLink>
     </nav>
   )
 }

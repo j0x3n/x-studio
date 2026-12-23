@@ -299,22 +299,22 @@ export function SourcingOverview() {
                     <span className="num">{summary.taken_count}</span>
                     <span className="lbl">已拿样</span>
                   </Link>
-                  <div className="sc-stat-tile" style={{ cursor: 'default' }}>
+                  <Link className="sc-stat-tile" to="/sourcing/inbox">
                     <span className="num">{summary.inbox_count}</span>
-                    <span className="lbl">待审池（P5 开放）</span>
-                  </div>
-                  <div className="sc-stat-tile" style={{ cursor: 'default' }}>
+                    <span className="lbl">待审池</span>
+                  </Link>
+                  <Link className="sc-stat-tile" to="/sourcing/inbox?state=queued">
                     <span className="num">{summary.queued_count}</span>
-                    <span className="lbl">待拍立淘（P5 开放）</span>
-                  </div>
-                  <div className="sc-stat-tile" style={{ cursor: 'default' }}>
+                    <span className="lbl">待拍立淘</span>
+                  </Link>
+                  <Link className="sc-stat-tile" to="/sourcing/feed">
                     <span className="num">{summary.feed_pending_count}</span>
-                    <span className="lbl">待抓投喂（P5 开放）</span>
-                  </div>
-                  <div className="sc-stat-tile" style={{ cursor: 'default' }}>
+                    <span className="lbl">待抓投喂</span>
+                  </Link>
+                  <Link className="sc-stat-tile" to="/sourcing/inbox?state=inbox&trend_stage=EARLY_TREND">
                     <span className="num">{summary.early_trend_due}</span>
-                    <span className="lbl">早鸟到期（P5 开放）</span>
-                  </div>
+                    <span className="lbl">早鸟到期</span>
+                  </Link>
                 </div>
               </section>
 

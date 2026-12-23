@@ -102,6 +102,7 @@ var TokenRoutes = map[string]string{
 	"POST /api/sourcing/agent/feed-status": SourcingAgent,
 	"POST /api/sourcing/agent/candidates":  SourcingAgent,
 	"POST /api/sourcing/agent/media":    SourcingAgent,
+	"GET /api/sourcing/agent/media":     SourcingAgent,
 	"GET /api/sourcing/agent/queue":     SourcingAgent,
 	"POST /api/sourcing/agent/pailitao": SourcingAgent,
 }

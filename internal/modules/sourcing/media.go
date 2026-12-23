@@ -107,6 +107,7 @@ func (m *Module) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, 400, err.Error())
 		return
 	}
+	dhash, ahash, _ := ComputePerceptualHashesFromBytes(webp)
 	kind := strings.TrimSpace(r.FormValue("kind"))
 	if kind == "" {
 		kind = "stall_photo"
@@ -161,9 +162,9 @@ func (m *Module) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		sortOrder = 10
 	}
 	res, err := tx.Exec(`
-INSERT INTO sourcing_item_media(item_id, kind, label, file, share_name, width, height, sort_order, created_by, created_at)
-VALUES(?,?,?,?,?,?,?,?,?,?)`,
-		itemID, kind, label, relFile, tmpShare, width, height, sortOrder, uid, now)
+INSERT INTO sourcing_item_media(item_id, kind, label, file, share_name, dhash, ahash, width, height, sort_order, created_by, created_at)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+		itemID, kind, label, relFile, tmpShare, dhash, ahash, width, height, sortOrder, uid, now)
 	if err != nil {
 		replyError(w, err)
 		return

@@ -425,11 +425,15 @@ func (m *Module) ImportBundleFile(zipPath string, r *http.Request) (BundleImport
 			return report, 500, err
 		}
 		writtenFiles = append(writtenFiles, relFile)
+		var dhash, ahash string
+		if md.Kind == "prototype" || md.Kind == "extra" || md.Kind == "stall_photo" {
+			dhash, ahash, _ = ComputePerceptualHashesFromBytes(data)
+		}
 		tmpShare := "tmp-" + hexName
 		res, err := tx.Exec(`
-INSERT INTO sourcing_item_media(item_id, legacy_id, kind, label, file, share_name, width, height, sort_order, created_at)
-VALUES(?,?,?,?,?,?,?,?,?,?)`,
-			itemID, md.LegacyID, md.Kind, md.Label, relFile, tmpShare, md.Width, md.Height, md.SortOrder, md.CreatedAt)
+INSERT INTO sourcing_item_media(item_id, legacy_id, kind, label, file, share_name, dhash, ahash, width, height, sort_order, created_at)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+			itemID, md.LegacyID, md.Kind, md.Label, relFile, tmpShare, dhash, ahash, md.Width, md.Height, md.SortOrder, md.CreatedAt)
 		if err != nil {
 			cleanupWritten()
 			return report, 500, err

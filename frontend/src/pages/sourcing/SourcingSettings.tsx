@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Copy, Download, RefreshCw, Save, Upload } from 'lucide-react'
+import { Copy, Download, KeyRound, Plus, RefreshCw, Save, Trash2, Upload } from 'lucide-react'
 import { useAuth } from '../../lib/auth'
 import { useToast, errText } from '../../lib/toast'
+import { marketApi, type Token } from '../../lib/market'
 import {
   CATEGORIES,
+  fmtDateTime,
   getSettings,
   importBundle,
   importSelection,
@@ -36,8 +38,22 @@ export function SourcingSettings() {
   const [selResult, setSelResult] = useState<SelectionImportResult | null>(null)
   const [selErr, setSelErr] = useState('')
 
+  const [tokens, setTokens] = useState<Token[]>([])
+  const [tokName, setTokName] = useState('')
+  const [tokPlain, setTokPlain] = useState('')
+  const [tokBusy, setTokBusy] = useState(false)
+
   const bundleRef = useRef<HTMLInputElement>(null)
   const selRef = useRef<HTMLInputElement>(null)
+
+  const loadTokens = useCallback(async () => {
+    try {
+      const r = await marketApi.tokens()
+      setTokens((r.items || []).filter(t => (t.scopes || []).includes('sourcing.agent')))
+    } catch {
+      setTokens([])
+    }
+  }, [])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -64,9 +80,42 @@ export function SourcingSettings() {
   }, [])
 
   useEffect(() => {
-    if (can('sourcing.admin')) load()
-    else setLoading(false)
-  }, [can, load])
+    if (can('sourcing.admin')) {
+      load()
+      loadTokens()
+    } else setLoading(false)
+  }, [can, load, loadTokens])
+
+  const createAgentToken = async () => {
+    const nm = tokName.trim()
+    if (!nm) {
+      toast('请填写令牌名称，如「本机选品脚本」', 'error')
+      return
+    }
+    setTokBusy(true)
+    try {
+      const r = await marketApi.createToken(nm, ['sourcing.agent'])
+      setTokPlain(r.token)
+      setTokName('')
+      toast('已生成脚本令牌，请立即复制保存', 'ok')
+      loadTokens()
+    } catch (e) {
+      toast(errText(e), 'error')
+    } finally {
+      setTokBusy(false)
+    }
+  }
+
+  const revokeAgentToken = async (t: Token) => {
+    if (!confirm(`确认吊销「${t.name}」？使用它的本机脚本将立即失效。`)) return
+    try {
+      await marketApi.revokeToken(t.id)
+      toast('已吊销令牌', 'ok')
+      loadTokens()
+    } catch (e) {
+      toast(errText(e), 'error')
+    }
+  }
 
   if (!can('sourcing.admin')) {
     return (
@@ -311,8 +360,77 @@ export function SourcingSettings() {
                     导入完成：新增主推 {selResult.main_imported} / 替补 {selResult.backup_imported} / 淘汰 {selResult.eliminated_imported} · 更新研究字段 {selResult.updated_existing}（保留人工报价与备注）
                   </div>
                 )}
+              </section>
 
-                <span className="sc-sub">脚本令牌（<code>sourcing.agent</code>）将在「设置 → 采集令牌」中创建与吊销（P5 接入）。</span>
+              <section className="sc-card">
+                <div className="sc-card-head">
+                  <div>
+                    <h2 className="sc-card-title">脚本令牌（sourcing.agent）</h2>
+                    <span className="sc-sub">供本机选品脚本与 ADB 拍立淘调用 <code>/api/sourcing/agent/*</code>；请配置环境变量 <code>XSTUDIO_URL</code> 与 <code>XSTUDIO_TOKEN</code>。</span>
+                  </div>
+                </div>
+
+                <div className="sc-row">
+                  <input
+                    className="input"
+                    placeholder="令牌名称（如：本机 Windows 选品）"
+                    style={{ maxWidth: 280 }}
+                    value={tokName}
+                    onChange={e => setTokName(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && createAgentToken()}
+                  />
+                  <button type="button" className="btn btn-primary btn-sm" disabled={tokBusy} onClick={createAgentToken}>
+                    <Plus />{tokBusy ? '生成中…' : '新建令牌'}
+                  </button>
+                </div>
+
+                {tokPlain && (
+                  <div className="sc-token-reveal">
+                    <span className="sc-sub">令牌明文仅显示这一次，请立即复制保存：</span>
+                    <div className="sc-row">
+                      <input className="input mono" readOnly value={tokPlain} style={{ flex: 1 }} onFocus={e => e.target.select()} />
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={async () => {
+                          try { await navigator.clipboard.writeText(tokPlain); toast('已复制令牌', 'ok') } catch { toast('复制失败', 'error') }
+                        }}
+                      >
+                        <Copy />复制
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTokPlain('')}>
+                        已保存
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {tokens.length === 0 ? (
+                  <span className="sc-sub">暂无 <code>sourcing.agent</code> 令牌。</span>
+                ) : (
+                  <div className="sc-token-list">
+                    {tokens.map(t => (
+                      <div key={t.id} className="sc-token-row">
+                        <KeyRound size={15} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div className="sc-row" style={{ gap: 6 }}>
+                            <strong>{t.name}</strong>
+                            <span className="mono sc-sub">{t.prefix}…</span>
+                            {t.revoked_at ? <Pill kind="pill-neutral" dot={false}>已吊销</Pill> : <Pill kind="pill-purple" dot={false}>生效中</Pill>}
+                          </div>
+                          <div className="sc-sub">
+                            建于 {fmtDateTime(t.created_at)} · {t.last_used_at ? `最近使用 ${fmtDateTime(t.last_used_at)}` : '未使用'}
+                          </div>
+                        </div>
+                        {!t.revoked_at && (
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => revokeAgentToken(t)}>
+                            <Trash2 />吊销
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </section>
             </>
           )}

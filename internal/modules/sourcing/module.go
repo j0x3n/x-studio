@@ -53,6 +53,26 @@ func (m *Module) Routes(r *core.Router) {
 
 	view("GET /api/sourcing/items/{id}/quotes", m.listQuotes)
 
+	view("GET /api/sourcing/candidates", m.listCandidates)
+	view("GET /api/sourcing/candidates/{id}", m.getCandidate)
+	edit("POST /api/sourcing/candidates/triage", m.batchTriageCandidates)
+	edit("POST /api/sourcing/candidates/{id}/triage", m.triageCandidate)
+	view("GET /api/sourcing/candidates/{id}/promote-preview", m.promotePreview)
+	edit("POST /api/sourcing/candidates/{id}/promote", m.promoteCandidate)
+
+	view("GET /api/sourcing/feed", m.listFeed)
+	edit("POST /api/sourcing/feed", m.createFeed)
+	edit("DELETE /api/sourcing/feed/{id}", m.deleteFeed)
+
+	view("GET /api/sourcing/agent/known", m.agentKnown)
+	view("GET /api/sourcing/agent/feed", m.agentFeed)
+	edit("POST /api/sourcing/agent/feed-status", m.agentFeedStatus)
+	edit("POST /api/sourcing/agent/candidates", m.agentUpsertCandidates)
+	edit("POST /api/sourcing/agent/media", m.agentUploadMedia)
+	view("GET /api/sourcing/agent/queue", m.agentQueue)
+	view("GET /api/sourcing/agent/media", m.agentDownloadMedia)
+	edit("POST /api/sourcing/agent/pailitao", m.agentPailitao)
+
 	view("GET /api/sourcing/settings", m.getSettings)
 	admin("PATCH /api/sourcing/settings", m.patchSettings)
 	edit("POST /api/sourcing/launch-checkin", m.launchCheckin)

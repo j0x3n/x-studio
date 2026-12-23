@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Gem, Sun, ListTodo, Package, Wand2, PenLine, LayoutTemplate, Users, Settings, LogOut, ChevronDown, BookOpen, Boxes, ShoppingCart, Truck, Contact, UserRound, Armchair, Hammer, Wallet, PackagePlus, ScanLine, ScanEye, LineChart, Lightbulb, Mountain, ScanSearch, ListChecks, SlidersHorizontal, type LucideIcon } from 'lucide-react'
+import { Gem, Sun, ListTodo, Package, Wand2, PenLine, LayoutTemplate, Users, Settings, LogOut, ChevronDown, BookOpen, Boxes, ShoppingCart, Truck, Contact, UserRound, Armchair, Hammer, Wallet, PackagePlus, ScanLine, ScanEye, LineChart, Lightbulb, Mountain, ScanSearch, Inbox, Link2, ListChecks, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { AssistantProvider, useAssistant } from '../lib/assistant'
@@ -18,7 +18,7 @@ export const useMobileNav = () => useContext(MobileNavContext)
 // 侧栏 232px（1200px 以下 216px），950px 以下收成 56px 图标栏。没有权限的入口不显示。
 // 「素材」「制作」按上新时的先后排：商品库 → 模特库 → 道具库 → 场景库 → 模板库 → 文案库 → 出图队列，左边带步骤号。
 // 图片处理、试穿试戴从商品页和模特库进，侧栏不单列；进去时高亮对应的库。
-type Item = { to: string; label: string; icon: LucideIcon; perm?: string; anyPerm?: string[]; allPerm?: string[]; internal?: boolean; badge?: 'todo' | 'review' | 'tasks'; also?: string[]; step?: number; exact?: boolean }
+type Item = { to: string; label: string; icon: LucideIcon; perm?: string; anyPerm?: string[]; allPerm?: string[]; internal?: boolean; badge?: 'todo' | 'review' | 'tasks' | 'sourcingInbox'; also?: string[]; step?: number; exact?: boolean }
 const GROUPS: { label?: string; items: Item[] }[] = [
   { items: [
     { to: '/', label: '今天', icon: Sun, badge: 'todo' },
@@ -35,7 +35,9 @@ const GROUPS: { label?: string; items: Item[] }[] = [
   ] },
   { label: '选品', items: [
     { to: '/sourcing', label: '总览', icon: ScanSearch, perm: 'sourcing.view', internal: true, exact: true },
+    { to: '/sourcing/inbox', label: '待审', icon: Inbox, perm: 'sourcing.view', internal: true, badge: 'sourcingInbox' },
     { to: '/sourcing/items', label: '在选', icon: ListChecks, perm: 'sourcing.view', internal: true },
+    { to: '/sourcing/feed', label: '投喂', icon: Link2, perm: 'sourcing.view', internal: true },
     { to: '/sourcing/settings', label: '选品设置', icon: SlidersHorizontal, perm: 'sourcing.admin', internal: true }
   ] },
   { label: '经营', items: [
@@ -113,9 +115,18 @@ function ShellInner() {
     api<{ total: number }>('/api/tasks?view=mine&status=open&page_size=1').then(r => setOpenTasks(r.total || 0)).catch(() => setOpenTasks(0))
   }, [loc.pathname, canTasks, latest?.id])
 
+  // 「选品待审」角标
+  const [sourcingInbox, setSourcingInbox] = useState(0)
+  const canSourcing = can('sourcing.view') && me?.role.scope !== 'shares'
+  useEffect(() => {
+    if (!canSourcing) return
+    api<{ inbox_count: number }>('/api/sourcing/summary').then(r => setSourcingInbox(r.inbox_count || 0)).catch(() => setSourcingInbox(0))
+  }, [loc.pathname, canSourcing])
+
   const units = (k: string) => (usage?.items || []).filter(i => i.kind === k).reduce((a, b) => a + (b.units || 0), 0)
   const badge = (b?: Item['badge']) => {
     if (b === 'tasks') return openTasks
+    if (b === 'sourcingInbox') return sourcingInbox
     if (!home || !b) return 0
     return b === 'review' ? home.counts.review_pending ?? 0 : home.todos.filter(t => t.level === 'danger').length
   }
