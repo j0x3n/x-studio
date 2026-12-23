@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Gem, Sun, ListTodo, Package, Wand2, PenLine, LayoutTemplate, Users, Settings, LogOut, ChevronDown, BookOpen, Boxes, ShoppingCart, Truck, Contact, UserRound, Armchair, Hammer, Wallet, PackagePlus, ScanLine, ScanEye, LineChart, Lightbulb, Mountain, type LucideIcon } from 'lucide-react'
+import { Gem, Sun, ListTodo, Package, Wand2, PenLine, LayoutTemplate, Users, Settings, LogOut, ChevronDown, BookOpen, Boxes, ShoppingCart, Truck, Contact, UserRound, Armchair, Hammer, Wallet, PackagePlus, ScanLine, ScanEye, LineChart, Lightbulb, Mountain, ScanSearch, ListChecks, SlidersHorizontal, type LucideIcon } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { AssistantProvider, useAssistant } from '../lib/assistant'
@@ -10,11 +10,15 @@ import type { Home } from '../lib/types'
 import { AssistantPanel } from './AssistantPanel'
 import { LightboxProvider } from './Lightbox'
 import { JobDock } from './JobDock'
+import { SourcingTabbar } from './SourcingTabbar'
+
+const MobileNavContext = createContext<(() => void) | null>(null)
+export const useMobileNav = () => useContext(MobileNavContext)
 
 // 侧栏 232px（1200px 以下 216px），950px 以下收成 56px 图标栏。没有权限的入口不显示。
 // 「素材」「制作」按上新时的先后排：商品库 → 模特库 → 道具库 → 场景库 → 模板库 → 文案库 → 出图队列，左边带步骤号。
 // 图片处理、试穿试戴从商品页和模特库进，侧栏不单列；进去时高亮对应的库。
-type Item = { to: string; label: string; icon: LucideIcon; perm?: string; anyPerm?: string[]; allPerm?: string[]; internal?: boolean; badge?: 'todo' | 'review' | 'tasks'; also?: string[]; step?: number }
+type Item = { to: string; label: string; icon: LucideIcon; perm?: string; anyPerm?: string[]; allPerm?: string[]; internal?: boolean; badge?: 'todo' | 'review' | 'tasks'; also?: string[]; step?: number; exact?: boolean }
 const GROUPS: { label?: string; items: Item[] }[] = [
   { items: [
     { to: '/', label: '今天', icon: Sun, badge: 'todo' },
@@ -28,6 +32,11 @@ const GROUPS: { label?: string; items: Item[] }[] = [
     { to: '/templates', label: '模板库', icon: LayoutTemplate, perm: 'product.view' },
     { to: '/copy', label: '文案库', icon: PenLine, perm: 'copy.view' },
     { to: '/creative/review', label: '出图队列', icon: ScanEye, perm: 'creative.review', internal: true }
+  ] },
+  { label: '选品', items: [
+    { to: '/sourcing', label: '总览', icon: ScanSearch, perm: 'sourcing.view', internal: true, exact: true },
+    { to: '/sourcing/items', label: '在选', icon: ListChecks, perm: 'sourcing.view', internal: true },
+    { to: '/sourcing/settings', label: '选品设置', icon: SlidersHorizontal, perm: 'sourcing.admin', internal: true }
   ] },
   { label: '经营', items: [
     { to: '/market', label: '数据', icon: LineChart, perm: 'market.view', internal: true },
@@ -57,6 +66,14 @@ function ShellInner() {
   const { open } = useAssistant()
   const { latest } = useNotify()
   const loc = useLocation()
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  useEffect(() => { setMobileNavOpen(false) }, [loc.pathname])
+  useEffect(() => {
+    if (!mobileNavOpen) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileNavOpen(false) }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [mobileNavOpen])
   // 分组手风琴：一次只展开一组，记在本机浏览器；进入某个页面时自动切到它所在的组
   const [expanded, setExpanded] = useState<Set<string>>(() => {
     // 第一次默认展开「素材」；之后按用户自己的展开收起记住
@@ -105,7 +122,7 @@ function ShellInner() {
   const link = (it: Item) => {
     const n = badge(it.badge)
     return (
-      <NavLink key={it.to} to={it.to} end={it.to === '/'} title={it.step ? `第 ${it.step} 步 · ${it.label}` : it.label} className={({ isActive }) => 'nav-item' + (isActive || it.also?.some(to => loc.pathname === to || loc.pathname.startsWith(to + '/')) ? ' active' : '')}>
+      <NavLink key={it.to} to={it.to} end={it.to === '/' || !!it.exact} onClick={() => setMobileNavOpen(false)} title={it.step ? `第 ${it.step} 步 · ${it.label}` : it.label} className={({ isActive }) => 'nav-item' + (isActive || it.also?.some(to => loc.pathname === to || loc.pathname.startsWith(to + '/')) ? ' active' : '')}>
         <it.icon /><span className="hide-rail">{it.label}</span>
         {n > 0 && <span className={'end badge hide-rail' + (it.badge === 'tasks' ? ' neutral' : '')}>{n}</span>}
       </NavLink>
@@ -115,14 +132,15 @@ function ShellInner() {
   return (
     <div className="app">
       <div className="shell">
-        <aside className="sidebar">
-          <NavLink to="/" className="brand"><span className="brand-mark"><Gem /></span><span className="hide-rail">X Studio</span></NavLink>
+        {mobileNavOpen && <div className="mobile-nav-mask" onClick={() => setMobileNavOpen(false)} />}
+        <aside className={'sidebar' + (mobileNavOpen ? ' mobile-open' : '')}>
+          <NavLink to="/" className="brand" onClick={() => setMobileNavOpen(false)}><span className="brand-mark"><Gem /></span><span className="hide-rail">X Studio</span></NavLink>
           <div className="sidebar-nav">
           {GROUPS.map((g, i) => {
             const items = g.items.filter(it => (!it.internal || me?.role.scope !== 'shares') && (it.allPerm ? it.allPerm.every(can) : it.anyPerm ? it.anyPerm.some(can) : !it.perm || can(it.perm)))
             if (!items.length) return null
             const isOpen = !g.label || expanded.has(g.label)
-            const GroupIcon = g.label === '资源库' ? LayoutTemplate : g.label === '工具' ? Wand2 : Boxes
+            const GroupIcon = g.label === '资源库' ? LayoutTemplate : g.label === '选品' ? ScanSearch : g.label === '工具' ? Wand2 : Boxes
             return (
               <nav key={i} className="nav-group" aria-label={g.label || '常用'}>
                 {g.label && <button className={'nav-section-toggle' + (isOpen ? ' expanded' : '')} aria-expanded={isOpen} aria-controls={`nav-section-${i}`} title={g.label} onClick={() => toggleGroup(g.label!)}><GroupIcon className="rail-group-icon" /><span className="hide-rail">{g.label}</span><ChevronDown className="nav-section-chevron hide-rail" /></button>}
@@ -156,9 +174,12 @@ function ShellInner() {
             </div>
           </div>
         </aside>
-        <div className="main">
-          <Outlet />
-        </div>
+        <MobileNavContext.Provider value={() => setMobileNavOpen(true)}>
+          <div className="main">
+            <Outlet />
+            <SourcingTabbar />
+          </div>
+        </MobileNavContext.Provider>
         {open && <AssistantPanel />}
       </div>
     </div>

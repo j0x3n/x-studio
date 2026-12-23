@@ -1,12 +1,14 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { X, Inbox, Info, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { X, Inbox, Info, Menu, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { useAssistant } from '../lib/assistant'
+import { useMobileNav } from './Shell'
 import { NoticeBell } from './NoticeBell'
 
 // 顶栏 = 页头；说明按需查看，不占用常驻说明区。
 // 只传 crumbs 时最后一项当标题；传了 title 时 crumbs 全部当上级。
 export function Topbar({ crumbs = [], title, sub, children }: { crumbs?: ReactNode[]; title?: ReactNode; sub?: ReactNode; children?: ReactNode }) {
   const assist = useAssistant()
+  const openNav = useMobileNav()
   const info = useRef<HTMLDetailsElement>(null)
   const positionInfo = () => {
     const panel = info.current?.querySelector<HTMLElement>('.topbar-info-content')
@@ -38,6 +40,11 @@ export function Topbar({ crumbs = [], title, sub, children }: { crumbs?: ReactNo
   const head = title === undefined ? crumbs[crumbs.length - 1] : title
   return (
     <header className="topbar">
+      {openNav && (
+        <button type="button" className="btn btn-ghost btn-icon mobile-nav-btn" onClick={openNav} aria-label="打开导航菜单" title="菜单">
+          <Menu />
+        </button>
+      )}
       <div className="tb-head">
         {parents.length > 0 && (
           <span className="crumbs">
