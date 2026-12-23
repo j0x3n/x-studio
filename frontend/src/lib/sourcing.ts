@@ -607,12 +607,11 @@ export const FEED_STATUS_MAP: Record<FeedStatus, { label: string; kind: string }
 }
 
 export const CJK_DIM_LABELS: { key: string; label: string; max: number }[] = [
-  { key: 'asian_tone', label: '显白适配', max: 20 },
-  { key: 'daily_wear', label: '日常百搭', max: 20 },
-  { key: 'pearl_focus', label: '珍珠表现', max: 20 },
-  { key: 'craft_simple', label: '工艺落地', max: 15 },
-  { key: 'visual_hook', label: '视觉钩子', max: 15 },
-  { key: 'price_fit', label: '价格带', max: 10 },
+  { key: 'proportion_scale', label: '骨骼比例', max: 25 },
+  { key: 'metal_skin_tone', label: '肤色金属', max: 20 },
+  { key: 'pearl_luster_palette', label: '珍珠皮光', max: 15 },
+  { key: 'cjk_style_scene', label: '东亚风格', max: 15 },
+  { key: 'craft_public_mold', label: '零私模工艺', max: 25 },
 ]
 
 export type CandidateMedia = {

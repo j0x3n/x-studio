@@ -478,21 +478,64 @@ export function SourcingInbox() {
                       )}
 
                       {currentCand.cjk_fit_detail && (
-                        <div className="sc-dim-grid">
-                          {CJK_DIM_LABELS.map(dim => {
-                            const raw = Number(currentCand.cjk_fit_detail?.[dim.key] ?? 0)
-                            const pct = Math.max(0, Math.min(100, (raw / dim.max) * 100))
-                            return (
-                              <div key={dim.key} className="sc-dim-row">
-                                <span className="sc-dim-lbl">{dim.label}</span>
-                                <div className="sc-dim-track">
-                                  <div className="sc-dim-fill" style={{ width: `${pct}%` }} />
-                                </div>
-                                <span className="sc-dim-val mono">{raw}/{dim.max}</span>
-                              </div>
-                            )
-                          })}
-                        </div>
+                        <>
+                          {'photo_cleanliness' in currentCand.cjk_fit_detail && (
+                            <div className="sc-row">
+                              <Pill
+                                kind={
+                                  currentCand.cjk_fit_detail.photo_cleanliness === true ||
+                                  String(currentCand.cjk_fit_detail.photo_cleanliness).toLowerCase() === 'pass'
+                                    ? 'pill-success'
+                                    : 'pill-warning'
+                                }
+                                dot={false}
+                              >
+                                图片净度：{
+                                  currentCand.cjk_fit_detail.photo_cleanliness === true ||
+                                  String(currentCand.cjk_fit_detail.photo_cleanliness).toLowerCase() === 'pass'
+                                    ? '通过'
+                                    : '待核'
+                                }
+                              </Pill>
+                            </div>
+                          )}
+                          <div className="sc-dim-grid">
+                            {(() => {
+                              const detail = currentCand.cjk_fit_detail || {}
+                              const stdRows = CJK_DIM_LABELS.filter(d => d.key in detail && typeof detail[d.key] === 'number')
+                              if (stdRows.length > 0) {
+                                return stdRows.map(dim => {
+                                  const raw = Number(detail[dim.key] ?? 0)
+                                  const pct = Math.max(0, Math.min(100, (raw / dim.max) * 100))
+                                  return (
+                                    <div key={dim.key} className="sc-dim-row">
+                                      <span className="sc-dim-lbl">{dim.label}</span>
+                                      <div className="sc-dim-track">
+                                        <div className="sc-dim-fill" style={{ width: `${pct}%` }} />
+                                      </div>
+                                      <span className="sc-dim-val mono">{raw}/{dim.max}</span>
+                                    </div>
+                                  )
+                                })
+                              }
+                              return Object.entries(detail)
+                                .filter(([, v]) => typeof v === 'number')
+                                .map(([k, v]) => {
+                                  const raw = Number(v)
+                                  const pct = Math.max(0, Math.min(100, (raw / 25) * 100))
+                                  return (
+                                    <div key={k} className="sc-dim-row">
+                                      <span className="sc-dim-lbl">{k}</span>
+                                      <div className="sc-dim-track">
+                                        <div className="sc-dim-fill" style={{ width: `${pct}%` }} />
+                                      </div>
+                                      <span className="sc-dim-val mono">{raw}</span>
+                                    </div>
+                                  )
+                                })
+                            })()}
+                          </div>
+                        </>
                       )}
 
                       <div className="sc-cand-foot">

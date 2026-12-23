@@ -50,9 +50,33 @@ type knownImageEntry struct {
 	AHash  string `json:"ahash"`
 }
 
+type knownURLEntry struct {
+	URLNorm string `json:"url_norm"`
+	NoteID  string `json:"note_id,omitempty"`
+	Bucket  string `json:"bucket"`
+	RefID   string `json:"ref_id"`
+	Name    string `json:"name"`
+	Cat     string `json:"category"`
+	Reason  string `json:"reason,omitempty"`
+}
+
 func (m *Module) agentKnown(w http.ResponseWriter, r *http.Request) {
 	urlSet := map[string]bool{}
 	noteIDSet := map[string]bool{}
+	urlEntriesMap := map[string]knownURLEntry{}
+	addURLEntry := func(e knownURLEntry) {
+		if e.URLNorm == "" {
+			return
+		}
+		urlSet[e.URLNorm] = true
+		if e.NoteID != "" {
+			noteIDSet[strings.ToLower(e.NoteID)] = true
+		}
+		// active 优先，不覆盖已存在的在选记录。
+		if cur, exists := urlEntriesMap[e.URLNorm]; !exists || (cur.Bucket != "active" && e.Bucket == "active") {
+			urlEntriesMap[e.URLNorm] = e
+		}
+	}
 	images := []knownImageEntry{}
 
 	// 1. sourcing_items 基础信息与 note_id
@@ -68,8 +92,19 @@ func (m *Module) agentKnown(w http.ResponseWriter, r *http.Request) {
 					pool, slot, name, cat, reason string
 				}{pool, slot, name, cat, reason}
 				if sid := strings.ToLower(strings.TrimSpace(sourceID)); len(sid) == 24 {
-					noteIDSet[sid] = true
-					urlSet["xhs:"+sid] = true
+					bucket := "active"
+					if pool == "eliminated" {
+						bucket = "eliminated"
+					}
+					addURLEntry(knownURLEntry{
+						URLNorm: "xhs:" + sid,
+						NoteID:  sid,
+						Bucket:  bucket,
+						RefID:   slot,
+						Name:    name,
+						Cat:     cat,
+						Reason:  reason,
+					})
 				}
 			}
 		}
@@ -77,16 +112,27 @@ func (m *Module) agentKnown(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 2. sourcing_item_links 归一化 URL
-	if rows, err := m.DB.Query(`SELECT url FROM sourcing_item_links`); err == nil {
+	if rows, err := m.DB.Query(`SELECT item_id, url FROM sourcing_item_links`); err == nil {
 		for rows.Next() {
+			var itemID int64
 			var rawURL string
-			if rows.Scan(&rawURL) == nil {
+			if rows.Scan(&itemID, &rawURL) == nil {
 				norm, nid := NormalizeSourceURL(rawURL)
 				if norm != "" {
-					urlSet[norm] = true
-				}
-				if nid != "" {
-					noteIDSet[nid] = true
+					meta := itemMeta[itemID]
+					bucket := "active"
+					if meta.pool == "eliminated" {
+						bucket = "eliminated"
+					}
+					addURLEntry(knownURLEntry{
+						URLNorm: norm,
+						NoteID:  nid,
+						Bucket:  bucket,
+						RefID:   meta.slot,
+						Name:    meta.name,
+						Cat:     meta.cat,
+						Reason:  meta.reason,
+					})
 				}
 			}
 		}
@@ -152,9 +198,15 @@ func (m *Module) agentKnown(w http.ResponseWriter, r *http.Request) {
 					state, title, cat string
 				}{state, title, cat}
 				if urlNorm != "" {
-					urlSet[urlNorm] = true
-				}
-				if noteID != "" {
+					addURLEntry(knownURLEntry{
+						URLNorm: urlNorm,
+						NoteID:  strings.ToLower(noteID),
+						Bucket:  state,
+						RefID:   fmt.Sprintf("CAND-%d", id),
+						Name:    title,
+						Cat:     cat,
+					})
+				} else if noteID != "" {
 					noteIDSet[strings.ToLower(noteID)] = true
 				}
 			}
@@ -184,15 +236,20 @@ func (m *Module) agentKnown(w http.ResponseWriter, r *http.Request) {
 	for u := range urlSet {
 		urls = append(urls, u)
 	}
+	urlEntries := make([]knownURLEntry, 0, len(urlEntriesMap))
+	for _, e := range urlEntriesMap {
+		urlEntries = append(urlEntries, e)
+	}
 	noteIDs := make([]string, 0, len(noteIDSet))
 	for nid := range noteIDSet {
 		noteIDs = append(noteIDs, nid)
 	}
 	sum := m.currentSummary()
 	core.WriteJSON(w, 200, core.Object{
-		"urls":     urls,
-		"note_ids": noteIDs,
-		"images":   images,
+		"urls":        urls,
+		"url_entries": urlEntries,
+		"note_ids":    noteIDs,
+		"images":      images,
 		"gaps":     sum.Gaps,
 	})
 }

@@ -125,10 +125,20 @@ func encodeRGBAToWebP(img *image.NRGBA, w, h int) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 部分 Linux 版 ffmpeg 向不可寻址 pipe:1 输出 WebP 时无法回写 RIFF 长度并会把 4 字节误追加到文件尾，
+	// 因此统一写入可寻址临时文件再读回。
+	outTmp, err := os.CreateTemp("", "sourcing-webp-*.webp")
+	if err != nil {
+		return nil, err
+	}
+	outPath := outTmp.Name()
+	_ = outTmp.Close()
+	defer os.Remove(outPath)
+
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	args := []string{
-		"-hide_banner", "-loglevel", "error",
+		"-hide_banner", "-loglevel", "error", "-y",
 		"-f", "rawvideo", "-pix_fmt", "rgba",
 		"-s", fmt.Sprintf("%dx%d", w, h),
 		"-i", "pipe:0",
@@ -137,17 +147,19 @@ func encodeRGBAToWebP(img *image.NRGBA, w, h int) ([]byte, error) {
 		"-quality", fmt.Sprintf("%d", WebPQuality),
 		"-compression_level", "5",
 		"-preset", "default",
-		"-f", "webp", "pipe:1",
+		outPath,
 	}
 	cmd := exec.CommandContext(ctx, ffmpeg, args...)
 	cmd.Stdin = bytes.NewReader(tightRGBA(img, w, h))
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
+	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("WebP 编码失败：%v（%s）", err, strings.TrimSpace(stderr.String()))
 	}
-	out := stdout.Bytes()
+	out, err := os.ReadFile(outPath)
+	if err != nil {
+		return nil, fmt.Errorf("读取 WebP 输出失败：%w", err)
+	}
 	if !isValidWebP(out) {
 		return nil, errors.New("WebP 编码输出无效")
 	}
@@ -184,10 +196,18 @@ func encodeHEICToWebP(raw []byte) ([]byte, int, int, error) {
 	if err := tmp.Close(); err != nil {
 		return nil, 0, 0, err
 	}
+	outTmp, err := os.CreateTemp("", "sourcing-heic-out-*.webp")
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	outPath := outTmp.Name()
+	_ = outTmp.Close()
+	defer os.Remove(outPath)
+
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	args := []string{
-		"-hide_banner", "-loglevel", "error",
+		"-hide_banner", "-loglevel", "error", "-y",
 		"-i", tmpPath,
 		"-vf", fmt.Sprintf("scale='min(%d,iw)':'min(%d,ih)':force_original_aspect_ratio=decrease", MaxWebPSide, MaxWebPSide),
 		"-frames:v", "1",
@@ -195,16 +215,18 @@ func encodeHEICToWebP(raw []byte) ([]byte, int, int, error) {
 		"-quality", fmt.Sprintf("%d", WebPQuality),
 		"-compression_level", "5",
 		"-preset", "default",
-		"-f", "webp", "pipe:1",
+		outPath,
 	}
 	cmd := exec.CommandContext(ctx, ffmpeg, args...)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
+	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		return nil, 0, 0, fmt.Errorf("HEIC 转 WebP 失败：%v（%s）", err, strings.TrimSpace(stderr.String()))
 	}
-	out := stdout.Bytes()
+	out, err := os.ReadFile(outPath)
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("读取 HEIC 转 WebP 输出失败：%w", err)
+	}
 	if !isValidWebP(out) {
 		return nil, 0, 0, errors.New("HEIC 转 WebP 输出无效")
 	}

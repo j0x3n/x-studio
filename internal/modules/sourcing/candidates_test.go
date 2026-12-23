@@ -324,17 +324,18 @@ func TestCandidatesFeedAgentPromoteAndShareRedline(t *testing.T) {
 		t.Fatalf("upsert overwrote queued state: %s", string(reRespB))
 	}
 
-	// 6. agent/known 返回 urls、note_ids、images 与 6 品类 gaps
+	// 6. agent/known 返回 urls、url_entries、note_ids、images 与 6 品类 gaps
 	knownB := bearerReq(t, f, "GET", "/api/sourcing/agent/known", agentToken, nil, "", 200)
 	var known struct {
-		URLs    []string         `json:"urls"`
-		NoteIDs []string         `json:"note_ids"`
-		Images  []map[string]any `json:"images"`
-		Gaps    []CategoryGap    `json:"gaps"`
+		URLs       []string         `json:"urls"`
+		URLEntries []map[string]any `json:"url_entries"`
+		NoteIDs    []string         `json:"note_ids"`
+		Images     []map[string]any `json:"images"`
+		Gaps       []CategoryGap    `json:"gaps"`
 	}
 	_ = json.Unmarshal(knownB, &known)
-	if len(known.URLs) < 4 || len(known.NoteIDs) != 1 || len(known.Images) < 1 || len(known.Gaps) != 6 {
-		t.Fatalf("unexpected known resp: urls=%d nids=%d imgs=%d gaps=%d", len(known.URLs), len(known.NoteIDs), len(known.Images), len(known.Gaps))
+	if len(known.URLs) < 4 || len(known.URLEntries) < 4 || len(known.NoteIDs) != 1 || len(known.Images) < 1 || len(known.Gaps) != 6 {
+		t.Fatalf("unexpected known resp: urls=%d entries=%d nids=%d imgs=%d gaps=%d", len(known.URLs), len(known.URLEntries), len(known.NoteIDs), len(known.Images), len(known.Gaps))
 	}
 
 	// 7. agent/queue 仅返回 queued 且带短期签名 download_url

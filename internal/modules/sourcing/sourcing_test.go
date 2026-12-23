@@ -2,6 +2,7 @@ package sourcing
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -286,6 +287,9 @@ func TestMediaUploadWebP2KAndPermissions(t *testing.T) {
 	res, rawWebP := f.rawReq(t, "GET", fp, nil, "", 200)
 	if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, "image/webp") {
 		t.Fatalf("expected image/webp, got %s", ct)
+	}
+	if gotSize := binary.LittleEndian.Uint32(rawWebP[4:8]); gotSize != uint32(len(rawWebP)-8) {
+		t.Fatalf("webp RIFF size mismatch: header=%d want=%d", gotSize, len(rawWebP)-8)
 	}
 	cfg, fmtName, err := image.DecodeConfig(bytes.NewReader(rawWebP))
 	if err != nil || fmtName != "webp" || cfg.Width != 2048 || cfg.Height != 1365 {
