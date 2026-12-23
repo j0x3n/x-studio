@@ -73,7 +73,15 @@ type tokenView struct {
 	RevokedAt  string   `json:"revoked_at"`
 }
 
+func canManageTokens(u core.User) bool {
+	return u.Has(core.MarketImport) || u.Has(core.SourcingEdit)
+}
+
 func (m *Module) listTokens(w http.ResponseWriter, r *http.Request) {
+	if !canManageTokens(core.CurrentUser(r)) {
+		core.Fail(w, 403, "没有此操作的权限")
+		return
+	}
 	rows, err := m.DB.Query("SELECT id, name, prefix, scopes, created_at, last_used_at, revoked_at FROM user_api_tokens WHERE user_id=? ORDER BY id DESC", core.CurrentUser(r).ID)
 	if err != nil {
 		core.Fail(w, 500, "读取令牌失败")
@@ -102,8 +110,14 @@ func (m *Module) listTokens(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) createToken(w http.ResponseWriter, r *http.Request) {
+	u := core.CurrentUser(r)
+	if !canManageTokens(u) {
+		core.Fail(w, 403, "没有此操作的权限")
+		return
+	}
 	var in struct {
-		Name string `json:"name"`
+		Name   string   `json:"name"`
+		Scopes []string `json:"scopes"`
 	}
 	if !core.Decode(w, r, &in) {
 		return
@@ -112,6 +126,28 @@ func (m *Module) createToken(w http.ResponseWriter, r *http.Request) {
 	if name == "" || utf8.RuneCountInString(name) > 80 {
 		core.Fail(w, 400, "请填写 1–80 字的令牌名称")
 		return
+	}
+	scopes := normalizeTokenScopes(in.Scopes)
+	if len(scopes) == 0 {
+		core.Fail(w, 400, "令牌范围无效，仅支持 market.ingest / sourcing.agent")
+		return
+	}
+	for _, sc := range scopes {
+		switch sc {
+		case core.MarketIngest:
+			if !u.Has(core.MarketImport) {
+				core.Fail(w, 403, "没有创建采集令牌的权限")
+				return
+			}
+		case core.SourcingAgent:
+			if !u.Has(core.SourcingEdit) {
+				core.Fail(w, 403, "没有创建选品脚本令牌的权限")
+				return
+			}
+		default:
+			core.Fail(w, 400, "令牌范围无效，仅支持 market.ingest / sourcing.agent")
+			return
+		}
 	}
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
@@ -122,7 +158,7 @@ func (m *Module) createToken(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var n int
-	if err := m.DB.QueryRow("SELECT count(*) FROM user_api_tokens WHERE user_id=? AND revoked_at=''", core.CurrentUser(r).ID).Scan(&n); err != nil {
+	if err := m.DB.QueryRow("SELECT count(*) FROM user_api_tokens WHERE user_id=? AND revoked_at=''", u.ID).Scan(&n); err != nil {
 		core.Fail(w, 500, "生成令牌失败")
 		return
 	}
@@ -130,17 +166,42 @@ func (m *Module) createToken(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, 400, "有效令牌最多 10 个，请先吊销不用的")
 		return
 	}
-	res, err := m.DB.Exec("INSERT INTO user_api_tokens(user_id, name, prefix, token_hash, scopes, created_at) VALUES(?,?,?,?,?,?)", core.CurrentUser(r).ID, name, plain[:8], hashToken(plain), `["market.ingest"]`, core.Now())
+	scopesJSON := core.JS(scopes)
+	res, err := m.DB.Exec("INSERT INTO user_api_tokens(user_id, name, prefix, token_hash, scopes, created_at) VALUES(?,?,?,?,?,?)", u.ID, name, plain[:8], hashToken(plain), scopesJSON, core.Now())
 	if err != nil {
 		core.Fail(w, 500, "生成令牌失败")
 		return
 	}
 	id, _ := res.LastInsertId()
-	m.Audit(r, "market.token.create", "token", id, core.Object{"name": name, "prefix": plain[:8]})
-	core.WriteJSON(w, 201, core.Object{"id": id, "token": plain})
+	m.Audit(r, "market.token.create", "token", id, core.Object{"name": name, "prefix": plain[:8], "scopes": scopes})
+	core.WriteJSON(w, 201, core.Object{"id": id, "token": plain, "scopes": scopes})
+}
+
+func normalizeTokenScopes(raw []string) []string {
+	if len(raw) == 0 {
+		return []string{core.MarketIngest}
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(raw))
+	for _, s := range raw {
+		s = strings.TrimSpace(s)
+		if s != core.MarketIngest && s != core.SourcingAgent {
+			return nil
+		}
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func (m *Module) revokeToken(w http.ResponseWriter, r *http.Request) {
+	u := core.CurrentUser(r)
+	if !canManageTokens(u) {
+		core.Fail(w, 403, "没有此操作的权限")
+		return
+	}
 	id := core.ID(r, "id")
 	var owner int64
 	var revoked string
@@ -149,7 +210,6 @@ func (m *Module) revokeToken(w http.ResponseWriter, r *http.Request) {
 		core.Fail(w, 404, "令牌不存在")
 		return
 	}
-	u := core.CurrentUser(r)
 	if owner != u.ID && !u.Has(core.AdminUsers) {
 		core.Fail(w, 403, "只能吊销自己的令牌")
 		return

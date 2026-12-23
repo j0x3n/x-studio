@@ -49,10 +49,16 @@ const (
 	MarketView       = "market.view"
 	MarketImport     = "market.import"
 	OpsAdvice        = "ops.advice"
+	SourcingView     = "sourcing.view"
+	SourcingEdit     = "sourcing.edit"
+	SourcingAdmin    = "sourcing.admin"
 )
 
-// MarketIngest 只用于个人采集令牌的范围，不是角色权限点，不出现在 Permissions 里。
-const MarketIngest = "market.ingest"
+// MarketIngest / SourcingAgent 只用于个人令牌的范围，不是角色权限点，不出现在 Permissions 里。
+const (
+	MarketIngest  = "market.ingest"
+	SourcingAgent = "sourcing.agent"
+)
 
 var Permissions = []Permission{
 	{ModelView, "看店铺模特", "模特"}, {ModelManage, "维护店铺模特", "模特"},
@@ -68,6 +74,7 @@ var Permissions = []Permission{
 	{FinanceView, "看财务数据", "财务"}, {FinanceEdit, "改财务数据", "财务"},
 	{CreativeRun, "AI 出图：生成、重画、改字、导出", "AI 出图"}, {CreativeReview, "复核 AI 出图", "AI 出图"}, {CreativeTemplate, "管理生图模板和店铺出图设置", "AI 出图"},
 	{MarketView, "看市场和店铺数据", "数据"}, {MarketImport, "导入数据、管理采集令牌", "数据"}, {OpsAdvice, "看运营建议、据此建任务", "数据"},
+	{SourcingView, "看选品、预算和待审池", "选品"}, {SourcingEdit, "审图、改款、录报价、拍照和投喂", "选品"}, {SourcingAdmin, "选品导入、设置和脱敏黑名单", "选品"},
 }
 
 func KnownPermission(p string) bool {

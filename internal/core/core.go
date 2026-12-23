@@ -60,6 +60,9 @@ type Core struct {
 
 	// TokenAuth 由 market 模块设置：按个人令牌找用户，scope 不在令牌范围内要报错。只对 TokenRoutes 里的接口生效。
 	TokenAuth func(token, scope string) (User, error)
+
+	hostMu       sync.RWMutex
+	hostHandlers map[string]http.Handler
 }
 
 func New(c Config, web fs.FS, slots []byte) (*Core, error) {
@@ -94,7 +97,7 @@ func New(c Config, web fs.FS, slots []byte) (*Core, error) {
 		return nil, e
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	a := &Core{Cfg: c, DB: db, Slots: slots, web: web, mux: http.NewServeMux(), ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), failures: map[string][]time.Time{}, inflight: map[string]int{}, secretKeys: map[string]struct{}{}, Client: &http.Client{Timeout: 120 * time.Second}, jobHandlers: map[string]JobHandler{}, jobCancels: map[int64]context.CancelFunc{}}
+	a := &Core{Cfg: c, DB: db, Slots: slots, web: web, mux: http.NewServeMux(), ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), failures: map[string][]time.Time{}, inflight: map[string]int{}, secretKeys: map[string]struct{}{}, Client: &http.Client{Timeout: 120 * time.Second}, jobHandlers: map[string]JobHandler{}, jobCancels: map[int64]context.CancelFunc{}, hostHandlers: map[string]http.Handler{}}
 	a.dummyHash, _ = bcrypt.GenerateFromPassword([]byte("invalid-password-placeholder"), bcrypt.DefaultCost)
 	return a, nil
 }

@@ -29,6 +29,7 @@ services:
       UPSCALE_MIN_SIDE: "${UPSCALE_MIN_SIDE:-900}"
       # 不用 rembg 抠图服务（都走 GPT），像素锁定抠图用普通方式
       REMBG_URL: ""
+      QUOTE_HOST: "${QUOTE_HOST:-}"
       COOKIE_SECURE: "0"
       WORKERS: "${WORKERS:-2}"
     volumes:

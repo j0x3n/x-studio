@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#FFFFFF">
+  <meta name="robots" content="noindex, nofollow">
+  <title>报价清单</title>
+  <style>
+    :root{
+      --navy:#151D36;
+      --gold:#B89356;
+      --teal:#0F766E;
+      --teal-bg:#ECFDF5;
+      --teal-bd:rgba(15,118,110,.22);
+      --err:#B91C1C;
+      --bg:#F6F4EF;
+      --card:#FFFFFF;
+      --ink:#171A21;
+      --muted:#666E7C;
+      --line:rgba(21,29,54,.09);
+      --input-bg:#FAF9F6;
+    }
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.45}
+    .topbar{
+      position:sticky;top:0;z-index:20;
+      background:rgba(255,255,255,.94);
+      backdrop-filter:blur(10px);
+      border-bottom:1px solid var(--line);
+      padding:8px 12px;
+    }
+    .topbar-inner{
+      max-width:1240px;margin:0 auto;
+      display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+    }
+    .pills{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;padding:1px 0}
+    .pills::-webkit-scrollbar{display:none}
+    .pill-btn{
+      flex:0 0 auto;border:1px solid var(--line);background:#fff;color:#374151;
+      border-radius:999px;height:30px;padding:0 11px;font-size:12.5px;font-weight:600;cursor:pointer;
+      transition:background .15s,color .15s,border-color .15s;
+    }
+    .pill-btn.active{background:var(--navy);color:#FDE68A;border-color:var(--navy)}
+    .pill-btn.crystal{border-color:rgba(124,58,237,.26);color:#6D28D9;background:#F5F3FF}
+    .pill-btn.crystal.active{background:#6D28D9;color:#fff;border-color:#6D28D9}
+    .pill-div{flex:0 0 1px;width:1px;height:18px;background:rgba(21,29,54,.14);margin:0 2px}
+    .crystal-hl{background:#EDE9FE;color:#5B21B6;font-weight:700;padding:0 3px;border-radius:3px}
+    .right-bar{display:flex;align-items:center;gap:6px;margin-left:auto}
+    .qseg{display:inline-flex;background:#EFECE5;border-radius:999px;padding:2px;gap:1px}
+    .qseg button{
+      border:none;background:transparent;color:#4B5563;height:26px;padding:0 9px;
+      border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;
+    }
+    .qseg button.active{background:#fff;color:var(--navy);box-shadow:0 1px 2px rgba(21,29,54,.08)}
+    .progress-pill{
+      font-size:12px;font-weight:700;color:var(--teal);background:var(--teal-bg);
+      border:1px solid var(--teal-bd);border-radius:999px;padding:0 10px;height:28px;
+      display:inline-flex;align-items:center;white-space:nowrap;font-variant-numeric:tabular-nums;
+    }
+    .wrap{max-width:1240px;margin:0 auto;padding:12px 12px max(36px,env(safe-area-inset-bottom))}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+    .card{
+      background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;
+      box-shadow:0 2px 10px rgba(21,29,54,.04);display:flex;flex-direction:column;
+      transition:border-color .15s;
+    }
+    .card.is-quoted{border-color:rgba(15,118,110,.28)}
+    .media-wrap{position:relative;aspect-ratio:1/1;background:#ECE7DE;overflow:hidden}
+    .media-wrap img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+    .slot-badge{
+      position:absolute;left:9px;top:9px;
+      background:rgba(21,29,54,.9);color:#FDE68A;
+      font-size:13px;font-weight:800;letter-spacing:.3px;
+      padding:3px 10px;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,.18);
+    }
+    .price-badge{
+      position:absolute;right:9px;top:9px;
+      background:rgba(15,118,110,.92);color:#fff;
+      font-size:12.5px;font-weight:700;padding:3px 9px;border-radius:8px;
+      font-variant-numeric:tabular-nums;box-shadow:0 2px 6px rgba(0,0,0,.14);
+    }
+    .price-badge.empty{display:none}
+    .img-cnt{
+      position:absolute;right:9px;bottom:9px;
+      background:rgba(21,29,54,.76);color:#fff;font-size:11px;font-weight:700;
+      padding:2px 8px;border-radius:999px;font-variant-numeric:tabular-nums;
+    }
+    .thumbs{display:flex;gap:6px;padding:8px 10px 0;overflow-x:auto;scrollbar-width:none}
+    .thumbs::-webkit-scrollbar{display:none}
+    .thumbs img{
+      flex:0 0 50px;width:50px;height:50px;object-fit:cover;border-radius:7px;
+      border:2px solid transparent;cursor:pointer;opacity:.68;background:#ECE7DE;
+    }
+    .thumbs img.active,.thumbs img:hover{border-color:var(--gold);opacity:1}
+    .body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:9px;flex:1}
+    .spec{
+      font-size:13px;line-height:1.52;color:#272C37;
+      background:#FAF8F4;border:1px solid var(--line);border-radius:10px;
+      padding:8px 10px;
+    }
+    .quote-box{
+      margin-top:auto;display:flex;flex-direction:column;gap:7px;
+      padding-top:2px;
+    }
+    .price-row{display:flex;align-items:center;gap:6px}
+    .price-input-wrap{
+      position:relative;flex:1;min-width:0;display:flex;align-items:center;
+      background:var(--input-bg);border:1px solid rgba(21,29,54,.16);border-radius:9px;
+      transition:border-color .15s,background .15s;
+    }
+    .price-input-wrap:focus-within{border-color:var(--navy);background:#fff}
+    .yen{padding:0 0 0 9px;color:var(--muted);font-size:13px;font-weight:700;user-select:none}
+    .price-input-wrap input{
+      width:100%;min-width:0;border:none;background:transparent;outline:none;
+      height:38px;padding:0 8px 0 4px;font-size:14.5px;font-weight:600;color:var(--ink);
+      font-variant-numeric:tabular-nums;
+    }
+    .dash{color:#9CA3AF;font-weight:700;user-select:none}
+    .q-note{
+      width:100%;border:1px solid rgba(21,29,54,.16);background:var(--input-bg);
+      border-radius:9px;padding:8px 10px;font-size:13px;line-height:1.4;
+      color:var(--ink);font-family:inherit;resize:vertical;min-height:54px;outline:none;
+      transition:border-color .15s,background .15s;
+    }
+    .q-note:focus{border-color:var(--navy);background:#fff}
+    .q-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    .save-state{font-size:12px;color:var(--muted);min-height:18px}
+    .save-state.saved{color:var(--teal);font-weight:600}
+    .save-state.saving,.save-state.dirty{color:#92400E}
+    .save-state.err{color:var(--err);font-weight:600;cursor:pointer;text-decoration:underline}
+    .save-btn{
+      border:1px solid var(--navy);background:var(--navy);color:#FDE68A;
+      border-radius:8px;height:32px;padding:0 14px;font-size:12.5px;font-weight:700;cursor:pointer;
+      transition:opacity .15s;
+    }
+    .save-btn:disabled{opacity:.5;cursor:default}
+    .empty-msg{
+      grid-column:1/-1;text-align:center;color:var(--muted);padding:48px 16px;
+      font-size:13.5px;background:#fff;border:1px dashed var(--line);border-radius:12px;
+    }
+    .lb{position:fixed;inset:0;background:rgba(0,0,0,.95);display:none;flex-direction:column;z-index:99;color:#fff;user-select:none}
+    .lb.open{display:flex}
+    .lb-top{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;font-size:14px;font-weight:700}
+    .lb-close{width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;font-size:21px;cursor:pointer}
+    .lb-stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;padding:0 52px;min-height:0}
+    .lb-stage img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
+    .lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(21,29,54,.68);color:#fff;font-size:22px;cursor:pointer}
+    .lb-prev{left:8px}.lb-next{right:8px}
+    .lb-strip{display:flex;gap:8px;justify-content:center;padding:10px 14px max(14px,env(safe-area-inset-bottom));overflow-x:auto}
+    .lb-strip img{flex:0 0 54px;width:54px;height:54px;object-fit:cover;border-radius:7px;border:2px solid transparent;opacity:.55;cursor:pointer}
+    .lb-strip img.active{border-color:var(--gold);opacity:1}
+    @media(max-width:640px){
+      .topbar{padding:8px 10px}
+      .wrap{padding:10px 10px max(34px,env(safe-area-inset-bottom))}
+      .grid{grid-template-columns:1fr;gap:12px}
+      .right-bar{width:100%;justify-content:space-between;margin-left:0}
+      .lb-stage{padding:0 10px}
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-inner">
+      <div class="pills" id="cat-filters">
+        <button class="pill-btn active" data-c="all" type="button">全部</button>
+        <button class="pill-btn" data-c="耳饰" type="button">耳饰</button>
+        <button class="pill-btn" data-c="手链" type="button">手链</button>
+        <button class="pill-btn" data-c="项链" type="button">项链</button>
+        <span class="pill-div"></span>
+        <button class="pill-btn crystal" data-m="crystal" id="btn-crystal" type="button">💎 含水晶</button>
+        <button class="pill-btn" data-m="pearl" id="btn-pearl" type="button">纯珍珠</button>
+      </div>
+      <div class="right-bar">
+        <div class="qseg" id="quote-filters">
+          <button class="active" data-q="all" type="button">全部</button>
+          <button data-q="todo" type="button">未报</button>
+          <button data-q="done" type="button">已报</button>
+        </div>
+        <span class="progress-pill" id="progress-pill">已报 0/0</span>
+      </div>
+    </div>
+  </div>
+
+  <main class="wrap">
+    <div class="grid" id="grid"></div>
+  </main>
+
+  <div class="lb" id="lb">
+    <div class="lb-top"><span id="lb-cap"></span><button class="lb-close" id="lb-close" type="button" aria-label="关闭">×</button></div>
+    <div class="lb-stage">
+      <button class="lb-nav lb-prev" id="lb-prev" type="button" aria-label="上一张">‹</button>
+      <img id="lb-img" alt="">
+      <button class="lb-nav lb-next" id="lb-next" type="button" aria-label="下一张">›</button>
+    </div>
+    <div class="lb-strip" id="lb-strip"></div>
+  </div>
+
+  <script>
+    let ITEMS = [];
+    let activeCat = 'all';
+    let activeMat = 'all';
+    let activeQ = 'all';
+    let lbItem = null, lbIdx = 0;
+    const timers = new Map();
+    const inflight = new Map();
+
+    const CRYSTAL_KEYWORDS = [
+      '酒红石榴石','石榴石','海蓝宝','粉晶','紫水晶','黄水晶','白水晶',
+      '透明水晶','白晶','草莓晶','月光石','拉长石','葡萄石','东陵玉',
+      '蔷薇辉石','碧玺','托帕石','萤石','绿幽灵','黑曜石','玛瑙',
+      '玉髓','青金石','橄榄石','海纹石','天河石','茶晶','发晶',
+      '摩根石','红纹石','尖晶石','半宝石','水晶'
+    ];
+    const CRYSTAL_HL_RE = new RegExp(`(${CRYSTAL_KEYWORDS.join('|')})`, 'g');
+
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const hasCrystal = x => {
+      const txt = String((x && x.specs) || '');
+      return CRYSTAL_KEYWORDS.some(kw => txt.includes(kw));
+    };
+    const formatSpec = raw => esc(raw || '').replace(CRYSTAL_HL_RE, '<mark class="crystal-hl">$1</mark>');
+    const tokenQuery = () => {
+      const tok = new URLSearchParams(location.search).get('token');
+      return tok ? '?token=' + encodeURIComponent(tok) : '';
+    };
+    function initFiltersFromUrl() {
+      const sp = new URLSearchParams(location.search);
+      const cat = sp.get('cat');
+      if (cat && ['耳饰','手链','项链'].includes(cat)) activeCat = cat;
+      const cry = sp.get('crystal');
+      if (cry === '1' || cry === 'crystal') activeMat = 'crystal';
+      else if (cry === 'pearl') activeMat = 'pearl';
+    }
+    function syncUrlParams() {
+      const sp = new URLSearchParams(location.search);
+      if (activeCat !== 'all') sp.set('cat', activeCat);
+      else sp.delete('cat');
+      if (activeMat !== 'all') sp.set('crystal', activeMat);
+      else sp.delete('crystal');
+      const qs = sp.toString();
+      history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+    }
+    const hasQuote = x => x && (x.quote_low != null || x.quote_high != null);
+    const fmtNum = v => {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return '';
+      return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+    };
+    const fmtPrice = x => {
+      if (!hasQuote(x)) return '';
+      const lo = x.quote_low != null ? x.quote_low : x.quote_high;
+      const hi = x.quote_high != null ? x.quote_high : lo;
+      return lo === hi ? `¥${fmtNum(lo)}` : `¥${fmtNum(lo)}–${fmtNum(hi)}`;
+    };
+    const fmtHHMM = iso => {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '';
+      return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+    };
+
+    function updateCounts() {
+      const cats = ['all', '耳饰', '手链', '项链'];
+      const matPool = ITEMS.filter(x => {
+        if (activeMat === 'crystal' && !hasCrystal(x)) return false;
+        if (activeMat === 'pearl' && hasCrystal(x)) return false;
+        return true;
+      });
+      document.querySelectorAll('#cat-filters .pill-btn[data-c]').forEach(btn => {
+        const c = btn.dataset.c;
+        if (!cats.includes(c)) return;
+        const n = c === 'all' ? matPool.length : matPool.filter(x => x.category === c).length;
+        btn.textContent = c === 'all' ? `全部 (${n})` : `${c} (${n})`;
+        btn.classList.toggle('active', activeCat === c);
+      });
+      const catPool = activeCat === 'all' ? ITEMS : ITEMS.filter(x => x.category === activeCat);
+      const cryCnt = catPool.filter(hasCrystal).length;
+      const pearlCnt = catPool.length - cryCnt;
+      const cryBtn = document.getElementById('btn-crystal');
+      const pearlBtn = document.getElementById('btn-pearl');
+      if (cryBtn) {
+        cryBtn.textContent = `💎 含水晶 (${cryCnt})`;
+        cryBtn.classList.toggle('active', activeMat === 'crystal');
+      }
+      if (pearlBtn) {
+        pearlBtn.textContent = `纯珍珠 (${pearlCnt})`;
+        pearlBtn.classList.toggle('active', activeMat === 'pearl');
+      }
+      const quoted = ITEMS.filter(hasQuote).length;
+      document.getElementById('progress-pill').textContent = `已报 ${quoted}/${ITEMS.length}`;
+    }
+
+    function render() {
+      updateCounts();
+      const list = ITEMS.filter(x => {
+        if (activeCat !== 'all' && x.category !== activeCat) return false;
+        if (activeMat === 'crystal' && !hasCrystal(x)) return false;
+        if (activeMat === 'pearl' && hasCrystal(x)) return false;
+        if (activeQ === 'todo' && hasQuote(x)) return false;
+        if (activeQ === 'done' && !hasQuote(x)) return false;
+        return true;
+      });
+      const grid = document.getElementById('grid');
+      if (!list.length) {
+        grid.innerHTML = `<div class="empty-msg">暂无符合条件的款式</div>`;
+        return;
+      }
+      grid.innerHTML = list.map(x => {
+        const ci = ITEMS.indexOf(x);
+        const imgs = Array.isArray(x.images) ? x.images : [];
+        const main = imgs[0] ? imgs[0].file_path : '';
+        const strip = imgs.length > 1
+          ? `<div class="thumbs">${imgs.map((im, i) => `<img src="${esc(im.file_path)}" data-ci="${ci}" data-ii="${i}" class="${i===0?'active':''}" loading="lazy" alt="">`).join('')}</div>`
+          : '';
+        const qText = fmtPrice(x);
+        const stateText = hasQuote(x)
+          ? `已报价${x.updated_at ? ' · ' + fmtHHMM(x.updated_at) : ''}`
+          : (x.note ? '已填备注' : '未报价');
+        const stateCls = hasQuote(x) ? 'save-state saved' : 'save-state';
+        return `<article class="card ${hasQuote(x)?'is-quoted':''}" data-slot="${esc(x.slot)}">
+          <div class="media-wrap">
+            ${main ? `<img src="${esc(main)}" data-open-ci="${ci}" data-open-ii="0" loading="lazy" alt="">` : ''}
+            <span class="slot-badge">${esc(x.slot)}</span>
+            <span class="price-badge ${qText?'':'empty'}">${esc(qText)}</span>
+            ${imgs.length > 1 ? `<span class="img-cnt">1 / ${imgs.length}</span>` : ''}
+          </div>
+          ${strip}
+          <div class="body">
+            <div class="spec">${formatSpec(x.specs || '')}</div>
+            <div class="quote-box">
+              <div class="price-row">
+                <label class="price-input-wrap">
+                  <span class="yen">¥</span>
+                  <input class="q-low" type="number" inputmode="decimal" step="any" min="0" placeholder="单价 / 最低" value="${x.quote_low != null ? esc(fmtNum(x.quote_low)) : ''}">
+                </label>
+                <span class="dash">–</span>
+                <label class="price-input-wrap">
+                  <span class="yen">¥</span>
+                  <input class="q-high" type="number" inputmode="decimal" step="any" min="0" placeholder="最高(区间选填)" value="${x.quote_high != null ? esc(fmtNum(x.quote_high)) : ''}">
+                </label>
+              </div>
+              <textarea class="q-note" rows="2" maxlength="500" placeholder="备注（如品质/尺寸差价、现货或工期，选填）">${esc(x.note || '')}</textarea>
+              <div class="q-foot">
+                <span class="${stateCls}">${esc(stateText)}</span>
+                <button class="save-btn" type="button">保存</button>
+              </div>
+            </div>
+          </div>
+        </article>`;
+      }).join('');
+    }
+
+    function readCardPayload(card) {
+      const loRaw = card.querySelector('.q-low').value.trim();
+      const hiRaw = card.querySelector('.q-high').value.trim();
+      const note = card.querySelector('.q-note').value;
+      const toNumOrNull = s => {
+        if (s === '') return null;
+        const n = Number(s);
+        return Number.isFinite(n) && n > 0 ? n : null;
+      };
+      return {
+        quote_low: toNumOrNull(loRaw),
+        quote_high: toNumOrNull(hiRaw),
+        note,
+      };
+    }
+
+    function setCardState(card, cls, text) {
+      const el = card.querySelector('.save-state');
+      if (!el) return;
+      el.className = 'save-state' + (cls ? ' ' + cls : '');
+      el.textContent = text;
+    }
+
+    function syncCardVisual(card, item) {
+      card.classList.toggle('is-quoted', hasQuote(item));
+      const badge = card.querySelector('.price-badge');
+      const txt = fmtPrice(item);
+      badge.textContent = txt;
+      badge.classList.toggle('empty', !txt);
+      const loInput = card.querySelector('.q-low');
+      const hiInput = card.querySelector('.q-high');
+      if (document.activeElement !== loInput) {
+        loInput.value = item.quote_low != null ? fmtNum(item.quote_low) : '';
+      }
+      if (document.activeElement !== hiInput) {
+        hiInput.value = item.quote_high != null ? fmtNum(item.quote_high) : '';
+      }
+      updateCounts();
+    }
+
+    async function saveCard(card) {
+      const slot = card.dataset.slot;
+      if (!slot) return;
+      if (timers.has(slot)) {
+        clearTimeout(timers.get(slot));
+        timers.delete(slot);
+      }
+      const btn = card.querySelector('.save-btn');
+      const payload = readCardPayload(card);
+      const prev = inflight.get(slot);
+      if (prev) prev.abort();
+      const ctrl = new AbortController();
+      inflight.set(slot, ctrl);
+
+      btn.disabled = true;
+      setCardState(card, 'saving', '保存中...');
+      try {
+        const res = await fetch('/api/share/items/' + encodeURIComponent(slot) + tokenQuery(), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: ctrl.signal,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || '保存失败');
+        const updated = data.item;
+        const idx = ITEMS.findIndex(x => x.slot === slot);
+        if (idx >= 0 && updated) ITEMS[idx] = updated;
+        syncCardVisual(card, updated || payload);
+        const hhmm = fmtHHMM(updated && updated.updated_at);
+        setCardState(card, 'saved', `✓ 已保存${hhmm ? ' ' + hhmm : ''}`);
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+        setCardState(card, 'err', '保存失败，点击重试');
+      } finally {
+        if (inflight.get(slot) === ctrl) {
+          inflight.delete(slot);
+          btn.disabled = false;
+        }
+      }
+    }
+
+    function scheduleSave(card) {
+      const slot = card.dataset.slot;
+      if (timers.has(slot)) clearTimeout(timers.get(slot));
+      setCardState(card, 'dirty', '待保存...');
+      timers.set(slot, setTimeout(() => {
+        timers.delete(slot);
+        saveCard(card);
+      }, 900));
+    }
+
+    function syncLB() {
+      if (!lbItem || !lbItem.images.length) return;
+      const n = lbItem.images.length;
+      lbIdx = ((lbIdx % n) + n) % n;
+      const cur = lbItem.images[lbIdx];
+      document.getElementById('lb-img').src = cur.file_path;
+      document.getElementById('lb-cap').textContent = `${lbItem.slot} · ${lbIdx + 1}/${n}`;
+      document.getElementById('lb-prev').style.display = n > 1 ? '' : 'none';
+      document.getElementById('lb-next').style.display = n > 1 ? '' : 'none';
+      document.getElementById('lb-strip').innerHTML = n > 1
+        ? lbItem.images.map((im, i) => `<img src="${esc(im.file_path)}" class="${i===lbIdx?'active':''}" data-jump="${i}" alt="">`).join('')
+        : '';
+    }
+
+    function openLB(ci, ii) {
+      lbItem = ITEMS[ci];
+      lbIdx = ii || 0;
+      if (!lbItem || !lbItem.images.length) return;
+      document.getElementById('lb').classList.add('open');
+      syncLB();
+    }
+
+    const gridEl = document.getElementById('grid');
+
+    gridEl.addEventListener('click', e => {
+      const th = e.target.closest('.thumbs img');
+      if (th) {
+        const card = th.closest('.card');
+        const mainImg = card.querySelector('.media-wrap img');
+        const cnt = card.querySelector('.img-cnt');
+        const ii = Number(th.dataset.ii), ci = Number(th.dataset.ci);
+        card.querySelectorAll('.thumbs img').forEach(x => x.classList.toggle('active', x === th));
+        mainImg.src = th.src;
+        mainImg.dataset.openIi = ii;
+        if (cnt) cnt.textContent = `${ii + 1} / ${ITEMS[ci].images.length}`;
+        return;
+      }
+      const op = e.target.closest('[data-open-ci]');
+      if (op) {
+        openLB(Number(op.dataset.openCi), Number(op.dataset.openIi || 0));
+        return;
+      }
+      const saveBtn = e.target.closest('.save-btn');
+      if (saveBtn) {
+        saveCard(saveBtn.closest('.card'));
+        return;
+      }
+      const errRetry = e.target.closest('.save-state.err');
+      if (errRetry) {
+        saveCard(errRetry.closest('.card'));
+      }
+    });
+
+    gridEl.addEventListener('input', e => {
+      if (e.target.matches('.q-low, .q-high, .q-note')) {
+        scheduleSave(e.target.closest('.card'));
+      }
+    });
+
+    gridEl.addEventListener('blur', e => {
+      if (e.target.matches('.q-low, .q-high, .q-note')) {
+        const card = e.target.closest('.card');
+        if (card && timers.has(card.dataset.slot)) {
+          saveCard(card);
+        }
+      }
+    }, true);
+
+    gridEl.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      const card = e.target.closest('.card');
+      if (!card) return;
+      if (e.target.classList.contains('q-low')) {
+        e.preventDefault();
+        card.querySelector('.q-high').focus();
+      } else if (e.target.classList.contains('q-high')) {
+        e.preventDefault();
+        card.querySelector('.q-note').focus();
+      }
+    });
+
+    document.getElementById('cat-filters').addEventListener('click', e => {
+      const b = e.target.closest('.pill-btn');
+      if (!b) return;
+      if (b.dataset.c) {
+        activeCat = b.dataset.c;
+      } else if (b.dataset.m) {
+        activeMat = activeMat === b.dataset.m ? 'all' : b.dataset.m;
+      }
+      syncUrlParams();
+      render();
+    });
+
+    document.getElementById('quote-filters').addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      document.querySelectorAll('#quote-filters button').forEach(x => x.classList.toggle('active', x === b));
+      activeQ = b.dataset.q;
+      render();
+    });
+
+    document.getElementById('lb-close').onclick = () => document.getElementById('lb').classList.remove('open');
+    document.getElementById('lb-prev').onclick = () => { lbIdx--; syncLB(); };
+    document.getElementById('lb-next').onclick = () => { lbIdx++; syncLB(); };
+    document.getElementById('lb-strip').addEventListener('click', e => {
+      const j = e.target.closest('[data-jump]');
+      if (j) { lbIdx = Number(j.dataset.jump); syncLB(); }
+    });
+    document.getElementById('lb').addEventListener('click', e => {
+      if (e.target.id === 'lb' || e.target.classList.contains('lb-stage')) {
+        document.getElementById('lb').classList.remove('open');
+      }
+    });
+    document.addEventListener('keydown', e => {
+      if (!document.getElementById('lb').classList.contains('open')) return;
+      if (e.key === 'Escape') document.getElementById('lb').classList.remove('open');
+      if (e.key === 'ArrowLeft') { lbIdx--; syncLB(); }
+      if (e.key === 'ArrowRight') { lbIdx++; syncLB(); }
+    });
+    let touchX = 0;
+    document.getElementById('lb').addEventListener('touchstart', e => { touchX = e.touches[0].clientX; }, { passive: true });
+    document.getElementById('lb').addEventListener('touchend', e => {
+      const dx = e.changedTouches[0].clientX - touchX;
+      if (Math.abs(dx) > 45) { lbIdx += dx < 0 ? 1 : -1; syncLB(); }
+    });
+
+    initFiltersFromUrl();
+    fetch('/api/share/items' + tokenQuery())
+      .then(async r => {
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || '加载失败');
+        return d;
+      })
+      .then(d => {
+        ITEMS = d.items || [];
+        render();
+      })
+      .catch(err => {
+        document.getElementById('grid').innerHTML = `<div class="empty-msg">${esc(err.message || '加载失败')}</div>`;
+      });
+  </script>
+</body>
+</html>
