@@ -89,7 +89,7 @@ export function Tasks() {
               {view !== 'mine' && people.length > 0 && (
                 <select className="input" style={{ width: 130 }} value={assignee} onChange={e => setAssignee(e.target.value)}>
                   <option value="">所有负责人</option>
-                  <option value="0">没派出去的</option>
+                  <option value="0">未分配</option>
                   {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               )}
@@ -102,12 +102,12 @@ export function Tasks() {
             </div>
             {!data ? <section className="panel"><Loading /></section> : layout === 'table' ? (
               <section className="panel">
-                {items.length === 0 ? <Empty title={filtered ? '没有符合条件的任务' : view === 'mine' ? '手上没有任务' : '没有任务'} desc={filtered ? undefined : '点右上角「新建任务」，或在「设置 → 自动派活」里让系统按事件自动派。'} /> : (
+                {items.length === 0 ? <Empty title={filtered ? '没有符合条件的任务' : view === 'mine' ? '暂无待办任务' : '暂无任务'} desc={filtered ? undefined : '点击右上角「新建任务」，或在「设置 → 编码与任务规则」中配置自动分配规则。'} /> : (
                   <div className="table-wrap"><table className="table">
                     <thead><tr><th>任务</th><th>状态</th><th>优先级</th><th>负责人</th><th>截止</th><th className="num">清单</th><th className="num">评论</th><th>更新</th></tr></thead>
                     <tbody>{items.map(t => (
                       <tr key={t.id} className={'clickable' + (Number(id) === t.id ? ' selected' : '')} onClick={() => open(t)}>
-                        <td className="wrap"><div className="cell-title">{t.title}</div><div className="cell-sub"><span className="mono">#{t.id}</span>{t.target && ` · ${t.target.label}`}{t.rule_id ? ' · 自动派活' : ''}</div></td>
+                        <td className="wrap"><div className="cell-title">{t.title}</div><div className="cell-sub"><span className="mono">#{t.id}</span>{t.target && ` · ${t.target.label}`}{t.rule_id ? ' · 自动分配' : ''}</div></td>
                         <td><StatusPill s={t.status} /></td>
                         <td><PriorityTag p={t.priority} /></td>
                         <td><Person p={t.assignee} /></td>
@@ -130,7 +130,7 @@ export function Tasks() {
                       <div className="kcol-head"><StatusPill s={s} /><span className="count">{col.length}</span></div>
                       {col.map(t => (
                         <div key={t.id} className={'kcard' + (t.overdue && OPEN.includes(t.status) ? ' late' : '')} onClick={() => open(t)}>
-                          {(t.priority === 'high' || t.priority === 'urgent' || t.rule_id) && <div className="tags"><PriorityTag p={t.priority} quiet />{t.rule_id ? <span className="tag tag-gray">自动派活</span> : null}</div>}
+                          {(t.priority === 'high' || t.priority === 'urgent' || t.rule_id) && <div className="tags"><PriorityTag p={t.priority} quiet />{t.rule_id ? <span className="tag tag-gray">自动分配</span> : null}</div>}
                           <div className="title">{t.title}</div>
                           {t.target && <div className="desc ellipsis">{t.target.label}</div>}
                           <div className="foot">
@@ -168,10 +168,10 @@ function LoadView({ onPick }: { onPick: (uid: number) => void }) {
   const max = Math.max(1, ...rows.map(r => r.open))
   return (
     <section className="panel">
-      <div className="panel-head"><div className="titles"><div className="panel-title">负载</div><div className="panel-sub">只算你看得到的任务；点一行看这个人手上的任务</div></div><Users className="t3" size={16} /></div>
-      {rows.length === 0 ? <Empty title="还没有能派活的人" desc="给角色加上「看任务」权限后，这里会列出来。" /> : (
+      <div className="panel-head"><div className="titles"><div className="panel-title">成员负载</div><div className="panel-sub">仅统计当前可见任务；点击行筛选该成员任务</div></div><Users className="t3" size={16} /></div>
+      {rows.length === 0 ? <Empty title="暂无可分配成员" desc="请在「设置 → 角色与权限」中为角色授予任务查看权限。" /> : (
         <div className="table-wrap"><table className="table">
-          <thead><tr><th>人</th><th style={{ width: '34%' }}>未完成</th><th className="num">逾期</th><th className="num">今天到期</th><th className="num">近 7 天完成</th></tr></thead>
+          <thead><tr><th>成员</th><th style={{ width: '34%' }}>未完成</th><th className="num">逾期</th><th className="num">今天到期</th><th className="num">近 7 天完成</th></tr></thead>
           <tbody>{rows.map(r => (
             <tr key={r.id} className="clickable" onClick={() => onPick(r.id)}>
               <td><Person p={{ id: r.id, name: r.name }} />{r.role_name && <span className="t4 fs-12" style={{ marginLeft: 6 }}>{r.role_name}</span>}</td>

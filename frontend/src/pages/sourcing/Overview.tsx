@@ -134,7 +134,7 @@ export function SourcingOverview() {
           <ListChecks />在选列表
         </Link>
         {can('sourcing.admin') && (
-          <Link className="btn btn-secondary" to="/sourcing/settings">
+          <Link className="btn btn-secondary" to="/settings/sourcing">
             <SlidersHorizontal />设置
           </Link>
         )}

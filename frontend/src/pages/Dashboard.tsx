@@ -66,8 +66,8 @@ export function Dashboard() {
 
   return (
     <>
-      <Topbar title={`${greet()}，${name}`} sub={<>{date}<span className="sep" />{home.todos.length ? `${home.todos.length} 件事要处理` : '暂时没有要处理的事'}</>}>
-        <button className="btn btn-secondary" onClick={() => assist.send('今天先做什么？按紧急程度说，能直接处理的给我操作。')}><Sparkles />让助手排一下</button>
+      <Topbar title={`${greet()}，${name}`} sub={<>{date}<span className="sep" />{home.todos.length ? `${home.todos.length} 项待处理` : '暂无待处理事项'}</>}>
+        <button className="btn btn-secondary" onClick={() => assist.send('今天先做什么？按紧急程度说，能直接处理的给我操作。')}><Sparkles />智能梳理待办</button>
       </Topbar>
       <div className="scroll"><main className="content">
         <section className="kpi-grid">
@@ -84,7 +84,7 @@ export function Dashboard() {
             </div>
           ) : (
             <div className="kpi">
-              <div className="kpi-top"><span className="kpi-label">还没传照片</span><span className="icon-tile sm tint-orange"><Camera /></span></div>
+              <div className="kpi-top"><span className="kpi-label">待上传原图</span><span className="icon-tile sm tint-orange"><Camera /></span></div>
               <div className="kpi-value mono">{c.no_photo}</div>
               <div className="kpi-foot">未归档的商品</div>
             </div>
@@ -95,7 +95,7 @@ export function Dashboard() {
             <div className="kpi-foot">{c.failed ? '看原因后重跑' : '没有失败的'}</div>
           </div>
           <div className="kpi">
-            <div className="kpi-top"><span className="kpi-label">我本月的 AI 用量</span><span className="icon-tile sm tint-green"><Sparkles /></span></div>
+            <div className="kpi-top"><span className="kpi-label">本月 AI 用量</span><span className="icon-tile sm tint-green"><Sparkles /></span></div>
             <div className="kpi-value mono">{units('image')}<span className="unit">张图</span></div>
             <div className="kpi-foot">文本 <span className="mono">{units('text')}</span> 次{cost > 0 && <> · 约 <span className="mono">¥{cost.toFixed(2)}</span></>}</div>
           </div>
@@ -104,10 +104,10 @@ export function Dashboard() {
         <div className="home-grid">
           <section className="panel">
             <div className="panel-head">
-              <div className="titles"><div className="panel-title">下一步</div><div className="panel-sub">按紧急程度排好了</div></div>
+              <div className="titles"><div className="panel-title">下一步</div><div className="panel-sub">按优先级排序</div></div>
               {home.todos.length > 0 && <span className="chip">{home.todos.length} 件</span>}
             </div>
-            {home.todos.length === 0 ? <Empty title="暂时没有要处理的" desc="出图失败、等审核、AI 写好的文案、缺照片的商品都会出现在这里。" /> : (
+            {home.todos.length === 0 ? <Empty title="暂无待处理事项" desc="出图失败、待审核、AI 文案及待上传原图的商品将在此汇总。" /> : (
               <div className="next-list">
                 {home.todos.map((t, i) => {
                   const look = TODO_LOOK[t.kind] || TODO_LOOK.no_photo
@@ -133,11 +133,11 @@ export function Dashboard() {
           {canTasks && (
             <section className="panel">
               <div className="panel-head">
-                <div className="titles"><div className="panel-title">我的任务</div><div className="panel-sub">逾期的在前，再按截止时间</div></div>
+                <div className="titles"><div className="panel-title">我的任务</div><div className="panel-sub">逾期优先，按截止时间排序</div></div>
                 {(tasks?.total || 0) > 0 && <span className="chip">{tasks!.total} 件</span>}
                 <button className="btn btn-ghost btn-sm" onClick={() => nav('/tasks')}>全部任务<ChevronRight /></button>
               </div>
-              {!tasks ? <Loading /> : <TaskMiniList items={tasks.items} onOpen={t => setTaskId(t.id)} empty={<Empty title="手上没有任务" desc="派给你的任务会出现在这里。" />} />}
+              {!tasks ? <Loading /> : <TaskMiniList items={tasks.items} onOpen={t => setTaskId(t.id)} empty={<Empty title="暂无待办任务" desc="分配给您的任务将在此展示。" />} />}
             </section>
           )}
           <section className="panel">
@@ -145,7 +145,7 @@ export function Dashboard() {
               <div className="titles"><div className="panel-title">最近产出</div><div className="panel-sub">新上传和处理出来的素材</div></div>
               <button className="btn btn-ghost btn-sm" onClick={() => nav('/assets')}>素材库<ChevronRight /></button>
             </div>
-            {home.recent_assets.length === 0 ? <Empty title="还没有素材" /> : (
+            {home.recent_assets.length === 0 ? <Empty title="暂无素材" /> : (
               <div className="recent-grid">
                 {home.recent_assets.map(a => {
                   const s = sourceName[a.source]

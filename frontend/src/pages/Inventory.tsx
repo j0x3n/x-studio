@@ -77,7 +77,7 @@ function ItemsTab() {
         <label className="field" style={{ width: 220 }}><Search /><input placeholder="编码或名称" value={q} onChange={e => setQ(e.target.value)} /></label>
       </div>
       <section className="panel">
-        {!data ? <Loading /> : items.length === 0 ? <Empty title={q || kind || cat || low ? '没有符合条件的物料' : '还没有物料'} desc={q || kind || cat || low ? undefined : '先「新建物料」，再用「出入库 → 手工入库」录期初库存。'} /> : (
+        {!data ? <Loading /> : items.length === 0 ? <Empty title={q || kind || cat || low ? '没有符合条件的物料' : '暂无物料'} desc={q || kind || cat || low ? undefined : '先「新建物料」，再通过「出入库 → 手工入库」录入期初库存。'} /> : (
           <div className="table-wrap"><table className="table">
             <thead><tr><th>物料</th><th>类型</th><th>挂在商品</th><th className="num">现有</th><th className="num">占用</th><th className="num">可售</th><th className="num">安全库存</th>{costPerm && <th className="num">库存成本</th>}<th>更新</th></tr></thead>
             <tbody>{items.map(it => (
@@ -166,8 +166,8 @@ function CountsTab({ onNew }: { onNew: () => void }) {
   useEffect(() => { api<Page<Count>>('/api/inventory/counts' + qs({ page_size: 100 })).then(setData).catch(() => setData({ items: [], total: 0 })) }, [])
   return (
     <section className="panel">
-      <div className="panel-head"><div className="titles"><div className="panel-title">盘点单</div><div className="panel-sub">按「实盘数 − 当前现有数」生成盘盈盘亏流水，盘点期间照常出入库也对得上</div></div><span className="grow" />{can('inventory.edit') && <button className="btn btn-secondary btn-sm" onClick={onNew}><ClipboardList />开始盘点</button>}</div>
-      {!data ? <Loading /> : data.items.length === 0 ? <Empty title="还没有盘点过" /> : (
+      <div className="panel-head"><div className="titles"><div className="panel-title">盘点单</div><div className="panel-sub">按「实盘数 − 当前账面数」生成盘盈盘亏流水，盘点期间正常出入库不影响对账</div></div>{can('inventory.edit') && <button className="btn btn-secondary btn-sm" onClick={onNew}><ClipboardList />开始盘点</button>}</div>
+      {!data ? <Loading /> : data.items.length === 0 ? <Empty title="暂无盘点单" /> : (
         <div className="table-wrap"><table className="table">
           <thead><tr><th>单号</th><th>仓库</th><th>状态</th><th className="num">已盘 / 物料数</th><th>备注</th><th>开始</th><th>完成</th><th>操作人</th></tr></thead>
           <tbody>{data.items.map(c => (
@@ -202,7 +202,7 @@ function NewCountDrawer({ onClose }: { onClose: () => void }) {
   return (
     <Drawer title="开始盘点" width={400} onClose={onClose}
       foot={<><span className="grow" /><button className="btn btn-secondary" onClick={onClose}>取消</button><button className="btn btn-primary" disabled={busy || !wh} onClick={submit}>开始</button></>}>
-      <Field label="盘哪个仓" hint="会把这个仓现在有库存的物料都列进来，盘点单里还可以再加"><select className="input" value={wh} onChange={e => setWh(Number(e.target.value))}>{stockWhs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
+      <Field label="盘点仓库" hint="自动载入该仓库当前在库物料，创建后可继续增补"><select className="input" value={wh} onChange={e => setWh(Number(e.target.value))}>{stockWhs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
       <Field label="备注"><input className="input" value={note} onChange={e => setNote(e.target.value)} placeholder="如 10 月月底盘点" /></Field>
     </Drawer>
   )
@@ -215,7 +215,7 @@ function WarehousesTab() {
   const [edit, setEdit] = useState<Warehouse | null | undefined>(undefined)
   return (
     <section className="panel">
-      <div className="panel-head"><div className="titles"><div className="panel-title">仓库</div><div className="panel-sub">可售数 = 自有仓 + 档口的现有数 + 代发可售数 − 订单占用</div></div><span className="grow" />{can('inventory.edit') && <button className="btn btn-secondary btn-sm" onClick={() => setEdit(null)}><Plus />新建仓库</button>}</div>
+      <div className="panel-head"><div className="titles"><div className="panel-title">仓库</div><div className="panel-sub">可售数 = 自有仓与档口现有数 + 代发可售数 − 订单占用</div></div>{can('inventory.edit') && <button className="btn btn-secondary btn-sm" onClick={() => setEdit(null)}><Plus />新建仓库</button>}</div>
       {!items ? <Loading /> : (
         <div className="table-wrap"><table className="table">
           <thead><tr><th>名称</th><th>类型</th><th className="num">有库存的物料</th>{costPerm && <th className="num">库存成本</th>}<th>地址</th><th>备注</th><th /></tr></thead>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { releasePushSubscription, useNotify } from '../lib/notify'
@@ -15,18 +16,18 @@ function b64urlToBytes(s: string) {
 }
 
 const copy: Record<Phase, { desc: string; help: string }> = {
-  loading: { desc: '正在查看这个浏览器能不能接收推送', help: '只有你自己点启用，才会向浏览器要通知权限。' },
-  unsupported: { desc: '这个浏览器不支持，或当前页面不是安全地址', help: '关掉页面后的提醒需要 https，或者用本机地址打开。网页开着时，原来的桌面提醒还可以用。' },
-  off: { desc: '服务器尚未启用推送', help: '启用后可接收离线提醒，网页开着时仍可使用桌面通知。' },
-  stale: { desc: '这个浏览器还留着旧订阅', help: '请取消旧订阅，再为当前账号启用。' },
-  denied: { desc: '浏览器拦截了通知权限', help: '要在地址栏左边的网站设置里允许通知，然后再回来启用。' },
-  ready: { desc: '这个浏览器还没启用', help: '点启用后才会向浏览器要权限。提醒只有一句「有新的工作通知」，不带具体内容。退出账号时会自动取消。' },
-  on: { desc: '这个浏览器已启用，关掉页面也能收到', help: '提醒只有一句「有新的工作通知」。点开会回到这个网站。退出账号时会自动取消，避免和别人共用浏览器时串到你的提醒。' },
+  loading: { desc: '正在检测当前浏览器的推送支持状态', help: '仅在主动启用后请求浏览器通知权限。' },
+  unsupported: { desc: '当前浏览器不支持推送，或非安全上下文', help: '离线推送需使用 HTTPS 或 localhost 访问；页面开启时仍可使用桌面通知。' },
+  off: { desc: '服务端尚未初始化推送服务', help: '启用后可接收离线提醒；页面开启期间仍可使用桌面通知。' },
+  stale: { desc: '检测到旧版推送订阅残留', help: '请先取消旧订阅，再为当前账号重新启用。' },
+  denied: { desc: '浏览器已拒绝通知权限', help: '请在浏览器站点权限中允许通知后重试。' },
+  ready: { desc: '当前浏览器尚未开启离线推送', help: '启用后将请求浏览器通知权限；推送仅含通用提示，不含业务明细，退出登录时自动解绑。' },
+  on: { desc: '当前浏览器已开启离线推送', help: '推送仅含通用提示，不含业务明细；退出登录时会自动取消订阅。' },
 }
 
-export function PushSettings() {
+export function PushSettings({ allowServerSetup = false }: { allowServerSetup?: boolean }) {
   const toast = useToast()
-  const { isAdmin, me } = useAuth()
+  const { can, me } = useAuth()
   const { enableDesktop } = useNotify()
   const [phase, setPhase] = useState<Phase>('loading')
   const [serverOn, setServerOn] = useState(false)
@@ -122,23 +123,28 @@ export function PushSettings() {
     } catch (e) { toast(errText(e), 'error') } finally { setBusy(false) }
   }
 
+  const canManageServer = can('admin.settings')
   const text = copy[phase]
   return (
-    <div>
+    <div className="stack" style={{ gap: 8 }}>
       <div className="setting">
         <div className="grow">
-          <div className="title">关掉页面也能收到</div>
+          <div className="title">浏览器离线推送（Web Push）</div>
           <div className="desc">{text.desc}</div>
         </div>
         {(phase === 'on' || phase === 'stale') && <button className="btn btn-secondary btn-sm" disabled={busy} onClick={turnOff}>取消</button>}
         {phase === 'ready' && <button className="btn btn-secondary btn-sm" disabled={busy || !publicKey} onClick={turnOn}>启用</button>}
       </div>
-      {phase === 'off' && isAdmin && (
-        <div className="row">
+      {phase === 'off' && canManageServer && (allowServerSetup ? (
+        <div className="row" style={{ flexWrap: 'wrap' }}>
           <input className="input" style={{ width: 280, maxWidth: '100%' }} placeholder="mailto:you@example.com" aria-label="推送联系地址" value={subject} onChange={e => setSubject(e.target.value)} />
-          <button className="btn btn-secondary btn-sm" disabled={busy || !subject.trim()} onClick={generate}>启用推送服务</button>
+          <button className="btn btn-primary btn-sm" disabled={busy || !subject.trim()} onClick={generate}>启用推送服务</button>
         </div>
-      )}
+      ) : (
+        <div className="fs-12 t3">
+          管理员可在 <Link className="link" to="/settings/notifications">设置中心 → 推送与通知服务</Link> 中初始化启用。
+        </div>
+      ))}
       <div className="help">{text.help}</div>
     </div>
   )

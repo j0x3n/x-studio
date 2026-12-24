@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { Gem, Sun, ListTodo, Package, Wand2, PenLine, LayoutTemplate, Users, Settings, LogOut, ChevronDown, BookOpen, Boxes, ShoppingCart, Truck, Contact, UserRound, Armchair, Hammer, Wallet, PackagePlus, ScanLine, ScanEye, LineChart, Lightbulb, Mountain, ScanSearch, Inbox, Link2, ListChecks, SlidersHorizontal, type LucideIcon } from 'lucide-react'
+import { Gem, Sun, ListTodo, Package, Wand2, PenLine, LayoutTemplate, Settings, LogOut, ChevronDown, BookOpen, Boxes, ShoppingCart, Truck, Contact, UserRound, Armchair, Hammer, Wallet, PackagePlus, ScanLine, ScanEye, LineChart, Lightbulb, Mountain, ScanSearch, Inbox, Link2, ListChecks, type LucideIcon } from 'lucide-react'
+import { hasAnySettingsAccess } from '../pages/settings/nav'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { AssistantProvider, useAssistant } from '../lib/assistant'
@@ -37,8 +38,7 @@ const GROUPS: { label?: string; items: Item[] }[] = [
     { to: '/sourcing', label: '总览', icon: ScanSearch, perm: 'sourcing.view', internal: true, exact: true },
     { to: '/sourcing/inbox', label: '待审', icon: Inbox, perm: 'sourcing.view', internal: true, badge: 'sourcingInbox' },
     { to: '/sourcing/items', label: '在选', icon: ListChecks, perm: 'sourcing.view', internal: true },
-    { to: '/sourcing/feed', label: '投喂', icon: Link2, perm: 'sourcing.view', internal: true },
-    { to: '/sourcing/settings', label: '选品设置', icon: SlidersHorizontal, perm: 'sourcing.admin', internal: true }
+    { to: '/sourcing/feed', label: '投喂', icon: Link2, perm: 'sourcing.view', internal: true }
   ] },
   { label: '经营', items: [
     { to: '/market', label: '数据', icon: LineChart, perm: 'market.view', internal: true },
@@ -95,7 +95,7 @@ function ShellInner() {
   const [home, setHome] = useState<Home | null>(null)
   const [usage, setUsage] = useState<Usage | null>(null)
   const name = me?.user.display_name || me?.user.username || ''
-  const admin = can('admin.users') || can('admin.shops') || can('admin.audit')
+  const showSettings = hasAnySettingsAccess(can, me?.role.scope !== 'shares')
 
   // 角标和用量：切换页面时顺手刷新，最多一分钟一次
   const [stamp, setStamp] = useState(0)
@@ -161,10 +161,9 @@ function ShellInner() {
           })}
           </div>
           <div className="sidebar-foot">
-          {(admin || can('admin.settings')) && (
-            <nav className="nav-group sidebar-admin" aria-label="管理">
-              {admin && link({ to: '/admin', label: '账号与权限', icon: Users })}
-              {can('admin.settings') && link({ to: '/settings', label: '设置', icon: Settings })}
+          {showSettings && (
+            <nav className="nav-group sidebar-admin" aria-label="设置">
+              {link({ to: '/settings', label: '设置', icon: Settings, also: ['/admin', '/sourcing/settings'] })}
             </nav>
           )}
             <JobDock />

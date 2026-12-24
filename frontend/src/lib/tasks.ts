@@ -16,16 +16,16 @@ export const taskPriority: Record<TaskPriority, { label: string; pill: string }>
 export const OPEN: TaskStatus[] = ['todo', 'doing', 'waiting']
 
 export const noticeType: Record<string, string> = {
-  task_assigned: '派给我的任务', task_mentioned: '@我', task_comment: '任务有新评论', task_due: '任务快到期', task_overdue: '任务逾期', task_unassigned: '任务没派出去',
-  task_done: '我建的任务完成了', job_failed: '后台任务失败', job_done: '后台任务完成', review_result: '审核结果', quota_80: 'AI 额度快用完'
+  task_assigned: '任务分配', task_mentioned: '提及 (@我)', task_comment: '任务评论', task_due: '任务即将到期', task_overdue: '任务逾期', task_unassigned: '任务未分配',
+  task_done: '我创建的任务完成', job_failed: '后台任务失败', job_done: '后台任务完成', review_result: '审核结果', quota_80: 'AI 额度预警'
 }
 
 export const ruleEvent: Record<string, string> = {
-  'product.created': '新建商品', 'assets.first_upload': '商品第一次上传素材', 'render.failed': '一键出图失败', 'review.rejected': '出图审核被退回',
-  'inventory.low_stock': '库存低于安全线', 'purchase.received': '登记采购到货后复核'
+  'product.created': '新建商品', 'assets.first_upload': '首次上传素材', 'render.failed': '一键出图失败', 'review.rejected': '出图审核驳回',
+  'inventory.low_stock': '库存低于安全线', 'purchase.received': '采购到货复核'
 }
 export const assignMode: Record<string, string> = {
-  fixed: '固定的人', role_round_robin: '按角色轮流', role_least_loaded: '按角色派给最闲的', product_owner: '商品创建人', job_user: '出图发起人'
+  fixed: '指定成员', role_round_robin: '按角色轮询', role_least_loaded: '按角色负载均衡', product_owner: '商品创建人', job_user: '任务发起人'
 }
 
 // datetime-local 和后端时间互转
@@ -56,16 +56,16 @@ export function eventText(kind: string, d: Record<string, unknown> = {}) {
   const v = (x: unknown) => (x === null || x === undefined || x === '' ? '空' : String(x))
   const st = (x: unknown) => taskStatus[x as TaskStatus]?.label || v(x)
   switch (kind) {
-    case 'created': return d.rule_id ? '按自动派活规则建了任务' : '建了任务'
-    case 'status': return `把状态从「${st(d.from)}」改成「${st(d.to)}」`
-    case 'assignee': return `把负责人从 ${d.from ? v(d.from_name ?? d.from) : '没派'} 改成 ${d.to ? v(d.to_name ?? d.to) : '没派'}`
-    case 'due_at': case 'due': return d.to ? `把截止时间改成 ${dueText(String(d.to))}` : '去掉了截止时间'
-    case 'priority': return `把优先级改成「${taskPriority[d.to as TaskPriority]?.label || v(d.to)}」`
-    case 'repeat': return `规则又触发了一次${d.reason ? `：${d.reason}` : ''}`
-    case 'reopen': return '重新打开了任务'
+    case 'created': return d.rule_id ? '系统按自动分配规则创建任务' : '创建了任务'
+    case 'status': return `状态变更：「${st(d.from)}」→「${st(d.to)}」`
+    case 'assignee': return `负责人变更：${d.from ? v(d.from_name ?? d.from) : '未分配'} → ${d.to ? v(d.to_name ?? d.to) : '未分配'}`
+    case 'due_at': case 'due': return d.to ? `截止时间变更：${dueText(String(d.to))}` : '清除了截止时间'
+    case 'priority': return `优先级变更：「${taskPriority[d.to as TaskPriority]?.label || v(d.to)}」`
+    case 'repeat': return `规则再次触发${d.reason ? `：${d.reason}` : ''}`
+    case 'reopen': return '重新打开任务'
     default: {
       const f = (d.fields as string[] | undefined)?.map(k => FIELD[k] || k).join('、')
-      return f ? `改了${f}` : kind
+      return f ? `更新了 ${f}` : kind
     }
   }
 }

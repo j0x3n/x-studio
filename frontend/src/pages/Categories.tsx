@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, Gem, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronRight, Gem, Plus, Trash2 } from 'lucide-react'
 import { api } from '../lib/api'
 import { useToast, errText } from '../lib/toast'
 import { useCategories } from '../lib/categories'
@@ -16,8 +16,7 @@ export function CategoriesTab() {
   return (
     <section className="panel">
       <div className="panel-head">
-        <div className="titles"><div className="panel-title">品类</div><div className="panel-sub">每个品类有自己的属性、拍摄编号、出图槽位和文案规则。品类不能删，只能停用。</div></div>
-        <span className="grow" />
+        <div className="titles"><div className="panel-title">品类</div><div className="panel-sub">定义各品类的属性字段、底图视角、拍摄编号、出图槽位与文案规则；品类仅支持停用，不可删除。</div></div>
         <button className="btn btn-primary btn-sm" onClick={() => setEdit('new')}><Plus />新建品类</button>
       </div>
       <div className="table-wrap"><table className="table">
@@ -27,7 +26,7 @@ export function CategoriesTab() {
             <td><div className="cell-person"><span className="icon-tile sm"><Gem /></span><div><div className="cell-title">{c.name}</div><div className="cell-sub mono">{c.key}</div></div></div></td>
             <td className="num mono">{c.attrs.length}</td>
             <td className="num mono">{c.codes.length}</td>
-            <td>{c.default_template || <span className="t4">跟店铺</span>}</td>
+            <td>{c.default_template || <span className="t4">跟随店铺</span>}</td>
             <td className="num mono">{c.product_count ?? '—'}</td>
             <td>{c.disabled ? <Pill kind="pill-neutral">已停用</Pill> : <Pill kind="pill-success">使用中</Pill>}</td>
           </tr>
@@ -89,9 +88,9 @@ function CategoryDrawer({ cat, all, onClose, onDone }: { cat: Category | null; a
         <Field label="名称" req><input className="input" autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="如：玉石" /></Field>
         <Field label="英文标识" req hint="小写英文、数字、下划线，建好不能改"><input className="input mono" value={key} onChange={e => setKey(e.target.value)} placeholder="jade" /></Field>
       </div>
-      <Field label="从哪个品类复制" hint="复制它的属性、拍摄编号、槽位、规则和默认模板，建好后再改。">
+      <Field label="从已有品类复制" hint="复制属性、拍摄编号、槽位、规则与默认模板，创建后可单独调整。">
         <select className="input" value={copyFrom} onChange={e => setCopyFrom(e.target.value)}>
-          <option value="">不复制，从空白开始</option>
+          <option value="">从空白创建</option>
           {all.map(c => <option key={c.id} value={c.key}>{c.name}</option>)}
         </select>
       </Field>
@@ -122,29 +121,48 @@ function CategoryDrawer({ cat, all, onClose, onDone }: { cat: Category | null; a
           <Field label="排序" hint="小的排前面"><input className="input mono" inputMode="numeric" value={sort} onChange={e => setSort(e.target.value)} /></Field>
         </div>
         <label className="setting" style={{ cursor: 'pointer' }}>
-          <div><div className="cell-title">停用这个品类</div><div className="fs-12 t3">停用后不能新建这个品类的商品，已有的 {cat.product_count ?? 0} 款照常用。</div></div>
+          <div><div className="cell-title">停用品类</div><div className="fs-12 t3">停用后无法新建该品类商品，现有 {cat.product_count ?? 0} 款不受影响。</div></div>
           <input type="checkbox" className="switch" checked={disabled} onChange={e => setDisabled(e.target.checked)} />
         </label>
       </>}
       {sec === 'attrs' && <AttrsEditor attrs={attrs} onChange={setAttrs} />}
       {sec === 'rules' && <>
-        <Field label="品类规则" hint="Markdown。插进分拣、文案、改写、合规审查的提示词里：叫法和材质、详情页第 2 屏怎么写、分拣要点、合规重点。">
+        <Field label="品类规则" hint="Markdown 格式，注入分拣、文案生成、改写与合规审查提示词（包含品类术语、材质说明、详情页结构、分拣与合规要点）。">
           <textarea className="textarea code-area" rows={18} value={rules} onChange={e => setRules(e.target.value)} />
         </Field>
         <Field label="品类违禁词" hint="用顿号或换行分开。和全店违禁词合并检查，命中算必须改。">
           <textarea className="textarea" rows={3} value={banned} onChange={e => setBanned(e.target.value)} />
         </Field>
       </>}
-      {sec === 'shots' && <>
-        <div className="fs-12 t3">底图视角槽位用于商品页「原图按视角整理」卡片（链串类款式自动显示「链串」组，其余显示「小件」组；留空则使用通用商品视角）。同一分组内每个槽位的编号不能重复，且编号须在下方「拍摄编号」中存在。</div>
-        <ViewsEditor views={views} onChange={setViews} />
-        <Field label="拍摄编号（JSON）" hint='每项 {"code","group","name","use","desc","suffix"}，code 如 A1；suffix 有值表示可以写成 A3_白 这样'>
-          <textarea className="textarea code-area" rows={12} value={codes} onChange={e => setCodes(e.target.value)} spellCheck={false} />
-        </Field>
-        <Field label="出图槽位（JSON）" hint="格式同 槽位.json：主图、详情页两组，每个位置按优先级列候选编号">
-          <textarea className="textarea code-area" rows={12} value={slots} onChange={e => setSlots(e.target.value)} spellCheck={false} />
-        </Field>
-      </>}
+      {sec === 'shots' && (() => {
+        let codesOk = true
+        let slotsOk = true
+        try { JSON.parse(codes) } catch { codesOk = false }
+        try { JSON.parse(slots) } catch { slotsOk = false }
+        const jsonOk = codesOk && slotsOk
+        return <>
+          <div className="fs-12 t3">底图视角槽位用于商品页「原图按视角整理」卡片（链串类款式自动显示「链串」组，其余显示「小件」组；留空则使用通用商品视角）。同一分组内每个槽位的编号不能重复，且编号须在下方「拍摄编号」中存在。</div>
+          <ViewsEditor views={views} onChange={setViews} />
+          <details className="panel settings-collapse" open={!jsonOk || undefined}>
+            <summary>
+              <ChevronRight className="collapse-chevron" />
+              <div className="collapse-titles">
+                <div className="panel-title">开发者配置：拍摄编号与出图槽位（JSON）</div>
+                <div className="panel-sub">低频底层映射结构，改动前请确认 JSON 格式与槽位编号一致</div>
+              </div>
+              <Pill kind={jsonOk ? 'pill-success' : 'pill-danger'} dot={false}>{jsonOk ? 'JSON 有效' : '格式有误'}</Pill>
+            </summary>
+            <div className="settings-collapse-body">
+              <Field label="拍摄编号（JSON）" hint='每项 {"code","group","name","use","desc","suffix"}，code 如 A1；suffix 有值表示可以写成 A3_白 这样'>
+                <textarea className="textarea code-area" rows={12} value={codes} onChange={e => setCodes(e.target.value)} spellCheck={false} />
+              </Field>
+              <Field label="出图槽位（JSON）" hint="格式同 槽位.json：主图、详情页两组，每个位置按优先级列候选编号">
+                <textarea className="textarea code-area" rows={12} value={slots} onChange={e => setSlots(e.target.value)} spellCheck={false} />
+              </Field>
+            </div>
+          </details>
+        </>
+      })()}
     </Drawer>
   )
 }
@@ -194,7 +212,7 @@ function ViewsEditor({ views, onChange }: { views: CategoryView[]; onChange: (v:
           </tr>
         ))}</tbody>
       </table></div>
-      <div><button className="btn btn-secondary btn-sm" onClick={() => onChange([...views, { key: '', name: '', code: 'A1', groups: ['small', 'strand'], required: [], hint: '' }])}><Plus />加一个底图视角槽位</button></div>
+      <div><button className="btn btn-secondary btn-sm" onClick={() => onChange([...views, { key: '', name: '', code: 'A1', groups: ['small', 'strand'], required: [], hint: '' }])}><Plus />添加底图视角槽位</button></div>
     </div>
   )
 }
@@ -208,7 +226,7 @@ function AttrsEditor({ attrs, onChange }: { attrs: AttrField[]; onChange: (a: At
   }
   return (
     <div className="stack">
-      <div className="fs-12 t3">商品的基础信息按这里的字段填。标识用小写英文，改了标识老商品里的值就对不上，已在用的字段别改标识。必填只是提醒，不填也能保存。</div>
+      <div className="fs-12 t3">字段标识仅支持小写字母，已有商品数据依赖此标识，请勿随意修改；必填项仅作提示，不阻塞保存。</div>
       <div className="table-wrap"><table className="table attr-table">
         <thead><tr><th style={{ width: 110 }}>名称</th><th style={{ width: 110 }}>标识</th><th style={{ width: 112 }}>类型</th><th>选项 / 单位 / 提示</th><th style={{ width: 52 }}>必填</th><th style={{ width: 84 }} /></tr></thead>
         <tbody>{attrs.map((a, i) => {
@@ -237,7 +255,7 @@ function AttrsEditor({ attrs, onChange }: { attrs: AttrField[]; onChange: (a: At
           )
         })}</tbody>
       </table></div>
-      <div><button className="btn btn-secondary btn-sm" onClick={() => onChange([...attrs, { key: '', label: '', type: 'text' }])}><Plus />加一个字段</button></div>
+      <div><button className="btn btn-secondary btn-sm" onClick={() => onChange([...attrs, { key: '', label: '', type: 'text' }])}><Plus />添加字段</button></div>
     </div>
   )
 }

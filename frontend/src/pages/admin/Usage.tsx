@@ -34,8 +34,7 @@ export function UsageTab() {
   return (
     <section className="panel">
       <div className="panel-head">
-        <div className="titles"><div className="panel-title">AI 用量</div><div className="panel-sub">只算调用成功的；费用按「设置」里填的单价估算</div></div>
-        <span className="grow" />
+        <div className="titles"><div className="panel-title">AI 用量</div><div className="panel-sub">只算调用成功的；费用按下方模型单价估算</div></div>
         <div className="segmented"><button className={group === 'user' ? 'active' : ''} onClick={() => setGroup('user')}>按人</button><button className={group === 'feature' ? 'active' : ''} onClick={() => setGroup('feature')}>按功能</button></div>
         <input className="input mono" type="month" style={{ width: 150 }} value={month} onChange={e => setMonth(e.target.value)} />
       </div>

@@ -7,12 +7,12 @@ import { fmtDate } from '../../lib/format'
 // 动作码 → 中文。没列到的直接显示动作码。
 const ACTION: Record<string, string> = {
   'login.success': '登录', 'login.failed': '登录失败',
-  'user.create': '新建账号', 'user.update': '修改账号', 'user.shops': '改分店', 'quota.update': '改 AI 额度',
+  'user.create': '新建账号', 'user.update': '修改账号', 'user.shops': '修改分店授权', 'quota.update': '调整 AI 额度',
   'role.create': '新建角色', 'role.update': '修改角色权限', 'role.delete': '删除角色',
-  'shop.create': '新建店铺', 'shop.update': '修改店铺', 'shop.delete': '删除店铺', 'settings.update': '改系统设置',
+  'shop.create': '新建店铺', 'shop.update': '修改店铺', 'shop.delete': '删除店铺', 'settings.update': '修改系统设置',
   'product.create': '新建商品', 'product.update': '修改商品', 'product.delete': '删除商品',
   'listing.create': '新建上架版本', 'listing.update': '修改上架版本', 'listing.delete': '删除上架版本',
-  'asset.delete': '删除素材', 'asset.source_override': '改判素材来源',
+  'asset.delete': '删除素材', 'asset.source_override': '修改素材来源',
   'share.create': '分享给协作者', 'share.delete': '取消分享',
   'export.run': '下载成品',
   'market.diagnose.queue': '提交运营诊断', 'market.diagnose.queue_failed': '运营诊断排队失败',
@@ -38,7 +38,7 @@ function detailText(d: unknown): string {
   const o = d as Record<string, unknown>
   const parts: string[] = []
   for (const [k, v] of Object.entries(o)) {
-    if (k === 'fields' && Array.isArray(v)) parts.push('改了：' + v.map(f => FIELD[String(f)] || String(f)).join('、'))
+    if (k === 'fields' && Array.isArray(v)) parts.push('变更字段：' + v.map(f => FIELD[String(f)] || String(f)).join('、'))
     else if (k === 'stage') continue
     else parts.push(`${FIELD[k] || k}：${typeof v === 'object' ? JSON.stringify(v) : String(v)}`)
   }
@@ -64,17 +64,16 @@ export function AuditTab() {
     <section className="panel">
       <div className="panel-head">
         <div className="titles"><div className="panel-title">操作日志</div><div className="panel-sub mono">{total} 条</div></div>
-        <span className="grow" />
         <select className="input" style={{ width: 140 }} value={userId} onChange={e => { setUserId(e.target.value); setPage(1) }}>
-          <option value="">所有人</option>{users.map(u => <option key={u.id} value={u.id}>{u.display_name || u.username}</option>)}
+          <option value="">全部操作人</option>{users.map(u => <option key={u.id} value={u.id}>{u.display_name || u.username}</option>)}
         </select>
         <select className="input" style={{ width: 160 }} value={action} onChange={e => { setAction(e.target.value); setPage(1) }}>
-          <option value="">所有动作</option>{Object.entries(ACTION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          <option value="">全部操作类型</option>{Object.entries(ACTION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
       </div>
-      {!rows ? <Loading /> : rows.length === 0 ? <Empty title="没有记录" /> : (
+      {!rows ? <Loading /> : rows.length === 0 ? <Empty title="暂无审计记录" /> : (
         <div className="table-wrap"><table className="table">
-          <thead><tr><th>时间</th><th>谁</th><th>做了什么</th><th>对象</th><th>详情</th><th>IP</th></tr></thead>
+          <thead><tr><th>时间</th><th>操作人</th><th>操作类型</th><th>目标对象</th><th>变更详情</th><th>来源 IP</th></tr></thead>
           <tbody>{rows.map(r => (
             <tr key={r.id}>
               <td className="mono fs-12">{fmtDate(r.at, true)}</td>

@@ -78,9 +78,9 @@ function NoticePop({ latestId, unread, markRead, onClose, onPrefs }: { latestId?
       {desktop === 'default' && (
         <div className="bell-tip"><BellRing size={14} /><span className="grow">开启后，网页开着时有新通知会弹系统提醒</span><button className="btn btn-soft btn-sm" onClick={enableDesktop}>开启桌面通知</button></div>
       )}
-      {desktop === 'denied' && <div className="bell-tip t3">浏览器已拦截桌面通知，要在地址栏左边的网站设置里允许</div>}
+      {desktop === 'denied' && <div className="bell-tip t3">浏览器已禁用桌面通知，请在站点权限设置中开启</div>}
       <div className="bell-list">
-        {!list ? <Loading /> : list.length === 0 ? <Empty title={only ? '没有未读通知' : '还没有通知'} desc="任务派给你、被 @、出图失败或审核有结果时，会在这里提醒。" /> : list.map(n => {
+        {!list ? <Loading /> : list.length === 0 ? <Empty title={only ? '没有未读通知' : '暂无通知'} desc="任务分配、被提及、任务异常或审核结果将在此汇总。" /> : list.map(n => {
           const look = LOOK[n.type] || LOOK.task_assigned
           return (
             <button key={n.id} className={'bell-item' + (n.read_at ? '' : ' unread')} onClick={() => go(n)}>
@@ -124,7 +124,7 @@ function PrefsDrawer({ onClose }: { onClose: () => void }) {
     <Drawer title="通知设置" width={460} onClose={onClose} foot={<><span className="grow" /><button className="btn btn-secondary" onClick={onClose}>取消</button><button className="btn btn-primary" disabled={busy} onClick={save}>保存</button></>}>
       <PushSettings />
       {desktop !== 'granted' && desktop !== 'unsupported' && (
-        <div className="bell-tip boxed"><BellRing size={14} /><span className="grow">{desktop === 'denied' ? '浏览器拦截了桌面通知，下面的「桌面」开关暂时不起作用' : '这个浏览器还没允许桌面通知'}</span>{desktop === 'default' && <button className="btn btn-soft btn-sm" onClick={enableDesktop}>允许</button>}</div>
+        <div className="bell-tip boxed"><BellRing size={14} /><span className="grow">{desktop === 'denied' ? '浏览器已禁用桌面通知权限，下方「桌面」开关暂不生效' : '当前浏览器尚未授予桌面通知权限'}</span>{desktop === 'default' && <button className="btn btn-soft btn-sm" onClick={enableDesktop}>允许</button>}</div>
       )}
       <table className="table">
         <thead><tr><th>类型</th><th className="num" style={{ width: 64 }}>站内</th><th className="num" style={{ width: 64 }}>桌面</th></tr></thead>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Upload, Sparkles, Loader2 } from 'lucide-react'
 import { api, ApiError, qs } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -398,7 +399,7 @@ export function GuidedWorkbench({ product, assets, onChange, more }: { product: 
       <div className="gw-footer"><span className="t3">{dirty ? '资料有未保存的修改' : photos.length ? '请核对资料后确认' : '请上传商品原图'}</span>{can('product.edit') ? <button className="btn btn-primary" disabled={!!busy || !rec || !photos.length || !name.trim() || !catId || duplicateColors || incompleteColor || (!!conflict && !conflictReviewed) || recognitionWorking} onClick={confirm}>确认资料并继续</button> : <span className="t3">无商品编辑权限</span>}</div>
     </section>}
     {step === 1 && <section className="panel gw-panel"><div className="gw-title"><div className="gw-field-label"><strong>内容方案</strong>{planWorking && <FieldProgress text={brandPlan ? '规划中' : '推荐中'} />}</div>{!savedGroup && lid > 0 && can('creative.run') && <button className="btn btn-secondary btn-sm" disabled={planActionsBlocked || !plan} onClick={() => recommend()}>{brandPlan ? latestPlan ? '重新规划' : '规划出图' : latestPlan ? '重新推荐' : '推荐内容方案'}</button>}</div>
-      {brandPlan && currentListing && <div className="gw-theme"><div><strong>品牌风格</strong><span>{brandStyle?.name || '通用默认'}</span><span className="t3">{shopName(currentListing.shop_id)}</span>{!brandStyle && canConfigureBrand && <a className="link" href="/admin?tab=shops">配置品牌风格</a>}</div>{heroBrand && <HeroBrandPreview brand={heroBrand} />}</div>}
+      {brandPlan && currentListing && <div className="gw-theme"><div><strong>品牌风格</strong><span>{brandStyle?.name || '通用默认'}</span><span className="t3">{shopName(currentListing.shop_id)}</span>{!brandStyle && canConfigureBrand && <Link className="link" to={`/settings/shops/${currentListing.shop_id}?section=brand`}>配置品牌风格</Link>}</div>{heroBrand && <HeroBrandPreview brand={heroBrand} />}</div>}
       {(availableMainGroup || availableDetailGroup) && (adaptivePlanning
         ? <details className="gw-compatibility"><summary>兼容方案{mainGroup ? ' · 主图组' : detailGroup ? ' · 详情组' : ''}</summary>{compatibilityModes}</details>
         : <div className="gw-plan-tools">{compatibilityModes}</div>)}
@@ -425,7 +426,7 @@ export function GuidedWorkbench({ product, assets, onChange, more }: { product: 
         {branded ? <div className="form-field"><span className="label">店标</span>
           {heroBrand ? <HeroBrandPreview brand={heroBrand} /> : <div className="gw-brand-missing">
             <span className="t3">未配置店标</span>
-            {canConfigureBrand ? <a className="link" href="/admin?tab=shops">店铺设置</a> : <span className="t3 fs-12">请联系店铺管理员。</span>}
+            {canConfigureBrand ? <Link className="link" to={currentListing ? `/settings/shops/${currentListing.shop_id}?section=brand` : '/settings/shops'}>店铺设置</Link> : <span className="t3 fs-12">请联系店铺管理员。</span>}
           </div>}
         </div> : <label className="form-field"><span className="label">首图文字排版</span>
           <select className="input" value={heroLayout} disabled={heroOptionsDisabled} onChange={e => setHeroLayout(e.target.value as HeroLayout)}>
@@ -437,7 +438,7 @@ export function GuidedWorkbench({ product, assets, onChange, more }: { product: 
       {legacyOptions && <label className="form-field"><span className="label">拍摄要求</span><textarea className="input" rows={2} maxLength={4000} value={shootingNote} onChange={e => setShootingNote(e.target.value)} placeholder="构图、光线、背景及需要保留的细节" /></label>}
       {savedGroup ? <div className="gw-plan-tools"><label><input className="check" type="checkbox" checked={!!savedGroup.demo} disabled={heroOptionsDisabled} onChange={e => void toggleDemo(e.target.checked)} />使用示例资料</label>{demoPending ? <FieldProgress text="加载方案中" /> : savedGroup.demo && <span className="pill pill-warning">示例资料待确认</span>}</div>
         : <div className="gw-plan-tools"><div className="segmented"><button disabled={adaptiveSelectionDisabled} onClick={() => setSelected(planItems.filter(i => i.available).map(i => i.template_key))}>{brandPlan || availableMainGroup || availableDetailGroup ? '全选可用项' : '完整方案'}</button><button disabled={adaptiveSelectionDisabled} onClick={() => setSelected(planItems.filter(i => i.available && groupOf(i) === 'main').map(i => i.template_key))}>{brandPlan || availableMainGroup || availableDetailGroup ? '仅选主图' : '仅主图组'}</button></div>{legacyOptions && <label>详情首屏排版 <select className="input" value={heroStyle} onChange={e => setHeroStyle(e.target.value as typeof heroStyle)}><option value="">沿用店铺主题</option><option value="vertical">竖排标题</option><option value="album">画册构图</option><option value="window">留白构图</option></select></label>}</div>}
-      <details onToggle={e => { if (!e.currentTarget.open) setShowProductPlan(false) }}><summary>{legacyOptions ? '场景与方案设置' : '方案设置'}</summary><div className="gw-settings">{legacyOptions && <CreativeScenePicker listingId={lid} product={product} value={sceneId} onChange={setSceneId} />}<button className="link gw-settings-link" disabled={resources.saving} onClick={() => setShowProductPlan(v => !v)}>{showProductPlan ? '收起商品方案' : '配置商品方案'}</button>{showProductPlan && <ProductPlan product={product} inWorkbench onChange={productPlanChanged} />}{canConfigureBrand ? <a className="link" href="/admin?tab=shops">店铺设置</a> : <span className="t3 fs-12">无店铺设置权限</span>}</div></details>
+      <details onToggle={e => { if (!e.currentTarget.open) setShowProductPlan(false) }}><summary>{legacyOptions ? '场景与方案设置' : '方案设置'}</summary><div className="gw-settings">{legacyOptions && <CreativeScenePicker listingId={lid} product={product} value={sceneId} onChange={setSceneId} />}<button className="link gw-settings-link" disabled={resources.saving} onClick={() => setShowProductPlan(v => !v)}>{showProductPlan ? '收起商品方案' : '配置商品方案'}</button>{showProductPlan && <ProductPlan product={product} inWorkbench onChange={productPlanChanged} />}{canConfigureBrand ? <Link className="link" to={currentListing ? `/settings/shops/${currentListing.shop_id}?section=brand` : '/settings/shops'}>店铺设置</Link> : <span className="t3 fs-12">无店铺设置权限</span>}</div></details>
       {groups.map(group => {
         const items = planItems.filter(i => groupOf(i) === group.key)
         if (savedGroup && !items.length) return null

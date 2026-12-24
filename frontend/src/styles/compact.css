@@ -198,6 +198,46 @@
 .content > .panel .table th:last-child, .content > .panel .table td:last-child { padding-right: var(--page-x); }
 .content > .panel > .panel-head { border-bottom: 1px solid var(--divider); }
 
+/* 灰底画布（设置中心、三栏库页）中的顶层面板必须保留白底卡片与边框，不做透明通栏处理 */
+.settings-content > .panel,
+.lib-main .content > .panel {
+  margin-inline: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.settings-content > .panel + .panel,
+.lib-main .content > .panel + .panel {
+  border-top: 1px solid var(--border);
+  padding-top: 0;
+  margin-top: 0;
+}
+.settings-content > .panel > .panel-head,
+.settings-content > .panel > .panel-section,
+.settings-content > .panel > .panel-foot,
+.settings-content > .panel > .panel-pad,
+.settings-content > .panel > .list,
+.lib-main .content > .panel > .panel-head,
+.lib-main .content > .panel > .panel-section,
+.lib-main .content > .panel > .panel-foot,
+.lib-main .content > .panel > .panel-pad,
+.lib-main .content > .panel > .list {
+  padding-inline: var(--card-p);
+}
+.settings-content > .panel .table th:first-child,
+.settings-content > .panel .table td:first-child,
+.lib-main .content > .panel .table th:first-child,
+.lib-main .content > .panel .table td:first-child {
+  padding-left: 12px;
+}
+.settings-content > .panel .table th:last-child,
+.settings-content > .panel .table td:last-child,
+.lib-main .content > .panel .table th:last-child,
+.lib-main .content > .panel .table td:last-child {
+  padding-right: 12px;
+}
+
 /* 侧栏配色对比：条目文字更深、图标更实，悬停和选中都比灰底侧栏明显得多。 */
 .sidebar .nav-item { color: var(--text); font-weight: 500; }
 .sidebar .nav-item > svg { color: var(--text-2); }

@@ -20,6 +20,7 @@ type Props = {
   activeTextProvider: string
   activeImageProvider: string
   onChanged: () => Promise<void> | void
+  onQuickAssign?: (kind: 'text' | 'image', ref: string) => Promise<void> | void
 }
 
 type FormState = {
@@ -50,7 +51,7 @@ const emptyForm = (): FormState => ({
   enabled: true,
 })
 
-export function AIEndpointsPanel({ endpoints, activeTextProvider, activeImageProvider, onChanged }: Props) {
+export function AIEndpointsPanel({ endpoints, activeTextProvider, activeImageProvider, onChanged, onQuickAssign }: Props) {
   const toast = useToast()
   const modelListId = useId()
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -252,6 +253,16 @@ export function AIEndpointsPanel({ endpoints, activeTextProvider, activeImagePro
                         {isImage && <Pill kind="pill-primary" dot={false}>当前生图</Pill>}
                       </div>
                       <div className="inline" style={{ gap: 6, flexShrink: 0 }}>
+                        {onQuickAssign && ep.enabled && !isText && (
+                          <button type="button" className="btn btn-soft btn-sm" disabled={rowBusy} onClick={() => void onQuickAssign('text', ref)}>
+                            设为文本
+                          </button>
+                        )}
+                        {onQuickAssign && ep.enabled && !isImage && (
+                          <button type="button" className="btn btn-soft btn-sm" disabled={rowBusy} onClick={() => void onQuickAssign('image', ref)}>
+                            设为生图
+                          </button>
+                        )}
                         <button type="button" className="btn btn-secondary btn-sm" disabled={rowBusy} onClick={() => testRow(ep)}>
                           {rowBusy ? <Loader2 className="spin" /> : null}测试连接
                         </button>

@@ -16,7 +16,7 @@ type Quick = '' | 'nophoto' | 'processing' | 'failed'
 // 一键出图的 6 步，和后端 pipeline/jobs.go 的 steps 一致
 const STEPS = ['check', 'classify', 'enhance', 'retouch', 'copy', 'render']
 const STEP_NAME: Record<string, string> = { check: '检查照片', classify: '分拣', enhance: '补图', retouch: '修图', copy: '写文案', render: '出图' }
-const QUICK_NAME: Record<Exclude<Quick, ''>, string> = { nophoto: '还没传照片', processing: '出图中', failed: '出图失败' }
+const QUICK_NAME: Record<Exclude<Quick, ''>, string> = { nophoto: '待上传原图', processing: '出图中', failed: '出图失败' }
 
 // 店铺版本走到第几步、现在是什么状态
 function lane(l: Listing): { done: number; cur: number; state: 'ok' | 'run' | 'bad' | 'none'; text: string } {
@@ -118,7 +118,7 @@ export function Products() {
 
   // 次要状态入口放进筛选浮层，主工具栏只保留一组商品状态。
   const cards: { key: string; label: string; n: number; foot: string; on: boolean; tone?: string; go: () => void }[] = [
-    { key: 'sampling', label: '拍样中', n: counts.sampling ?? 0, foot: counts.nophoto ? `${counts.nophoto} 款还没传照片` : '照片都传了', on: quick === 'nophoto', go: () => (counts.nophoto ? setQuick(quick === 'nophoto' ? '' : 'nophoto') : pickTab('sampling')) },
+    { key: 'sampling', label: '拍样中', n: counts.sampling ?? 0, foot: counts.nophoto ? `${counts.nophoto} 款待上传原图` : '均已上传原图', on: quick === 'nophoto', go: () => (counts.nophoto ? setQuick(quick === 'nophoto' ? '' : 'nophoto') : pickTab('sampling')) },
     { key: 'processing', label: '出图中', n: counts.processing, foot: '一键出图正在跑', on: quick === 'processing', go: () => setQuick(quick === 'processing' ? '' : 'processing') },
     ...(home && home.counts.review_pending !== null ? [{ key: 'review', label: '待审核', n: home.counts.review_pending, foot: '审核通过才能下载成品', on: false, go: () => nav('/review') }] : []),
     { key: 'failed', label: '出图失败', n: counts.failed, foot: counts.failed ? '需要重跑' : '没有失败的', on: quick === 'failed', tone: counts.failed ? 'danger' : '', go: () => setQuick(quick === 'failed' ? '' : 'failed') },
@@ -173,7 +173,7 @@ export function Products() {
             </div>
           )}
           {!items ? <Loading /> : shown.length === 0 ? (
-            <Empty title={q || shop || cat || mine || quick ? '没有符合条件的商品' : '还没有商品'} desc={can('product.edit') ? '点右上角「新建商品」，再上传原图。' : undefined} />
+            <Empty title={q || shop || cat || mine || quick ? '没有符合条件的商品' : '暂无商品'} desc={can('product.edit') ? '点击右上角「新建商品」并上传原图。' : undefined} />
           ) : view === 'table' ? (
             <div className="table-wrap"><table className="table">
               <thead><tr>

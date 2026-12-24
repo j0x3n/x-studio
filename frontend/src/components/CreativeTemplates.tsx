@@ -105,7 +105,7 @@ export function CreativeTemplates({ switcher }: { switcher: ReactNode }) {
               {items.map(x => (
                 <a key={x.key} className={'nav-item tpl-item' + (x.key === sel ? ' active' : '') + (x.enabled ? '' : ' off')} onClick={() => setSel(x.key)} title={x.purpose}>
                   <span className="tpl-slot">{x.key === 'detail_variants' ? '款式对照' : slotName(x.slot)}</span><span className="ellipsis">{x.name}</span>
-                  <span className="end inline">{!x.enabled && <span className="tag tag-gray">停用</span>}{x.source === 'custom' && <span className="tag tag-blue">改过</span>}</span>
+                  <span className="end inline">{!x.enabled && <span className="tag tag-gray">停用</span>}{x.source === 'custom' && <span className="tag tag-blue">已自定义</span>}</span>
                 </a>
               ))}
             </div>
@@ -123,25 +123,25 @@ export function CreativeTemplates({ switcher }: { switcher: ReactNode }) {
                 <div className="panel-pad stack">
                   <div className="form-row">
                     <Field label="名称"><input className="input" disabled={!edit} value={draft.name} onChange={e => set('name', e.target.value)} /></Field>
-                    <Field label="这张图做什么"><input className="input" disabled={!edit} value={draft.purpose} onChange={e => set('purpose', e.target.value)} /></Field>
+                    <Field label="用途说明"><input className="input" disabled={!edit} value={draft.purpose} onChange={e => set('purpose', e.target.value)} /></Field>
                   </div>
                   {variants ? <div className="fs-12 t3">按商品店铺版本的规格名称和绑定实拍排成一张对照图。每个规格须有独立实拍，支持 2–12 个；资料齐全才自动加入详情，单款或缺图不影响其他图片。试跑不消耗 AI 额度。</div> : <><div className="form-row">
-                    <Field label="商品怎么放进图里">
+                    <Field label="商品合成模式">
                       <select className="input" disabled={!edit} value={draft.product_mode} onChange={e => set('product_mode', e.target.value as ProductMode)}>{Object.entries(MODE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
                     </Field>
-                    <Field label="这一屏出几张"><input className="input mono" type="number" min={1} max={3} disabled={!edit} value={draft.count} onChange={e => set('count', Math.min(3, Math.max(1, Number(e.target.value) || 1)))} /></Field>
+                    <Field label="生成张数"><input className="input mono" type="number" min={1} max={3} disabled={!edit} value={draft.count} onChange={e => set('count', Math.min(3, Math.max(1, Number(e.target.value) || 1)))} /></Field>
                   </div>
                   <div className="form-field">
-                    <span className="label">用哪类实拍照片<span className="help">排前面的优先；只取实拍和只做过高清化的</span></span>
+                    <span className="label">优先原图类型<span className="help">按顺序优先匹配，仅使用实拍或高清化原图</span></span>
                     <div className="inline">
                       {draft.photo_codes.map((c, i) => <span key={c} className="tag tpl-code" title={`拍摄编号 ${c}`}>
                         <span className="t4 mono">{i + 1}</span>{codeName(c, catId)}
-                        {edit && i > 0 && <button type="button" className="tag-x" title="往前挪" aria-label="往前挪" onClick={() => { const a = [...draft.photo_codes]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; set('photo_codes', a) }}><ChevronUp /></button>}
-                        {edit && <button type="button" className="tag-x" title="去掉" aria-label="去掉" onClick={() => set('photo_codes', draft.photo_codes.filter(x => x !== c))}><X /></button>}
+                        {edit && i > 0 && <button type="button" className="tag-x" title="前移" aria-label="前移" onClick={() => { const a = [...draft.photo_codes]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; set('photo_codes', a) }}><ChevronUp /></button>}
+                        {edit && <button type="button" className="tag-x" title="移除" aria-label="移除" onClick={() => set('photo_codes', draft.photo_codes.filter(x => x !== c))}><X /></button>}
                       </span>)}
-                      {!draft.photo_codes.length && <span className="t4 fs-12">{draft.product_mode === 'none' ? '这张图不放商品' : '还没选'}</span>}
+                      {!draft.photo_codes.length && <span className="t4 fs-12">{draft.product_mode === 'none' ? '无需原图' : '未指定'}</span>}
                       {edit && <select className="input input-sm" style={{ width: 160 }} value="" onChange={e => e.target.value && set('photo_codes', [...draft.photo_codes, e.target.value])}>
-                        <option value="">＋ 加一类照片</option>
+                        <option value="">＋ 添加原图类型</option>
                         {codeOptions.filter(o => !draft.photo_codes.includes(o.code)).map(o => <option key={o.code} value={o.code}>{o.group} · {o.name}</option>)}
                       </select>}
                     </div>
@@ -150,7 +150,7 @@ export function CreativeTemplates({ switcher }: { switcher: ReactNode }) {
                     <summary>高级：提示词和画面参数</summary>
                     <div className="stack" style={{ marginTop: 10 }}>
                   <Field label="提示词（给 AI 的画面描述，英文）" hint="占位：{场景} 静物背景台面 · {穿搭} 上身穿搭（都来自场景库）· {款名} {英文名} {一句话} {商品} {尺寸} {颜色} {品类} {文字} {模特} {佩戴位置}。通用要求由 prompts/生图-主图.md、生图-详情.md 拼在前面，这里只写这张图的画面">
-                    <textarea className="input cr-prompt" disabled={!edit} rows={7} value={draft.prompt} onChange={e => set('prompt', e.target.value)} placeholder={draft.product_mode === 'photo' ? '直接用实拍时不调生图，不用写' : ''} />
+                    <textarea className="input cr-prompt" disabled={!edit} rows={7} value={draft.prompt} onChange={e => set('prompt', e.target.value)} placeholder={draft.product_mode === 'photo' ? '直接使用实拍图时无需填写' : ''} />
                   </Field>
                   <Field label="生成尺寸" hint="生图接口只认这三种">
                     <select className="input mono" disabled={!edit} value={draft.gen_size} onChange={e => set('gen_size', e.target.value)}>{SIZES.map(s => <option key={s}>{s}</option>)}</select>
@@ -174,12 +174,12 @@ export function CreativeTemplates({ switcher }: { switcher: ReactNode }) {
               </section>
 
               <section className="panel">
-                <div className="panel-head"><div className="titles"><div className="panel-title">图上的字</div><div className="panel-sub">字从文案里取（content.*、listing.*、info.*），或写 literal:原文。勾「参数」的（尺寸、材质、价格这类）逐字核对，不对不能导出</div></div>
-                  {edit && !variants && <button className="btn btn-ghost btn-sm" onClick={() => set('texts', [...draft.texts, { key: '', from: '', max: 10, critical: false }])}><Plus />加一条</button>}
+                <div className="panel-head"><div className="titles"><div className="panel-title">画面文案</div><div className="panel-sub">数据源支持 content.*、listing.*、info.* 或 literal:原文；勾选「参数」的字段执行逐字核对</div></div>
+                  {edit && !variants && <button className="btn btn-ghost btn-sm" onClick={() => set('texts', [...draft.texts, { key: '', from: '', max: 10, critical: false }])}><Plus />新增</button>}
                 </div>
-                {variants ? <div className="panel-pad t3 fs-12">标题为「颜色／款式对照」，每格采用已锁定的规格名称，并注明同画框不代表实物等大。出图后可在审核里改字。</div> : draft.texts.length === 0 ? <div className="panel-pad t3 fs-12">这张图不写字。</div> : (
+                {variants ? <div className="panel-pad t3 fs-12">标题为「颜色／款式对照」，每格采用已锁定的规格名称，并注明同画框不代表实物等大。出图后可在审核中修改文字。</div> : draft.texts.length === 0 ? <div className="panel-pad t3 fs-12">无画面文案。</div> : (
                   <div className="table-wrap"><table className="table">
-                    <thead><tr><th style={{ width: 120 }}>名字</th><th>从哪取</th><th className="num" style={{ width: 80 }}>最多字数</th><th style={{ width: 70 }}>参数</th><th style={{ width: 40 }} /></tr></thead>
+                    <thead><tr><th style={{ width: 120 }}>字段标识</th><th>数据来源</th><th className="num" style={{ width: 80 }}>字数上限</th><th style={{ width: 70 }}>参数</th><th style={{ width: 40 }} /></tr></thead>
                     <tbody>{draft.texts.map((x, i) => {
                       const up = (v: Partial<typeof x>) => set('texts', draft.texts.map((y, j) => j === i ? { ...y, ...v } : y))
                       return (
@@ -198,7 +198,7 @@ export function CreativeTemplates({ switcher }: { switcher: ReactNode }) {
 
               {trial && (
                 <section className="panel">
-                  <div className="panel-head"><div className="panel-title">试跑结果</div><span className="t4 fs-12">不进任何一套，只用来调模板</span></div>
+                  <div className="panel-head"><div className="panel-title">测试结果</div><span className="t4 fs-12">独立测试结果，不计入正式套装</span></div>
                   <div className="panel-pad stack">{trial.output_url ? <><CompareView it={trial} /><ReviewDetail it={trial} /></> : <div className="fs-12 t3" role="status">{trialBusy ? job?.message || '正在试跑，完成后会显示结果…' : trial.error || '暂未生成图片，请到后台任务查看详情。'}</div>}</div>
                 </section>
               )}
@@ -217,20 +217,20 @@ export function CreativeTemplates({ switcher }: { switcher: ReactNode }) {
             </div>
             {edit && (
               <div className="inspector-section">
-                <div className="head"><span className="sub-title">试跑一张</span></div>
-                <select className="input" aria-label="试跑商品" disabled={busy || trialBusy} value={listingId} onChange={e => setListingId(Number(e.target.value))}>
-                  {shopRefs.length === 0 && <option value={0}>没有可用的款</option>}
+                <div className="head"><span className="sub-title">单图测试</span></div>
+                <select className="input" aria-label="测试商品" disabled={busy || trialBusy} value={listingId} onChange={e => setListingId(Number(e.target.value))}>
+                  {shopRefs.length === 0 && <option value={0}>暂无可用商品</option>}
                   {shopRefs.map(r => <option key={r.id} value={r.id}>{r.product.name}</option>)}
                 </select>
-                {t.count > 1 && <Field label="试跑画面"><select className="input" aria-label="试跑画面" disabled={busy || trialBusy} value={trialSeq} onChange={e => setTrialSeq(Number(e.target.value))}>{Array.from({ length: t.count }, (_, i) => <option key={i + 1} value={i + 1}>{t.key === 'detail_wear' ? i % 2 === 0 ? `第 ${i + 1} 张 · 整体搭配` : `第 ${i + 1} 张 · 佩戴细节` : `第 ${i + 1} 张`}</option>)}</select></Field>}
-                <button className="btn btn-secondary btn-block" disabled={busy || trialBusy || !listingId || dirty || t.product_mode === 'photo'} onClick={runTrial}><FlaskConical />{trialBusy ? '试跑中…' : '用这款试跑'}</button>
+                {t.count > 1 && <Field label="测试画面"><select className="input" aria-label="测试画面" disabled={busy || trialBusy} value={trialSeq} onChange={e => setTrialSeq(Number(e.target.value))}>{Array.from({ length: t.count }, (_, i) => <option key={i + 1} value={i + 1}>{t.key === 'detail_wear' ? i % 2 === 0 ? `第 ${i + 1} 张 · 整体搭配` : `第 ${i + 1} 张 · 佩戴细节` : `第 ${i + 1} 张`}</option>)}</select></Field>}
+                <button className="btn btn-secondary btn-block" disabled={busy || trialBusy || !listingId || dirty || t.product_mode === 'photo'} onClick={runTrial}><FlaskConical />{trialBusy ? '测试中…' : '运行测试'}</button>
                 <span className="fs-12 t4">{dirty ? '先保存再试跑。' : t.kind === 'detail' && t.product_mode === 'none' ? '本地排版，不调用 AI，不消耗生图额度。' : '只生成所选 1 张并复核，会消耗额度；不自动重画。'}</span>
               </div>
             )}
             <div className="inspector-section">
               <div className="head"><span className="sub-title">状态</span></div>
-              <div className="inline">{t.enabled ? <Pill kind="pill-success">启用</Pill> : <Pill kind="pill-neutral">停用</Pill>}{t.source === 'custom' ? <Pill kind="pill-info">在页面上改过</Pill> : <Pill kind="pill-neutral">来自模板文件</Pill>}</div>
-              <span className="fs-12 t4">模板文件升级时，没在页面上改过的会自动换成新版；改过的不覆盖。</span>
+              <div className="inline">{t.enabled ? <Pill kind="pill-success">启用</Pill> : <Pill kind="pill-neutral">停用</Pill>}{t.source === 'custom' ? <Pill kind="pill-info">已自定义</Pill> : <Pill kind="pill-neutral">默认模板</Pill>}</div>
+              <span className="fs-12 t4">内置模板升级时自动更新未自定义项，已自定义项保持不变。</span>
             </div>
           </div>}
         </aside>
@@ -264,7 +264,7 @@ function ShopUse({ template }: { template: CreativeTemplate }) {
   }
   return (
     <div className="inspector-section">
-      <div className="head"><span className="section-title">哪些店铺在用</span></div>
+      <div className="head"><span className="section-title">已启用店铺</span></div>
       {shops.map(s => {
         const picked = cfg[s.id]?.template_set[template.slot]
         const on = picked === template.key

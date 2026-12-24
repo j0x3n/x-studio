@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { FileText, Tags, Mic, Search, Package, Check, Sparkles, ShieldCheck, Pencil, Plus, Upload, Trash2, GitCompare, Loader2, X, Wand2 } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { FileText, Tags, Mic, Search, Package, Check, Sparkles, ShieldCheck, Pencil, Plus, Upload, Trash2, GitCompare, Loader2, X, Wand2, ExternalLink } from 'lucide-react'
 import { api, qs, type Page } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useToast, errText } from '../lib/toast'
@@ -100,7 +100,7 @@ export function CopyCenter() {
           )}
         </aside>
         {mode === 'versions' && (current ? <VersionsView key={current.id} ref_={current} /> : (
-          <div className="lib-main"><Empty title={refs && refs.length === 0 ? '还没有店铺版本' : '从左边选一款'} desc="每个店铺版本有自己的文案版本记录：一键出图、AI 生成、改写、手动修改都会存一版，选好再应用。" /></div>
+          <div className="lib-main"><Empty title={refs && refs.length === 0 ? '暂无店铺版本' : '请从左侧选择商品版本'} desc="每个店铺版本维护独立文案历史：一键出图、AI 生成、改写与手动编辑均自动存档。" /></div>
         ))}
         {mode === 'keywords' && <KeywordsView />}
         {mode === 'voice' && <VoiceView />}
@@ -198,7 +198,7 @@ function VersionsView({ ref_ }: { ref_: ListingRef }) {
             <Pill kind={(SOURCE[detail.source] || SOURCE.manual).pill} dot={false}>{(SOURCE[detail.source] || { label: detail.source }).label}</Pill>
             {isCurrent ? <Pill kind="pill-success">当前在用</Pill> : <span className="t3 fs-12">未在用</span>}
             <span className="t4 fs-12">{fmtDate(detail.created_at, true)}{detail.note ? ` · ${detail.note}` : ''}</span>
-          </> : <span className="t3 fs-12">还没有文案版本</span>}
+          </> : <span className="t3 fs-12">暂无文案版本</span>}
           <span className="spacer" />
           {detail && others.length > 0 && (
             <label className="inline fs-12 t3"><GitCompare size={14} />对比
@@ -212,7 +212,7 @@ function VersionsView({ ref_ }: { ref_: ListingRef }) {
         </div>
         <div className="scroll"><div className="copy-body">
           {list.items.length === 0 ? (
-            <Empty title="这款还没有文案" desc={editable ? '在店铺版本里跑一次一键出图，或者在右边用 AI 生成一版。' : '在店铺版本里跑一次一键出图后，这里会自动存一版。'} />
+            <Empty title="暂无文案版本" desc={editable ? '可在店铺版本中执行一键出图，或在右侧使用 AI 生成文案。' : '在店铺版本中执行一键出图后，文案将自动归档至此。'} />
           ) : !detail ? <Loading /> : cmp ? <DiffView a={cmp} b={detail} /> : <>
             {issues && issues.length > 0 && <IssueList issues={issues} onClose={() => setIssues(null)} />}
             <CopyDoc v={detail} issues={issues || []} />
@@ -295,7 +295,7 @@ function AIPanel({ disabled, hasVersion, onRewrite, onGenerate }: { disabled: bo
         </div>
       )}
       <textarea className="textarea" rows={3} maxLength={1000} value={ins} onChange={e => setIns(e.target.value)}
-        placeholder={rw ? '想怎么改，如：标题加上「通勤」，别用「高级感」' : '附加要求，可以不写。会自动带上品牌口吻和关键词库'} />
+        placeholder={rw ? '输入改写指令，如：标题增加「通勤」，避免使用「高级感」' : '附加要求（可选）；生成时自动引用品牌口吻与关键词库'} />
       <div className="inline">{QUICK_ASK.map(t => <button key={t} className="chip outline" onClick={() => add(t)}>{t}</button>)}</div>
       <button className="btn btn-secondary btn-block" disabled={disabled || (rw && !ins.trim())} onClick={() => (rw ? onRewrite(scope, ins.trim()) : onGenerate(ins.trim()))}>
         <Sparkles />{rw ? '改写，存成新版本' : '生成一版新文案'}
@@ -667,27 +667,28 @@ function VoiceView() {
       setAt(r.updated_at); toast('已保存，之后 AI 写文案会按这个口吻', 'ok')
     } catch (e) { toast(errText(e), 'error') } finally { setBusy(false) }
   }
-  if (!shops.length) return <div className="lib-main"><Empty title="你还没有分到店铺" desc="品牌口吻按店铺设置。" /></div>
+  if (!shops.length) return <div className="lib-main"><Empty title="暂无已授权店铺" desc="品牌口吻按店铺维度配置。" /></div>
   return (
     <div className="lib-main">
       <div className="lib-toolbar">
         <select className="input" style={{ width: 180 }} value={shopId} onChange={e => setShopId(Number(e.target.value))}>
           {shops.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
-        <span className="t4 fs-12">{at ? `上次修改 ${fmtAgo(at)}` : '还没设置过'}</span>
+        <span className="t4 fs-12">{at ? `更新于 ${fmtAgo(at)}` : '未配置'}</span>
         <span className="spacer" />
+        <Link className="btn btn-ghost btn-sm" to={`/settings/shops/${shopId}?section=ops`}>完整店铺设置<ExternalLink /></Link>
         {editable && <button className="btn btn-primary btn-sm" disabled={busy || !loaded} onClick={save}>保存</button>}
       </div>
       <div className="scroll"><div className="copy-body narrow">
         <section className="panel">
-          <div className="panel-head"><div className="titles"><div className="panel-title">口吻说明</div><div className="panel-sub">AI 生成和改写这个店的文案时都会带上。写清楚对谁说话、用什么语气、哪些词不用。</div></div></div>
+          <div className="panel-head"><div className="titles"><div className="panel-title">口吻说明</div><div className="panel-sub">AI 生成与改写该店铺文案时自动引用，请说明目标受众、表达语气及禁用表述。</div></div></div>
           <div className="panel-pad">
             <textarea className="textarea" rows={8} readOnly={!editable} value={text} onChange={e => setText(e.target.value)}
               placeholder={'例：\n像懂珍珠的朋友在推荐，平实、具体，不夸张。\n多讲看得见的细节（光泽、尺寸、做工），少用「高级感」「氛围感」这类空词。\n句子短，一句只说一件事。'} />
           </div>
         </section>
         <section className="panel">
-          <div className="panel-head"><div className="titles"><div className="panel-title">例句</div><div className="panel-sub">一行一句，挑几句你觉得写得对味的文案给 AI 参考。</div></div></div>
+          <div className="panel-head"><div className="titles"><div className="panel-title">例句</div><div className="panel-sub">每行一句，提供符合品牌调性的示范文案供 AI 参考。</div></div></div>
           <div className="panel-pad">
             <textarea className="textarea" rows={6} readOnly={!editable} value={examples} onChange={e => setExamples(e.target.value)}
               placeholder={'一颗真淡水珍珠，配一枚小小的银蝴蝶结。\n通勤日常都能戴，不抢衣服的风头。'} />

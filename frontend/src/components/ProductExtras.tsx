@@ -23,7 +23,7 @@ export function ProductStock({ product }: { product: Product }) {
   useEffect(() => { load() }, [load])
   return (
     <section className="panel">
-      <div className="panel-head"><div className="titles"><div className="panel-title">规格和库存</div><div className="panel-sub">每个规格一个成品物料，编码就是平台上的商家编码</div></div><span className="grow" />{can('inventory.edit') && <button className="btn btn-secondary btn-sm" onClick={() => setAdding(true)}><Plus />加规格</button>}</div>
+      <div className="panel-head"><div className="titles"><div className="panel-title">规格和库存</div><div className="panel-sub">每个规格一个成品物料，编码就是平台上的商家编码</div></div>{can('inventory.edit') && <button className="btn btn-secondary btn-sm" onClick={() => setAdding(true)}><Plus />加规格</button>}</div>
       {!items ? <Loading /> : items.length === 0 ? <Empty title="还没有建库存物料" desc={can('inventory.edit') ? '点「加规格」，按尺寸、颜色等每个规格建一个。' : undefined} /> : (
         <div className="table-wrap"><table className="table">
           <thead><tr><th>编码</th><th>名称和规格</th><th className="num">现有</th><th className="num">占用</th><th className="num">可售</th>{costPerm && <th className="num">库存成本</th>}<th>更新</th></tr></thead>
@@ -55,7 +55,7 @@ export function RelatedArticles({ product }: { product: Product }) {
   }, [product.id, product.category_id])
   return (
     <section className="panel">
-      <div className="panel-head"><div className="titles"><div className="panel-title">相关文章</div><div className="panel-sub">知识库里关联了这款或它的品类的文章</div></div><span className="grow" /><Link className="link fs-12" to="/kb">打开知识库</Link></div>
+      <div className="panel-head"><div className="titles"><div className="panel-title">相关文章</div><div className="panel-sub">知识库中关联当前商品或其品类的文章</div></div><Link className="link fs-12" to="/kb">打开知识库</Link></div>
       {!list ? <Loading /> : list.length === 0 ? <div className="panel-pad t4">还没有。写文章时在「关联」里选这款商品或品类，就会出现在这里。</div> : (
         <div className="panel-pad list">{list.map(a => (
           <Link key={a.id} className="list-item" to={`/kb/${a.id}`}>

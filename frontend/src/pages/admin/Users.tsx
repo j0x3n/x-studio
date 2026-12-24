@@ -24,26 +24,28 @@ export function UsersTab() {
   const quotaText = (u: UserRow) => {
     const q = u.quota
     if (!q || (q.month_images == null && q.month_text == null)) return '不限'
-    return `图 ${q.month_images ?? '不限'} · 文本 ${q.month_text ?? '不限'}`
+    return `生图 ${q.month_images ?? '不限'} · 文本 ${q.month_text ?? '不限'}`
   }
   return (
     <section className="panel">
       <div className="panel-head">
-        <div className="titles"><div className="panel-title">账号</div><div className="panel-sub">{users.filter(u => !u.disabled).length} 个启用 · {users.filter(u => u.disabled).length} 个停用</div></div>
-        <span className="grow" />
+        <div className="titles">
+          <div className="panel-title">成员与账号</div>
+          <div className="panel-sub">{users.filter(u => !u.disabled).length} 启用 · {users.filter(u => u.disabled).length} 停用</div>
+        </div>
         <button className="btn btn-primary btn-sm" onClick={() => setEdit('new')}><Plus />新建账号</button>
       </div>
       <div className="table-wrap"><table className="table">
-        <thead><tr><th>账号</th><th>角色</th><th>分到的店铺</th><th>本月 AI 额度</th><th>状态</th><th>创建</th></tr></thead>
+        <thead><tr><th>成员</th><th>角色</th><th>数据范围 / 授权店铺</th><th>月度 AI 额度</th><th>状态</th><th>创建时间</th></tr></thead>
         <tbody>{users.map(u => {
           const r = roleOf(u.role_id)
           return (
             <tr key={u.id} className="clickable" onClick={() => setEdit(u)}>
               <td><div className="cell-person"><span className="avatar sm">{initials(u.display_name || u.username)}</span>
-                <div><div className="cell-title">{u.display_name || u.username}{u.id === me?.user.id && <span className="t4"> （我）</span>}</div><div className="cell-sub mono">{u.username}</div></div></div></td>
+                <div><div className="cell-title">{u.display_name || u.username}{u.id === me?.user.id && <span className="t4">（当前）</span>}</div><div className="cell-sub mono">{u.username}</div></div></div></td>
               <td>{r?.name || '—'}{r && r.scope === 'shares' && <span className="t4 fs-12"> · 外部</span>}</td>
-              <td>{r?.scope === 'all' ? <span className="t3">全部</span> : r?.scope === 'shares' ? <span className="t3">只看分享的款</span> :
-                (u.shop_ids || []).map(id => shops.find(s => s.id === id)?.name).filter(Boolean).join('、') || <span className="t4">未分配</span>}</td>
+              <td>{r?.scope === 'all' ? <span className="t3">全部数据</span> : r?.scope === 'shares' ? <span className="t3">仅限分享商品</span> :
+                (u.shop_ids || []).map(id => shops.find(s => s.id === id)?.name).filter(Boolean).join('、') || <span className="t4">未授权</span>}</td>
               <td className="mono fs-12">{quotaText(u)}</td>
               <td>{u.disabled ? <Pill kind="pill-neutral">停用</Pill> : <Pill kind="pill-success">启用</Pill>}</td>
               <td className="t3">{fmtDate(u.created_at)}</td>
@@ -91,10 +93,10 @@ function UserDrawer({ user, roles, shops, onClose, onDone }: { user: UserRow | n
       <button className="btn btn-primary" disabled={busy || (!user && (!username.trim() || password.length < 8))} onClick={save}>保存</button>
     </>}>
       <div className="form-row">
-        <Field label="登录名" req><input className="input mono" value={username} disabled={!!user} onChange={e => setUsername(e.target.value)} /></Field>
-        <Field label="显示名"><input className="input" value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="小王" /></Field>
+        <Field label="登录账号" req><input className="input mono" value={username} disabled={!!user} onChange={e => setUsername(e.target.value)} /></Field>
+        <Field label="显示名称"><input className="input" value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="如：王明" /></Field>
       </div>
-      <Field label={user ? '重设密码' : '初始密码'} req={!user} hint={user ? '不改就留空。改密码后对方要重新登录。' : '8–72 位，发给对方后让他自己改。'}>
+      <Field label={user ? '重置密码' : '初始密码'} req={!user} hint={user ? '留空则不修改；修改后需重新登录' : '8–72 位字符'}>
         <input className="input" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} />
       </Field>
       <Field label="角色" hint={role ? `数据范围：${scopeName[role.scope]}` : undefined}>
@@ -103,21 +105,21 @@ function UserDrawer({ user, roles, shops, onClose, onDone }: { user: UserRow | n
         </select>
       </Field>
       {role?.scope === 'shops' && (
-        <Field label="分到的店铺" hint="只能看到和处理这些店铺的商品和上架版本。">
+        <Field label="授权店铺" hint="仅可查看和操作所选店铺的数据">
           <div className="checks">{shops.filter(s => !s.archived).map(s => (
             <label key={s.id}><input type="checkbox" className="check" checked={shopIds.includes(s.id)}
               onChange={e => setShopIds(v => e.target.checked ? [...v, s.id] : v.filter(x => x !== s.id))} />{s.name}</label>
           ))}</div>
         </Field>
       )}
-      {role?.scope === 'shares' && <div className="t3 fs-12">外部协作者只能看到别人分享给他的款，在商品页里分享。</div>}
+      {role?.scope === 'shares' && <div className="t3 fs-12">外部协作账号仅可访问被分享的商品。</div>}
       <div className="form-row">
-        <Field label="每月 AI 生图（张）" hint="留空表示不限"><input className="input mono" inputMode="numeric" value={qImg} onChange={e => setQImg(e.target.value)} /></Field>
-        <Field label="每月文本 AI（次）" hint="留空表示不限"><input className="input mono" inputMode="numeric" value={qText} onChange={e => setQText(e.target.value)} /></Field>
+        <Field label="AI 生图额度（张 / 月）" hint="留空为不限"><input className="input mono" inputMode="numeric" value={qImg} onChange={e => setQImg(e.target.value)} /></Field>
+        <Field label="文本 AI 额度（次 / 月）" hint="留空为不限"><input className="input mono" inputMode="numeric" value={qText} onChange={e => setQText(e.target.value)} /></Field>
       </div>
       {user && (
         <label className="setting" style={{ cursor: 'pointer' }}>
-          <div><div className="cell-title">停用这个账号</div><div className="fs-12 t3">停用后立即退出登录，数据保留。</div></div>
+          <div><div className="cell-title">停用账号</div><div className="fs-12 t3">停用后立即强制下线，历史数据保留</div></div>
           <input type="checkbox" className="switch" checked={disabled} onChange={e => setDisabled(e.target.checked)} />
         </label>
       )}

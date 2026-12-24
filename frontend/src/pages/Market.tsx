@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Search, Upload, KeyRound, Copy, Trash2, Plus, Save, FileSpreadsheet, Check } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Search, Upload, KeyRound, FileSpreadsheet, Check, ExternalLink, Wallet } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { useToast, errText } from '../lib/toast'
 import { useCategories } from '../lib/categories'
-import { fmtAgo, fmtDate } from '../lib/format'
-import { Topbar, Pill, Loading, Empty, Tabs, Field, Drawer } from '../components/ui'
-import { IMPORT_FIELDS, KIND, MATERIALS, bps, guessMap, mapRows, marketApi, n, readCsv, yuan, type AdRow, type Competitor, type IngestResult, type Keyword, type Preview, type Snapshot, type Token } from '../lib/market'
+import { fmtDate } from '../lib/format'
+import { Topbar, Pill, Loading, Empty, Tabs, Field } from '../components/ui'
+import { IMPORT_FIELDS, KIND, MATERIALS, bps, guessMap, mapRows, marketApi, n, readCsv, yuan, type AdRow, type Competitor, type IngestResult, type Keyword, type Preview, type Snapshot } from '../lib/market'
 import '../styles/market.css'
 
 type TabKey = 'keywords' | 'competitors' | 'ads' | 'import' | 'collect'
@@ -245,59 +246,26 @@ function Import({ shopId }: { shopId: number }) {
 
 function Collect({ shopId }: { shopId: number }) {
   const { can } = useAuth()
-  const toast = useToast()
-  const canIngest = can('market.import')
-  const canSourcingEdit = can('sourcing.edit')
-  const [tokens, setTokens] = useState<Token[] | null>(null)
+  const canTokens = can('market.import') || can('sourcing.edit')
+  const [activeTokenCount, setActiveTokenCount] = useState<number | null>(null)
   const [snaps, setSnaps] = useState<Snapshot[] | null>(null)
-  const [budget, setBudget] = useState('')
-  const [creating, setCreating] = useState(false)
-  const [name, setName] = useState('')
-  const [scopes, setScopes] = useState<string[]>(() => (canIngest ? ['market.ingest'] : ['sourcing.agent']))
-  const [plain, setPlain] = useState('')
-  const loadTokens = useCallback(() => marketApi.tokens().then(r => setTokens(r.items || [])).catch(e => { toast(errText(e), 'error'); setTokens([]) }), [toast])
-  useEffect(() => { loadTokens() }, [loadTokens])
+  const [budgetCents, setBudgetCents] = useState<number | null | undefined>(undefined)
+
+  useEffect(() => {
+    if (!canTokens) { setActiveTokenCount(null); return }
+    marketApi.tokens()
+      .then(r => setActiveTokenCount((r.items || []).filter(t => !t.revoked_at).length))
+      .catch(() => setActiveTokenCount(null))
+  }, [canTokens])
+
   useEffect(() => {
     marketApi.snapshots({ shop_id: shopId }).then(r => setSnaps(r.items || [])).catch(() => setSnaps([]))
-    marketApi.shop(shopId).then(r => setBudget(r.daily_budget_cents === null ? '' : String(r.daily_budget_cents / 100))).catch(() => setBudget(''))
+    marketApi.shop(shopId).then(r => setBudgetCents(r.daily_budget_cents)).catch(() => setBudgetCents(null))
   }, [shopId])
-  const toggleScope = (s: string) => setScopes(prev => (prev.includes(s) ? prev.filter(x => x !== s) : [...prev, s]))
-  const create = async () => {
-    if (!name.trim()) return toast('给令牌起个名字，比如「办公室 Chrome」', 'error')
-    if (scopes.length === 0) return toast('请至少勾选一个令牌范围', 'error')
-    try { const r = await marketApi.createToken(name.trim(), scopes); setPlain(r.token); setName(''); loadTokens() } catch (e) { toast(errText(e), 'error') }
-  }
-  const revoke = async (t: Token) => {
-    if (!confirm(`吊销「${t.name}」？使用这个令牌的脚本会马上失效。`)) return
-    try { await marketApi.revokeToken(t.id); loadTokens() } catch (e) { toast(errText(e), 'error') }
-  }
-  const saveBudget = async () => {
-    const v = budget.trim()
-    if (v && !/^\d+(\.\d{1,2})?$/.test(v)) return toast('日预算写成 30 或 30.5 这样', 'error')
-    try { await marketApi.saveShop(shopId, v ? Math.round(Number(v) * 100) : null); toast('日预算已保存', 'ok') } catch (e) { toast(errText(e), 'error') }
-  }
-  const active = (tokens || []).filter(t => !t.revoked_at)
+
   return (
     <div className="two-col top">
       <div className="stack">
-        <section className="panel">
-          <div className="panel-head">
-            <div className="titles"><div className="panel-title">采集与脚本令牌</div><div className="panel-sub">按范围授权：<code>market.ingest</code> 供采集助手，<code>sourcing.agent</code> 供选品/拍立淘脚本；每人最多 10 个</div></div>
-            <button className="btn btn-secondary btn-sm" disabled={active.length >= 10} onClick={() => { setCreating(true); setPlain(''); setScopes(canIngest ? ['market.ingest'] : ['sourcing.agent']) }}><Plus />新建令牌</button>
-          </div>
-          {!tokens ? <Loading /> : !tokens.length ? <Empty title="还没有令牌" desc="新建一个，填进浏览器采集助手或本机脚本环境变量。" /> : (
-            <div className="list">{tokens.map(t => (
-              <div key={t.id} className="list-item">
-                <KeyRound className="t3" size={16} />
-                <span className="grow stack" style={{ gap: 2, minWidth: 0 }}>
-                  <span className="cell-title inline">{t.name}<span className="mono t4 fs-12">{t.prefix}…</span>{(t.scopes || []).map(sc => <Pill key={sc} kind={sc === 'sourcing.agent' ? 'pill-purple' : 'pill-info'} dot={false}>{sc === 'sourcing.agent' ? '选品脚本' : '数据采集'}</Pill>)}{t.revoked_at && <span className="tag tag-gray">已吊销</span>}</span>
-                  <span className="fs-12 t3">建于 {fmtDate(t.created_at)} · {t.last_used_at ? `最近使用 ${fmtAgo(t.last_used_at)}` : '还没用过'}</span>
-                </span>
-                {!t.revoked_at && <button className="btn btn-ghost btn-sm" onClick={() => revoke(t)}><Trash2 />吊销</button>}
-              </div>
-            ))}</div>
-          )}
-        </section>
         <section className="panel">
           <div className="panel-head"><div className="titles"><div className="panel-title">采集记录</div><div className="panel-sub">每次发送或导入记一条；同样的数据重复发会被认出来，不重复写</div></div></div>
           {!snaps ? <Loading /> : !snaps.length ? <Empty title="还没有采集过" /> : (
@@ -310,52 +278,36 @@ function Collect({ shopId }: { shopId: number }) {
       </div>
       <div className="stack">
         <section className="panel">
-          <div className="panel-head"><div className="panel-title">怎么用采集助手</div></div>
-          <div className="panel-pad stack fs-13" style={{ gap: 6 }}>
-            <div>1. Chrome 装 Tampermonkey，再装仓库里 <span className="mono">tools/采集助手/x-studio-采集助手.user.js</span>（详见同目录 README）。</div>
-            <div>2. 在左边新建令牌，把地址、令牌、店铺 id <span className="mono">{shopId}</span> 和品类填进脚本菜单的设置里。</div>
-            <div>3. 打开万相台关键词工具、淘宝搜索结果、淘宝商品页或生意参谋商品页，点右下角「发送到 X Studio」。</div>
-            <div className="t3 fs-12">服务器不登录淘宝；碰到验证码脚本会停下，你自己处理后再点。</div>
+          <div className="panel-head">
+            <div className="titles"><div className="panel-title inline"><KeyRound size={15} />采集与脚本令牌</div><div className="panel-sub">令牌与采集助手安装说明已统一收口至设置中心</div></div>
+          </div>
+          <div className="panel-pad row between wrap" style={{ gap: 8 }}>
+            <span className="fs-13 t2">
+              {canTokens ? (activeTokenCount === null ? '已集中管理' : <>当前有效令牌 <span className="mono t1">{activeTokenCount}</span> 个</>) : '需采集或选品编辑权限管理'}
+            </span>
+            <Link className="btn btn-secondary btn-sm" to="/settings/integrations?scope=market.ingest">管理采集令牌<ExternalLink /></Link>
           </div>
         </section>
         <section className="panel">
-          <div className="panel-head"><div className="titles"><div className="panel-title">店铺日预算</div><div className="panel-sub">新品期建议的预算上限按它和 2 个毛利取小</div></div></div>
-          <div className="panel-pad row" style={{ gap: 8 }}>
-            <input className="input mono" style={{ width: 120 }} inputMode="decimal" placeholder="不设" value={budget} onChange={e => setBudget(e.target.value)} /><span className="t3">元 / 天</span>
-            <button className="btn btn-secondary btn-sm" onClick={saveBudget}><Save />保存</button>
+          <div className="panel-head">
+            <div className="titles"><div className="panel-title inline"><Wallet size={15} />店铺日预算</div><div className="panel-sub">新品期建议的预算上限按它和 2 个毛利取小</div></div>
+          </div>
+          <div className="panel-pad row between wrap" style={{ gap: 8 }}>
+            <span className="fs-13 t2">
+              {budgetCents === undefined ? '加载中…' : budgetCents === null ? '未设置上限' : <><span className="mono t1">¥{(budgetCents / 100).toFixed(2).replace(/\.00$/, '')}</span> / 天</>}
+            </span>
+            <Link className="btn btn-secondary btn-sm" to={`/settings/shops/${shopId}?section=ops`}>去店铺设置修改<ExternalLink /></Link>
+          </div>
+        </section>
+        <section className="panel">
+          <div className="panel-head"><div className="panel-title">快速上手</div></div>
+          <div className="panel-pad stack fs-13" style={{ gap: 6 }}>
+            <div>1. 在「管理采集令牌」新建 <code className="mono">market.ingest</code> 令牌并查看脚本安装步骤。</div>
+            <div>2. 当前店铺 ID：<span className="mono t1">{shopId}</span>。</div>
+            <div className="t3 fs-12">服务器不登录淘宝；碰到验证码脚本会停下，你自己处理后再点。</div>
           </div>
         </section>
       </div>
-      {creating && (
-        <Drawer title="新建采集令牌" width={420} onClose={() => { setCreating(false); setPlain('') }} foot={plain ? <button className="btn btn-primary" onClick={() => { setCreating(false); setPlain('') }}>我已经存好了</button> : <><button className="btn btn-secondary" onClick={() => setCreating(false)}>取消</button><button className="btn btn-primary" onClick={create}>新建</button></>}>
-          {plain ? (
-            <div className="stack">
-              <div className="status-note">令牌只显示这一次，关掉就再也看不到了。马上复制到采集助手里。</div>
-              <div className="row" style={{ gap: 6 }}><input className="input mono grow" readOnly value={plain} onFocus={e => e.target.select()} /><button className="btn btn-secondary" onClick={() => navigator.clipboard?.writeText(plain).then(() => toast('已复制', 'ok'))}><Copy />复制</button></div>
-            </div>
-          ) : (
-            <div className="stack">
-              <Field label="名字" hint="用在哪台电脑、哪个脚本，方便以后吊销"><input className="input" autoFocus value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Enter' && create()} /></Field>
-              <Field label="授权范围">
-                <div className="stack" style={{ gap: 8 }}>
-                  {canIngest && (
-                    <label className="row" style={{ gap: 8, cursor: 'pointer' }}>
-                      <input type="checkbox" checked={scopes.includes('market.ingest')} onChange={() => toggleScope('market.ingest')} />
-                      <span>数据采集 <span className="mono t3 fs-12">market.ingest</span></span>
-                    </label>
-                  )}
-                  {canSourcingEdit && (
-                    <label className="row" style={{ gap: 8, cursor: 'pointer' }}>
-                      <input type="checkbox" checked={scopes.includes('sourcing.agent')} onChange={() => toggleScope('sourcing.agent')} />
-                      <span>选品脚本 <span className="mono t3 fs-12">sourcing.agent</span></span>
-                    </label>
-                  )}
-                </div>
-              </Field>
-            </div>
-          )}
-        </Drawer>
-      )}
     </div>
   )
 }

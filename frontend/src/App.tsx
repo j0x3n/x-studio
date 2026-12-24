@@ -42,7 +42,6 @@ import { SourcingInbox } from './pages/sourcing/Inbox'
 import { SourcingItems } from './pages/sourcing/Items'
 import { SourcingItemDetail } from './pages/sourcing/ItemDetail'
 import { SourcingFeed } from './pages/sourcing/Feed'
-import { SourcingSettings } from './pages/sourcing/SourcingSettings'
 
 // 占位页（目前只用于地址不存在）
 function Soon({ title, desc }: { title: string; desc: string }) {
@@ -83,7 +82,7 @@ export function App() {
         <Route path="sourcing/items" element={<SourcingItems />} />
         <Route path="sourcing/items/:id" element={<SourcingItemDetail />} />
         <Route path="sourcing/feed" element={<SourcingFeed />} />
-        <Route path="sourcing/settings" element={<SourcingSettings />} />
+        <Route path="sourcing/settings" element={<Navigate to="/settings/sourcing" replace />} />
         <Route path="tasks/:id?" element={<Tasks />} />
         <Route path="guide" element={<Navigate to="/kb/shooting-guide" replace />} />
         <Route path="inventory" element={<Inventory />} />
@@ -104,7 +103,7 @@ export function App() {
         <Route path="kb/:id" element={<KbArticle />} />
         <Route path="kb/:id/edit" element={<KbEdit key="edit" />} />
         <Route path="admin" element={<Admin />} />
-        <Route path="settings" element={<SettingsPage />} />
+        <Route path="settings/*" element={<SettingsPage />} />
         <Route path="*" element={<Soon title="页面不存在" desc="检查一下地址，或者从左侧导航进入。" />} />
       </Route>
     </Routes>

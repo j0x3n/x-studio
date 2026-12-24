@@ -18,7 +18,7 @@ export const pipelineStatus: Record<string, { label: string; pill: string }> = {
 }
 export const platformName: Record<string, string> = { taobao: '淘宝', tmall: '天猫', pdd: '拼多多', douyin: '抖音小店', xiaohongshu: '小红书', shopee: '虾皮', shopee_tw: '虾皮台湾', lazada: 'Lazada', tiktok: 'TikTok Shop', website: '独立站', live: '直播间', x: 'X', other: '其他' }
 export const languageName: Record<string, string> = { 'zh-CN': '简体中文', 'zh-TW': '繁体中文', en: '英文' }
-export const scopeName: Record<string, string> = { all: '全部数据', shops: '按分到的店铺', shares: '只看分享给他的款' }
+export const scopeName: Record<string, string> = { all: '全部数据', shops: '指定店铺', shares: '外部协作' }
 export const sourceName: Record<string, { label: string; pill: string }> = {
   original: { label: '原图', pill: 'pill-neutral' },
   ai_enhanced: { label: 'AI 增强', pill: 'pill-info' },

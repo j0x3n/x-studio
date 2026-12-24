@@ -61,20 +61,22 @@ const (
 )
 
 var Permissions = []Permission{
-	{ModelView, "看店铺模特", "模特"}, {ModelManage, "维护店铺模特", "模特"},
-	{ProductView, "看商品", "商品"}, {ProductCost, "看成本价和货源", "商品"}, {ProductEdit, "新建、修改商品和上架版本", "商品"}, {ProductDeleteOwn, "删除自己创建的商品", "商品"}, {ProductDeleteAny, "删除任何商品", "商品"},
-	{AssetUpload, "上传照片", "素材"}, {AssetUpscale, "AI 高清化", "素材"}, {AssetProcess, "图片处理", "素材"}, {AssetDeleteOwn, "删除自己的素材", "素材"}, {AssetDeleteAny, "删除任何素材", "素材"},
-	{CopyView, "看文案", "文案"}, {CopyEdit, "编辑文案", "文案"}, {TemplateManage, "管理模板", "模板"}, {RenderRun, "跑出图任务", "出图"}, {ExportRun, "导出、下载成品", "出图"}, {RenderReview, "审核出图结果", "出图"},
-	{AdminUsers, "管理账号、角色、分店和额度", "管理"}, {AdminShops, "管理店铺", "管理"}, {AdminSettings, "修改系统设置", "管理"}, {AdminAudit, "看操作日志", "管理"}, {ShareManage, "分享商品给外部协作者", "管理"},
-	{TaskView, "看任务、管自己的任务", "任务"}, {TaskManage, "给别人派活、改别人的任务、看负载", "任务"},
-	{KBView, "看知识库", "知识库"}, {KBEdit, "编辑知识库", "知识库"},
-	{InventoryView, "看库存和物料", "库存"}, {InventoryEdit, "出入库、调拨、盘点、管物料和仓库", "库存"},
-	{PurchaseManage, "供应商、采购单、到货质检", "采购"},
-	{OrderView, "看订单", "订单"}, {OrderManage, "录单、发货、取消、售后", "订单"},
-	{FinanceView, "看财务数据", "财务"}, {FinanceEdit, "改财务数据", "财务"},
-	{CreativeRun, "AI 出图：生成、重画、改字、导出", "AI 出图"}, {CreativeReview, "复核 AI 出图", "AI 出图"}, {CreativeTemplate, "管理生图模板和店铺出图设置", "AI 出图"},
-	{MarketView, "看市场和店铺数据", "数据"}, {MarketImport, "导入数据、管理采集令牌", "数据"}, {OpsAdvice, "看运营建议、据此建任务", "数据"},
-	{SourcingView, "看选品、预算和待审池", "选品"}, {SourcingEdit, "审图、改款、录报价、拍照和投喂", "选品"}, {SourcingAdmin, "选品导入、设置和脱敏黑名单", "选品"},
+	{ProductView, "查看", "商品"}, {ProductCost, "查看成本与货源", "商品"}, {ProductEdit, "新建与编辑", "商品"}, {ProductDeleteOwn, "删除本人创建", "商品"}, {ProductDeleteAny, "删除全部", "商品"},
+	{AssetUpload, "上传", "素材"}, {AssetUpscale, "AI 高清化", "素材"}, {AssetProcess, "图片处理", "素材"}, {AssetDeleteOwn, "删除本人上传", "素材"}, {AssetDeleteAny, "删除全部", "素材"},
+	{ModelView, "查看", "模特"}, {ModelManage, "管理", "模特"},
+	{CopyView, "查看", "文案"}, {CopyEdit, "编辑", "文案"},
+	{TemplateManage, "管理", "模板"},
+	{CreativeRun, "生成与导出", "AI 出图"}, {CreativeReview, "质量复核", "AI 出图"}, {CreativeTemplate, "模板与店铺配置", "AI 出图"},
+	{RenderRun, "发起任务", "出图（旧版）"}, {ExportRun, "导出下载", "出图（旧版）"}, {RenderReview, "审核", "出图（旧版）"},
+	{SourcingView, "查看", "选品"}, {SourcingEdit, "审核与编辑", "选品"}, {SourcingAdmin, "规则与导入管理", "选品"},
+	{MarketView, "查看数据", "数据与运营"}, {MarketImport, "导入与采集", "数据与运营"}, {OpsAdvice, "运营建议", "数据与运营"},
+	{TaskView, "查看与处理", "任务"}, {TaskManage, "分配与全局管理", "任务"},
+	{InventoryView, "查看", "库存"}, {InventoryEdit, "编辑与出入库", "库存"},
+	{PurchaseManage, "管理（供应商 / 采购 / 质检）", "采购"},
+	{OrderView, "查看", "订单"}, {OrderManage, "管理（录单 / 发货 / 售后）", "订单"},
+	{FinanceView, "查看", "财务"}, {FinanceEdit, "修改", "财务"},
+	{KBView, "查看", "知识库"}, {KBEdit, "编辑", "知识库"},
+	{AdminUsers, "成员、角色与额度管理", "系统管理"}, {AdminShops, "店铺管理", "系统管理"}, {AdminSettings, "系统设置", "系统管理"}, {AdminAudit, "审计日志", "系统管理"}, {ShareManage, "外部协作分享", "系统管理"},
 }
 
 func KnownPermission(p string) bool {

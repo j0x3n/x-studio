@@ -1,0 +1,658 @@
+/* ---------- 统一设置中心（严格使用 tokens.css 变量） ---------- */
+
+.settings-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  background: var(--canvas);
+}
+
+.settings-nav {
+  width: 228px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  background: var(--shell);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.settings-search {
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.settings-nav-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.settings-nav-empty {
+  padding: 16px 8px;
+  text-align: center;
+  font-size: var(--fs-12);
+  color: var(--text-3);
+}
+
+.settings-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.settings-content {
+  width: 100%;
+  max-width: 960px;
+}
+
+.settings-content.wide {
+  max-width: 1180px;
+}
+
+.settings-content .panel > .panel-head:first-child {
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+}
+
+.settings-content .panel > .table-wrap:last-child {
+  border-radius: 0 0 var(--r-xl) var(--r-xl);
+  overflow-x: auto;
+}
+
+.settings-content .panel .table th {
+  background: var(--surface-2);
+}
+
+.settings-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+.settings-header-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-header h2 {
+  margin: 0;
+  font-size: var(--fs-16);
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: var(--tracking-tight);
+}
+
+.settings-header p {
+  margin: 0;
+  font-size: var(--fs-12);
+  color: var(--text-3);
+}
+
+/* 顶部简洁提示条 */
+.settings-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  font-size: var(--fs-12);
+  color: var(--text-2);
+  flex-wrap: wrap;
+}
+
+.settings-note > svg {
+  width: 15px;
+  height: 15px;
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+/* 底部未保存浮动保存条 */
+.settings-dirty-bar {
+  position: sticky;
+  bottom: 16px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.settings-dirty-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warning);
+  flex-shrink: 0;
+}
+
+.settings-dirty-text {
+  font-size: var(--fs-13);
+  font-weight: 500;
+  color: var(--text);
+}
+
+/* 可折叠高阶配置面板 */
+.panel.settings-collapse {
+  overflow: hidden;
+}
+
+.panel.settings-collapse > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px var(--card-p);
+  cursor: pointer;
+  user-select: none;
+}
+
+.panel.settings-collapse > summary::-webkit-details-marker {
+  display: none;
+}
+
+.panel.settings-collapse > summary:hover {
+  background: var(--surface-2);
+}
+
+.panel.settings-collapse > summary .collapse-chevron {
+  width: 16px;
+  height: 16px;
+  color: var(--text-3);
+  transition: transform var(--dur) var(--ease);
+  flex-shrink: 0;
+}
+
+.panel.settings-collapse[open] > summary .collapse-chevron {
+  transform: rotate(90deg);
+}
+
+.panel.settings-collapse[open] > summary {
+  border-bottom: 1px solid var(--divider);
+}
+
+.collapse-titles {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* 内嵌在抽屉/面板里的轻量折叠区（如品类 JSON） */
+.settings-collapse-body {
+  padding: var(--card-p);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* 预设卡片网格（3 列） */
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.preset-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+
+.preset-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+
+.preset-card.active {
+  border-color: var(--primary);
+  background: var(--primary-50);
+}
+
+.preset-card-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.preset-card-title {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.preset-card-desc {
+  font-size: var(--fs-12);
+  color: var(--text-3);
+  line-height: 1.45;
+}
+
+.preset-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: var(--fs-11);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+}
+
+/* AI 路由总览双列卡片 */
+.route-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.route-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+.route-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.route-card-title {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.route-card-sub {
+  font-size: var(--fs-12);
+  color: var(--text-3);
+}
+
+.health-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.health-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.health-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--neutral);
+}
+
+.health-dot.ok { background: var(--success); }
+.health-dot.warn { background: var(--warning); }
+.health-dot.bad { background: var(--danger); }
+
+.model-override-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+
+.model-override-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.model-override-row label {
+  font-size: var(--fs-12);
+  color: var(--text-2);
+}
+
+/* 店铺详情页头部 */
+.shop-hero-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.shop-hero-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.shop-hero-meta h2 {
+  margin: 0;
+  font-size: var(--fs-18);
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: var(--tracking-tight);
+}
+
+/* 六大品类目标占比 3 列网格 */
+.sc-target-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* 令牌一次性明文展示 */
+.token-reveal-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--warning);
+  border-radius: var(--r-lg);
+  background: var(--warning-bg);
+}
+
+.quote-url-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  color: var(--text);
+  word-break: break-all;
+}
+
+.import-report {
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid color-mix(in srgb, var(--success) 25%, transparent);
+  background: var(--success-bg);
+  color: var(--success-text);
+  font-size: var(--fs-12);
+}
+
+.import-report.err {
+  border-color: color-mix(in srgb, var(--danger) 25%, transparent);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.settings-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.settings-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.settings-shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  flex-wrap: wrap;
+}
+
+.settings-divider {
+  height: 1px;
+  background: var(--divider);
+}
+
+/* ---------- 双栏 RBAC 角色与权限 ---------- */
+.rbac-layout {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.rbac-roles {
+  overflow: hidden;
+}
+
+.rbac-role-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+}
+
+.rbac-role-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+
+.rbac-role-item:hover {
+  background: var(--surface-2);
+}
+
+.rbac-role-item.active {
+  background: var(--primary-50);
+  border-color: var(--primary-200);
+}
+
+.rbac-role-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rbac-role-name {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rbac-role-item.active .rbac-role-name {
+  color: var(--primary-text);
+}
+
+.rbac-role-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--fs-12);
+  color: var(--text-3);
+}
+
+.rbac-dirty-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+  flex-shrink: 0;
+}
+
+.rbac-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.rbac-table th {
+  padding: 8px var(--card-p);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-12);
+  font-weight: 500;
+  color: var(--text-3);
+  text-align: left;
+}
+
+.rbac-table td {
+  padding: 11px var(--card-p);
+  border-bottom: 1px solid var(--divider);
+  vertical-align: middle;
+}
+
+.rbac-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.rbac-module-cell {
+  width: 168px;
+  white-space: nowrap;
+}
+
+.rbac-module-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-13);
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.rbac-perm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.rbac-perm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-13);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.rbac-perm-chip input:disabled,
+.rbac-module-toggle input:disabled {
+  cursor: not-allowed;
+}
+
+/* 响应式 */
+@media (max-width: 900px) {
+  .rbac-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .rbac-module-cell {
+    width: auto;
+  }
+  .settings-shell {
+    flex-direction: column;
+  }
+
+  .settings-nav {
+    width: 100%;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 10px 16px;
+    gap: 8px;
+    overflow-y: visible;
+  }
+
+  .settings-nav-groups {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .settings-nav-groups::-webkit-scrollbar {
+    display: none;
+  }
+
+  .settings-nav-groups .nav-group {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .settings-nav-groups .nav-label {
+    display: none;
+  }
+
+  .settings-nav-groups .nav-item {
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .settings-nav-groups .nav-item.active {
+    border-color: var(--primary-200);
+    background: var(--primary-50);
+  }
+
+  .preset-grid,
+  .route-grid,
+  .health-strip,
+  .model-override-grid,
+  .sc-target-grid-3,
+  .settings-grid-3,
+  .settings-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}

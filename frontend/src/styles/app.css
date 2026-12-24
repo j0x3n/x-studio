@@ -87,6 +87,7 @@ tr.clickable:hover td { background: var(--surface-2); }
 /* 卡片头里的状态胶囊不被挤压 */
 .panel-head > .pill, .panel-head > .btn, .panel-head > a.btn { flex-shrink: 0; }
 .panel-head > .titles { min-width: 0; }
+.panel-head > .titles + .grow { display: none; }
 /* components.css 里通用的 .dot（8px 圆点）会把 .pill.dot 的宽度也压成 8px，这里恢复胶囊宽度 */
 .pill.dot { width: auto; height: 22px; border-radius: var(--r-full); }
 /* 设置行：左边说明占满，右边控件靠右 */

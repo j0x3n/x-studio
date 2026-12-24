@@ -99,7 +99,7 @@ export function InventoryItem() {
               )}
             </section>
             <section className="panel">
-              <div className="panel-head"><div className="titles"><div className="panel-title">最近流水</div></div><span className="grow" /><Link className="link fs-12" to={`/inventory?tab=ledger`}>全部流水</Link></div>
+              <div className="panel-head"><div className="titles"><div className="panel-title">最近流水</div></div><Link className="link fs-12" to={`/inventory?tab=ledger`}>全部流水</Link></div>
               {d.ledger.length === 0 ? <Empty title="还没有出入库记录" /> : <LedgerTable rows={d.ledger} showItem={false} />}
             </section>
           </div>

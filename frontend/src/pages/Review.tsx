@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Check, X, Package, PenLine, ExternalLink, Images, FileImage, ClipboardCheck } from 'lucide-react'
 import { api, type Page } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -54,9 +54,6 @@ export function Review() {
       setSel(rest[Math.min(idx, rest.length - 1)]?.listing_id || 0)
     } catch (e) { toast(errText(e), 'error') } finally { setBusy(false) }
   }
-  const toggleRequire = async (v: boolean) => {
-    try { const r = await api<{ require_review: boolean }>('/api/studio/settings', { method: 'PATCH', body: { require_review: v } }); setRequireReview(r.require_review); toast(v ? '出图后要审核通过才能下载' : '出图后直接可以下载', 'ok') } catch (e) { toast(errText(e), 'error') }
-  }
   const tplName = (k: string) => tplNames[k] || k || '默认'
   const addReason = (r: string) => setNote(v => (v.includes(r) ? v : v ? `${v}；${r}` : r))
 
@@ -88,9 +85,10 @@ export function Review() {
               ))}
             </div>
           </div>
-          {can('admin.settings') && requireReview !== null && (
-            <div className="sidebar-foot">
-              <label className="setting fs-12"><span className="t2">出图后要审核才能下载</span><input type="checkbox" className="switch" checked={requireReview} onChange={e => toggleRequire(e.target.checked)} /></label>
+          {requireReview !== null && (
+            <div className="sidebar-foot stack" style={{ gap: 6 }}>
+              <div className="fs-12 t3">{requireReview ? '当前策略：出图后须审核通过才可下载' : '当前策略：出图后可直接下载'}</div>
+              {can('admin.settings') && <Link className="link fs-12" to="/settings/creative">在设置中心调整 →</Link>}
             </div>
           )}
         </aside>

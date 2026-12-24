@@ -47,7 +47,7 @@ export function Due({ t }: { t: Task }) {
   const late = t.overdue && OPEN.includes(t.status)
   return <span className={'cell-date' + (late ? ' late' : '')} title={fmtDate(t.due_at, true)}><Calendar />{dueText(t.due_at)}{late && '·逾期'}</span>
 }
-export function Person({ p, empty = '未派' }: { p: { id: number; name: string } | null | undefined; empty?: string }) {
+export function Person({ p, empty = '未分配' }: { p: { id: number; name: string } | null | undefined; empty?: string }) {
   if (!p) return <span className="t4">{empty}</span>
   return <span className="cell-person"><span className="avatar xs c2">{initials(p.name)}</span><span className="ellipsis">{p.name}</span></span>
 }
@@ -61,7 +61,7 @@ export function TaskMiniList({ items, onOpen, empty }: { items: Task[]; onOpen: 
         <button key={t.id} className={'next-item task-mini' + (t.overdue && OPEN.includes(t.status) ? ' danger' : '')} onClick={() => onOpen(t)}>
           <div className="grow" style={{ minWidth: 0 }}>
             <div className="title ellipsis">{t.title}</div>
-            <div className="meta ellipsis">{[t.target?.label, t.assignee ? t.assignee.name : '未派', t.checklist.length ? `清单 ${t.checklist_done}/${t.checklist.length}` : ''].filter(Boolean).join(' · ')}</div>
+            <div className="meta ellipsis">{[t.target?.label, t.assignee ? t.assignee.name : '未分配', t.checklist.length ? `清单 ${t.checklist_done}/${t.checklist.length}` : ''].filter(Boolean).join(' · ')}</div>
           </div>
           <PriorityTag p={t.priority} quiet />
           <Due t={t} />
@@ -82,7 +82,7 @@ export function NewTaskDrawer({ target, initial, onClose, onCreated }: { target?
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f, v: string) => setF(x => ({ ...x, [k]: v }))
   const save = async () => {
-    if (!f.title.trim()) return toast('写一下任务标题', 'error')
+    if (!f.title.trim()) return toast('请输入任务标题', 'error')
     setBusy(true)
     try {
       const body: Record<string, unknown> = {
@@ -93,18 +93,18 @@ export function NewTaskDrawer({ target, initial, onClose, onCreated }: { target?
       }
       if (target) { body.target_type = target.type; body.target_id = target.id }
       const r = await api<{ task: Task }>('/api/tasks', { body })
-      toast('任务已建好', 'ok')
+      toast('任务已创建', 'ok')
       onCreated(r.task)
     } catch (e) { toast(errText(e), 'error') } finally { setBusy(false) }
   }
   return (
-    <Drawer title="新建任务" width={480} onClose={onClose} foot={<><span className="grow" /><button className="btn btn-secondary" onClick={onClose}>取消</button><button className="btn btn-primary" disabled={busy} onClick={save}>建好</button></>}>
-      {target && <div className="chip outline" style={{ alignSelf: 'flex-start' }}>挂在：{target.label || `${target.type} #${target.id}`}</div>}
+    <Drawer title="新建任务" width={480} onClose={onClose} foot={<><span className="grow" /><button className="btn btn-secondary" onClick={onClose}>取消</button><button className="btn btn-primary" disabled={busy} onClick={save}>创建</button></>}>
+      {target && <div className="chip outline" style={{ alignSelf: 'flex-start' }}>关联：{target.label || `${target.type} #${target.id}`}</div>}
       <Field label="标题" req><input className="input" maxLength={100} autoFocus value={f.title} onChange={e => set('title', e.target.value)} placeholder="例如：修图：珠蝶" /></Field>
       <div className="form-row">
-        <Field label="负责人" hint={manage ? undefined : '没有派活权限，只能建给自己'}>
+        <Field label="负责人" hint={manage ? undefined : '无任务分配权限，仅可创建个人任务'}>
           <select className="input" value={f.assignee_id} disabled={!manage} onChange={e => set('assignee_id', e.target.value)}>
-            <option value="">先不派</option>
+            <option value="">暂不分配</option>
             {!people.some(p => p.id === me?.user.id) && me && <option value={me.user.id}>{me.user.display_name || me.user.username}（我）</option>}
             {people.map(p => <option key={p.id} value={p.id}>{p.name}{p.id === me?.user.id ? '（我）' : ''} · {p.role_name} · {p.open_count} 件</option>)}
           </select>
@@ -149,7 +149,7 @@ export function TaskDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
   const watcherIds = d.watchers.map(w => w.id)
 
   return (
-    <Drawer width={560} onClose={onClose} title={<span className="inline"><span className="mono t3">#{d.id}</span><StatusPill s={d.status} />{d.rule_id ? <span className="tag tag-gray">自动派活</span> : null}</span>}>
+    <Drawer width={560} onClose={onClose} title={<span className="inline"><span className="mono t3">#{d.id}</span><StatusPill s={d.status} />{d.rule_id ? <span className="tag tag-gray">自动分配</span> : null}</span>}>
       <TitleEdit value={d.title} ro={ro} onSave={v => patch({ title: v })} />
       <div className="task-props">
         <span className="k">状态</span>
@@ -159,7 +159,7 @@ export function TaskDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
         <span className="k">负责人</span>
         {ro ? <Person p={d.assignee} /> : (
           <select className="input" style={{ width: 220 }} value={d.assignee?.id ?? ''} onChange={e => patch({ assignee_id: e.target.value ? Number(e.target.value) : null })}>
-            <option value="">先不派</option>
+            <option value="">暂不分配</option>
             {d.assignee && !people.some(p => p.id === d.assignee!.id) && <option value={d.assignee.id}>{d.assignee.name}</option>}
             {people.map(p => <option key={p.id} value={p.id}>{p.name} · {p.open_count} 件未完成</option>)}
           </select>
@@ -197,7 +197,7 @@ export function TaskDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
       {tab === 'comments' ? (
         <>
           <div className="task-comments">
-            {d.comments.length === 0 && <div className="t4">还没有评论</div>}
+            {d.comments.length === 0 && <div className="t4">暂无评论</div>}
             {d.comments.map(c => {
               const who = c.user?.name || c.user_name || `#${c.user_id}`
               return (
@@ -215,7 +215,7 @@ export function TaskDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
         </>
       ) : (
         <div className="task-events">
-          {d.events.length === 0 && <div className="t4">还没有变更记录</div>}
+          {d.events.length === 0 && <div className="t4">暂无变更记录</div>}
           {d.events.map(e => (
             <div key={e.id} className="task-event">
               <span className="dot" />

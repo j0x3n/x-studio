@@ -36,7 +36,12 @@ const PAGES: [RegExp, string][] = [
   [/^\/tasks/, '任务'], [/^\/kb/, '知识库'], [/^\/inventory/, '库存'], [/^\/purchase-orders/, '采购单'],
   [/^\/orders/, '订单'], [/^\/suppliers/, '供应商'], [/^\/assembly/, '组装加工'], [/^\/finance/, '财务'],
   [/^\/replenishment/, '补货建议'], [/^\/purchase-recognize/, '单据识别'], [/^\/models/, '模特库'], [/^\/tryon/, '试穿试戴'],
-  [/^\/admin/, '账号与权限'], [/^\/settings/, '设置']
+  [/^\/settings\/shops\/\d+/, '店铺配置'], [/^\/settings\/shops/, '设置·店铺与渠道'], [/^\/settings\/categories/, '设置·品类与字段'],
+  [/^\/settings\/ai-usage/, '设置·用量与成本'], [/^\/settings\/ai/, '设置·渠道与路由'], [/^\/settings\/creative/, '设置·出图与质检规则'],
+  [/^\/settings\/automation/, '设置·编码与任务规则'], [/^\/settings\/operations/, '设置·数据与运营规则'], [/^\/settings\/sourcing/, '设置·选品规则与数据'],
+  [/^\/settings\/users/, '设置·成员与账号'], [/^\/settings\/roles/, '设置·角色与权限'], [/^\/settings\/audit/, '设置·操作日志'],
+  [/^\/settings\/integrations/, '设置·令牌与外部接入'], [/^\/settings\/notifications/, '设置·推送与通知服务'],
+  [/^\/admin/, '设置中心'], [/^\/settings/, '设置中心']
 ]
 
 export function AssistantProvider({ children }: { children: ReactNode }) {

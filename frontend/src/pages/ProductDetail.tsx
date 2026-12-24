@@ -196,7 +196,6 @@ function InfoTab({ product, onChange }: { product: Product; onChange: () => void
       <section className="panel">
         <div className="panel-head">
           <div className="titles"><div className="panel-title">基础信息</div>{cat && <div className="panel-sub">品类：{cat.name}{cat.disabled ? '（已停用）' : ''}</div>}</div>
-          <span className="grow" />
           {can('product.edit') && !editing && <button className="btn btn-secondary btn-sm" onClick={start}><Pencil />编辑</button>}
         </div>
         {editing ? (
